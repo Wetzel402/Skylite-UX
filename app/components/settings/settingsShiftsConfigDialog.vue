@@ -10,20 +10,7 @@ import { generateUniqueName, useShiftsData } from "~/composables/useIntegrations
 import { getDefaultDateToday } from "~/composables/useRecurrence";
 import { useSyncManager } from "~/composables/useSyncManager";
 import { useTimePicker } from "~/composables/useTimePicker";
-
-const props = defineProps<{
-  integration: Integration | null;
-  isOpen: boolean;
-}>();
-
-const emit = defineEmits<{
-  (e: "close"): void;
-}>();
-
-const { isWideLandscape, dialogPanelClass, dialogBarClass } = useAppLayout();
-const panelClass = computed(() => dialogPanelClass("w-[min(42rem,calc(100vw-1rem))]"));
-
-const { convert12To24, convert24To12, isSameTime } = useTimePicker();
+import { getFetchErrorMessage } from "~/types/errors";
 
 type ShiftTemplateSlot = {
   dayIndex: number;
@@ -39,6 +26,60 @@ type ShiftTemplate = {
   description?: string;
 };
 
+type ShiftIntervalPreset = {
+  value: string;
+  label: string;
+  startTime: string | null;
+  endTime: string | null;
+  defaultColor?: string;
+};
+
+type PatternSegment = {
+  label: string;
+  count: number;
+  preset: string;
+  color?: string | null;
+};
+
+type EditingSlot = {
+  id: string;
+  dayIndex: number;
+  startTime: string;
+  endTime: string;
+  label: string | null;
+  color: string | null;
+  order: number;
+};
+
+const props = defineProps<{
+  integration: Integration | null;
+  isOpen: boolean;
+}>();
+
+const emit = defineEmits<{
+  (e: "close"): void;
+}>();
+
+const { isWideLandscape, dialogPanelClass, dialogBarClass } = useAppLayout();
+const { convert12To24, convert24To12, isSameTime } = useTimePicker();
+const { triggerImmediateSync } = useSyncManager();
+
+const shiftsData = useShiftsData(props.integration?.id ?? "none", {
+  server: false,
+  lazy: true,
+  immediate: !!props.integration?.id,
+});
+const {
+  data: rotationsData,
+  refresh: refreshRotations,
+  error: rotationsFetchError,
+} = shiftsData.rotations;
+const {
+  data: assignmentsData,
+  refresh: refreshAssignments,
+  error: assignmentsFetchError,
+} = shiftsData.assignments;
+
 const SHIFT_TEMPLATES: ShiftTemplate[] = [
   { id: "2-2-2", label: "2-2-2", description: "3 shift types, 2 days each, then 2 days off; defaults Early 5-1, Late 12-8, Nights 7-5" },
   { id: "4-on-3-off", label: "4 on 3 off", description: "4 working days then 3 off" },
@@ -51,14 +92,6 @@ const SHIFT_TEMPLATES: ShiftTemplate[] = [
 ];
 
 const DEFAULT_ROTATION_COLOR = "#06b6d4";
-
-type ShiftIntervalPreset = {
-  value: string;
-  label: string;
-  startTime: string | null;
-  endTime: string | null;
-  defaultColor?: string;
-};
 
 const SHIFT_INTERVAL_PRESETS: ShiftIntervalPreset[] = [
   { value: "early", label: "Early (5-1)", startTime: "05:00", endTime: "13:00", defaultColor: "#D4A017" },
@@ -77,13 +110,6 @@ const SHIFT_INTERVAL_PRESETS: ShiftIntervalPreset[] = [
   { value: "no-shift", label: "No shift", startTime: null, endTime: null, defaultColor: "#F5F5F5" },
   { value: "custom", label: "Custom", startTime: null, endTime: null },
 ];
-
-type PatternSegment = {
-  label: string;
-  count: number;
-  preset: string;
-  color?: string | null;
-};
 
 const SEGMENT_DEFAULTS: Record<string, PatternSegment[]> = {
   "4-on-3-off": [
@@ -131,6 +157,11 @@ const SEGMENT_DEFAULTS: Record<string, PatternSegment[]> = {
   ],
 };
 
+const amPmOptions = [
+  { value: "AM", label: "AM" },
+  { value: "PM", label: "PM" },
+];
+
 const customSegmentTimes = ref<Record<number, {
   startHour: number;
   startMinute: number;
@@ -139,6 +170,17 @@ const customSegmentTimes = ref<Record<number, {
   endMinute: number;
   endAmPm: string;
 }>>({});
+
+const selectedTemplateId = ref("");
+const editingAssignmentId = ref<string | null>(null);
+const editingRotationSlots = ref<EditingSlot[]>([]);
+const formStartDate = ref<DateValue>(getDefaultDateToday() as DateValue);
+const formEndDate = ref<DateValue | null>(null);
+const error = ref<string | null>(null);
+const newRotationName = ref("");
+const editableSegments = ref<PatternSegment[]>([]);
+
+const panelClass = computed(() => dialogPanelClass("w-[min(42rem,calc(100vw-1rem))]"));
 
 const hourOptions = computed(() => {
   const options = [];
@@ -156,10 +198,88 @@ const minuteOptions = computed(() => {
   return options;
 });
 
-const amPmOptions = [
-  { value: "AM", label: "AM" },
-  { value: "PM", label: "PM" },
-];
+const integrationOwnerUserId = computed(() => {
+  const user = props.integration?.settings as { user?: string[] } | undefined;
+  return user?.user?.[0];
+});
+
+const templateSelectItems = computed(() =>
+  SHIFT_TEMPLATES.map(t => ({ label: t.label, value: t.id })),
+);
+
+const selectedTemplate = computed(() =>
+  SHIFT_TEMPLATES.find(t => t.id === selectedTemplateId.value) ?? null,
+);
+
+const showConfiguredList = computed(() =>
+  isWideLandscape.value
+    ? !editingAssignmentId.value
+    : !selectedTemplateId.value || !!editingAssignmentId.value,
+);
+
+const rotations = computed(() => rotationsData.value ?? []);
+const assignments = computed(() => assignmentsData.value ?? []);
+
+const displayError = computed(
+  () => error.value
+    ?? (rotationsFetchError.value ? (rotationsFetchError.value instanceof Error ? rotationsFetchError.value.message : "Failed to load rotations") : null)
+    ?? (assignmentsFetchError.value ? (assignmentsFetchError.value instanceof Error ? assignmentsFetchError.value.message : "Failed to load assignments") : null),
+);
+
+const isSegmentBasedTemplate = computed(() => {
+  const id = selectedTemplateId.value;
+  return id !== "" && id in SEGMENT_DEFAULTS;
+});
+
+const formStartDateValue = computed(() => formStartDate.value as DateValue | null);
+
+const formEndDateValue = computed(() => formEndDate.value as DateValue | null);
+
+const slotPresetSelectItems = computed(() =>
+  SHIFT_INTERVAL_PRESETS.filter(p => p.value !== "no-shift").map(p => ({ label: p.label, value: p.value })),
+);
+
+const totalSegmentDays = computed(() =>
+  editableSegments.value.reduce((sum, s) => sum + clampSegmentCount(s.count), 0),
+);
+
+const editingSlotTypes = computed(() => {
+  const slots = editingRotationSlots.value;
+  const keyToIndices = new Map<string, number[]>();
+  slots.forEach((slot, idx) => {
+    const key = `${slot.label ?? ""}-${slot.startTime}-${slot.endTime}`;
+    const list = keyToIndices.get(key) ?? [];
+    list.push(idx);
+    keyToIndices.set(key, list);
+  });
+  return Array.from(keyToIndices.entries()).map(([key, indices]) => {
+    const first = slots[indices[0]!];
+    return {
+      key,
+      label: first?.label ?? `Day ${(first?.dayIndex ?? 0) + 1} • ${first?.startTime}–${first?.endTime}`,
+      startTime: first?.startTime ?? "",
+      endTime: first?.endTime ?? "",
+      color: first?.color ?? null,
+      indices,
+    };
+  });
+});
+
+watch(
+  [() => props.isOpen, () => props.integration?.id],
+  ([isOpen, id]) => {
+    if (isOpen && id && (rotationsData.value == null || assignmentsData.value == null)) {
+      refreshRotations();
+      refreshAssignments();
+    }
+  },
+  { immediate: true },
+);
+
+watch(selectedTemplateId, () => {
+  error.value = null;
+  initEditableSegments();
+});
 
 function getPresetTimes(presetValue: string, segmentIndex?: number): { startTime: string; endTime: string } | null {
   if (presetValue === "custom" && segmentIndex !== undefined) {
@@ -177,99 +297,6 @@ function getPresetTimes(presetValue: string, segmentIndex?: number): { startTime
     return null;
   return { startTime: preset.startTime, endTime: preset.endTime };
 }
-
-const { triggerImmediateSync } = useSyncManager();
-
-const integrationOwnerUserId = computed(() => {
-  const user = props.integration?.settings as { user?: string[] } | undefined;
-  return user?.user?.[0];
-});
-
-const templateSelectItems = computed(() =>
-  SHIFT_TEMPLATES.map(t => ({ label: t.label, value: t.id })),
-);
-
-const selectedTemplateId = ref("");
-
-const selectedTemplate = computed(() =>
-  SHIFT_TEMPLATES.find(t => t.id === selectedTemplateId.value) ?? null,
-);
-
-const editingAssignmentId = ref<string | null>(null);
-
-const showConfiguredList = computed(() =>
-  isWideLandscape.value
-    ? !editingAssignmentId.value
-    : !selectedTemplateId.value || !!editingAssignmentId.value,
-);
-
-type EditingSlot = {
-  id: string;
-  dayIndex: number;
-  startTime: string;
-  endTime: string;
-  label: string | null;
-  color: string | null;
-  order: number;
-};
-const editingRotationSlots = ref<EditingSlot[]>([]);
-
-const formStartDate = ref<DateValue>(getDefaultDateToday() as DateValue);
-const formEndDate = ref<DateValue | null>(null);
-
-const shiftsData = useShiftsData(props.integration?.id ?? "none", {
-  server: false,
-  lazy: true,
-  immediate: !!props.integration?.id,
-});
-const {
-  data: rotationsData,
-  refresh: refreshRotations,
-  error: rotationsFetchError,
-} = shiftsData.rotations;
-const {
-  data: assignmentsData,
-  refresh: refreshAssignments,
-  error: assignmentsFetchError,
-} = shiftsData.assignments;
-
-const rotations = computed(() => rotationsData.value ?? []);
-const assignments = computed(() => assignmentsData.value ?? []);
-
-watch(
-  [() => props.isOpen, () => props.integration?.id],
-  ([isOpen, id]) => {
-    if (isOpen && id && (rotationsData.value == null || assignmentsData.value == null)) {
-      refreshRotations();
-      refreshAssignments();
-    }
-  },
-  { immediate: true },
-);
-
-const error = ref<string | null>(null);
-const displayError = computed(
-  () => error.value
-    ?? (rotationsFetchError.value ? (rotationsFetchError.value instanceof Error ? rotationsFetchError.value.message : "Failed to load rotations") : null)
-    ?? (assignmentsFetchError.value ? (assignmentsFetchError.value instanceof Error ? assignmentsFetchError.value.message : "Failed to load assignments") : null),
-);
-
-const newRotationName = ref("");
-
-const editableSegments = ref<PatternSegment[]>([]);
-
-const isSegmentBasedTemplate = computed(() => {
-  const id = selectedTemplateId.value;
-  return id !== "" && id in SEGMENT_DEFAULTS;
-});
-
-const formStartDateValue = computed(() => formStartDate.value as DateValue | null);
-
-const formEndDateValue = computed(() => formEndDate.value as DateValue | null);
-
-const slotPresetSelectItems = computed(() =>
-  SHIFT_INTERVAL_PRESETS.filter(p => p.value !== "no-shift").map(p => ({ label: p.label, value: p.value })),
-);
 
 function initEditableSegments() {
   const id = selectedTemplateId.value;
@@ -312,10 +339,6 @@ function formatTime12(hhmm: string): string {
 function formatTimeRange(start: string, end: string): string {
   return `${formatTime12(start)} - ${formatTime12(end)}`;
 }
-
-const totalSegmentDays = computed(() =>
-  editableSegments.value.reduce((sum, s) => sum + clampSegmentCount(s.count), 0),
-);
 
 function onStartDateSelect(value: DateValue | null) {
   if (value)
@@ -472,11 +495,6 @@ function closeForm() {
   error.value = null;
 }
 
-watch(selectedTemplateId, () => {
-  error.value = null;
-  initEditableSegments();
-});
-
 function validateShiftForm(): string | null {
   if (!formStartDate.value)
     return "Start date is required.";
@@ -526,28 +544,6 @@ async function openEditForm(a: typeof assignments.value[0]) {
     }));
   }
 }
-
-const editingSlotTypes = computed(() => {
-  const slots = editingRotationSlots.value;
-  const keyToIndices = new Map<string, number[]>();
-  slots.forEach((slot, idx) => {
-    const key = `${slot.label ?? ""}-${slot.startTime}-${slot.endTime}`;
-    const list = keyToIndices.get(key) ?? [];
-    list.push(idx);
-    keyToIndices.set(key, list);
-  });
-  return Array.from(keyToIndices.entries()).map(([key, indices]) => {
-    const first = slots[indices[0]!];
-    return {
-      key,
-      label: first?.label ?? `Day ${(first?.dayIndex ?? 0) + 1} • ${first?.startTime}–${first?.endTime}`,
-      startTime: first?.startTime ?? "",
-      endTime: first?.endTime ?? "",
-      color: first?.color ?? null,
-      indices,
-    };
-  });
-});
 
 function updateEditingSlotTypeColor(typeIndex: number, color: string | null) {
   const type = editingSlotTypes.value[typeIndex];
@@ -639,16 +635,11 @@ async function saveConfiguredShift() {
     }
     await Promise.all([refreshRotations(), refreshAssignments()]);
     closeForm();
-    await triggerImmediateSync("calendar", integrationId);
+    await triggerImmediateSync(integrationId);
   }
   catch (e) {
     error.value = getFetchErrorMessage(e, "Failed to save shift");
   }
-}
-
-function getFetchErrorMessage(e: unknown, fallback: string): string {
-  const data = (e as { data?: { message?: string } }).data;
-  return data?.message ?? (e instanceof Error ? e.message : fallback);
 }
 
 async function deleteConfiguredShift(assignmentId: string) {
@@ -662,7 +653,7 @@ async function deleteConfiguredShift(assignmentId: string) {
     await Promise.all([refreshRotations(), refreshAssignments()]);
     if (editingAssignmentId.value === assignmentId)
       closeForm();
-    await triggerImmediateSync("calendar", props.integration.id);
+    await triggerImmediateSync(props.integration.id);
   }
   catch (e) {
     error.value = getFetchErrorMessage(e, "Failed to delete shift");

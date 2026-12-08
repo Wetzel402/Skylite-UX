@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 
 import { consola } from "consola";
 
-describe("01.logging plugin", () => {
+describe("02.logging plugin", () => {
   it("should have run so that consola is callable after app load", () => {
     const nuxtApp = useNuxtApp(); 
     expect(nuxtApp).toBeDefined();

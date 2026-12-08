@@ -25,6 +25,8 @@ const emit = defineEmits<{
 
 const { getStableDate, parseStableDate } = useStableDate();
 const { preferences } = useClientPreferences();
+const { getEventColorClasses, isShiftEvent: checkShiftEvent } = useCalendar();
+
 const isCompact = computed(() => !!props.compact && props.view === "month");
 const showWeekNumbers = computed(() => preferences.value?.showWeekNumbers ?? false);
 
@@ -49,8 +51,6 @@ const displayEnd = computed(() => {
   }
   return getStableDate();
 });
-
-const { getEventColorClasses, isShiftEvent: checkShiftEvent } = useCalendar();
 
 const isShiftEvent = computed<boolean>(() => checkShiftEvent(props.event));
 

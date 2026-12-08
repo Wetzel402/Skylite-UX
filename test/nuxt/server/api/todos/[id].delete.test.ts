@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import prisma from "~/lib/__mocks__/prisma";
 import handler from "~~/server/api/todos/[id].delete";
 
-import type { ICalEvent } from "~~/server/integrations/iCal/types";
+import type { ICalEvent } from "~/types/calendar";
 import { calculateNextDueDate } from "~~/server/utils/rrule";
 import type { PrismaTransactionMock } from "~~/test/types/mocks";
 
@@ -142,7 +142,10 @@ describe("dELETE /api/todos/[id]", () => {
             todoColumnId: mockTodo.todoColumnId,
             order: maxOrder + 1,
             recurringGroupId: mockTodo.recurringGroupId,
-            rrule: mockTodo.rrule,
+            rrule: expect.objectContaining({
+              ...(mockTodo.rrule ?? {}),
+              seriesDtstart: expect.any(String),
+            }),
             completed: false,
           },
         });
@@ -214,6 +217,117 @@ describe("dELETE /api/todos/[id]", () => {
     });
     expect(txMock.todo.create).not.toHaveBeenCalled();
     expect(response).toEqual({ success: true });
+  });
+
+  it("recurring todo with count - last occurrence does not create next", async () => {
+    vi.mocked(calculateNextDueDate).mockReturnValueOnce(null);
+
+    const mockTodo = createBaseTodo({
+      recurringGroupId: "group-1",
+      rrule: {
+        freq: "WEEKLY",
+        interval: 1,
+        count: 3,
+        seriesDtstart: "2025-12-12T06:00:00.000Z",
+      } as ICalEvent["rrule"],
+      dueDate: new Date("2025-12-26"),
+    });
+
+    const txMock: PrismaTransactionMock = {
+      todo: {
+        aggregate: vi.fn().mockResolvedValue({ _max: { order: 5 } }),
+        delete: vi.fn().mockResolvedValue(mockTodo),
+        create: vi.fn().mockResolvedValue({ ...mockTodo, id: "todo-2" }),
+        findFirst: vi.fn(),
+        findMany: vi.fn().mockResolvedValue([]),
+        update: vi.fn().mockResolvedValue(mockTodo),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
+
+    prisma.todo.findUnique.mockResolvedValue(mockTodo);
+    prisma.$transaction.mockImplementation(async (callback) => {
+      return await callback(txMock as unknown as Parameters<Parameters<typeof prisma.$transaction>[0]>[0]);
+    });
+
+    const event = createMockH3Event({
+      params: { id: "todo-1" },
+      query: {},
+    });
+
+    const response = await handler(event);
+
+    expect(prisma.todo.findFirst).not.toHaveBeenCalled();
+    expect(calculateNextDueDate).toHaveBeenCalledWith(
+      mockTodo.rrule,
+      expect.any(Date),
+      mockTodo.dueDate,
+      null,
+    );
+    expect(txMock.todo.delete).toHaveBeenCalledWith({
+      where: { id: "todo-1" },
+    });
+    expect(txMock.todo.create).not.toHaveBeenCalled();
+    expect(response).toEqual({ success: true });
+  });
+
+  it("stamps seriesDtstart on spawned successor", async () => {
+    const nextDue = new Date("2025-12-19");
+    vi.mocked(calculateNextDueDate).mockReturnValueOnce(nextDue);
+
+    const mockTodo = createBaseTodo({
+      recurringGroupId: "group-1",
+      rrule: {
+        freq: "WEEKLY",
+        interval: 1,
+        count: 3,
+      } as ICalEvent["rrule"],
+      dueDate: new Date("2025-12-12"),
+    });
+
+    const seriesStart = createBaseTodo({
+      id: "todo-0",
+      dueDate: new Date("2025-12-12"),
+    });
+
+    const txMock: PrismaTransactionMock = {
+      todo: {
+        aggregate: vi.fn().mockResolvedValue({ _max: { order: 1 } }),
+        delete: vi.fn().mockResolvedValue(mockTodo),
+        create: vi.fn().mockResolvedValue({ ...mockTodo, id: "todo-2", dueDate: nextDue }),
+        findFirst: vi.fn().mockResolvedValue(seriesStart),
+        findMany: vi.fn().mockResolvedValue([]),
+        update: vi.fn().mockResolvedValue(mockTodo),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
+
+    prisma.todo.findUnique.mockResolvedValue(mockTodo);
+    prisma.todo.findFirst.mockResolvedValue(seriesStart);
+    prisma.$transaction.mockImplementation(async (callback) => {
+      return await callback(txMock as unknown as Parameters<Parameters<typeof prisma.$transaction>[0]>[0]);
+    });
+
+    const event = createMockH3Event({
+      params: { id: "todo-1" },
+      query: {},
+    });
+
+    await handler(event);
+
+    expect(txMock.todo.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        dueDate: nextDue,
+        rrule: expect.objectContaining({
+          freq: "WEEKLY",
+          interval: 1,
+          count: 3,
+          seriesDtstart: expect.any(String),
+        }),
+      }),
+    });
   });
 
   describe("error handling", () => {

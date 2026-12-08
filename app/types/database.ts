@@ -5,15 +5,6 @@ export type User = Prisma.UserGetPayload<Record<string, never>> & {
   avatar?: string | null;
   color?: string | null;
 };
-export type UserWithTodos = Prisma.UserGetPayload<{
-  include: {
-    todoColumn: {
-      include: {
-        todos: true;
-      };
-    };
-  };
-}>;
 
 export type Todo = Prisma.TodoGetPayload<Record<string, never>>;
 export type TodoWithUser = Prisma.TodoGetPayload<{
@@ -99,9 +90,6 @@ export type ShoppingListItem = BaseListItem & {
   integrationId?: string;
 };
 
-export type ShoppingListWithItems = Prisma.ShoppingListGetPayload<{
-  include: { items: true };
-}>;
 export type ShoppingListWithItemsAndCount = Prisma.ShoppingListGetPayload<{
   include: {
     items: true;
@@ -112,7 +100,7 @@ export type ShoppingListWithItemsAndCount = Prisma.ShoppingListGetPayload<{
 export type Integration = {
   id: string;
   name: string;
-  type: string;
+  types: string[];
   service: string;
   apiKey: string | null;
   baseUrl: string | null;
@@ -127,7 +115,6 @@ export type CreateIntegrationInput = Omit<
   Integration,
   "id" | "createdAt" | "updatedAt"
 >;
-export type UpdateIntegrationInput = Partial<CreateIntegrationInput>;
 
 export type CreateUserInput = Omit<
   User,
@@ -169,7 +156,7 @@ export type TodoListItem = BaseListItem & {
   shoppingListId: string;
   recurringGroupId?: string | null;
   rrule?:
-    | import("../../server/integrations/iCal/types").ICalEvent["rrule"]
+    | import("./calendar").ICalEvent["rrule"]
     | null;
 };
 
@@ -179,18 +166,6 @@ export type UserWithOrder = User & { todoOrder: number };
 
 export type ShoppingListWithOrder = ShoppingListWithItemsAndCount & {
   order: number;
-};
-
-export type RawIntegrationList = {
-  readonly id: string;
-  readonly name: string;
-  readonly order: number;
-  readonly createdAt: Date;
-  readonly updatedAt: Date;
-  readonly items: readonly RawIntegrationItem[];
-  integrationId?: string;
-  integrationName?: string;
-  integrationIcon?: string | null;
 };
 
 export type RawIntegrationItem = {

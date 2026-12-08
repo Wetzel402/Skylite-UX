@@ -59,7 +59,7 @@ describe("ICalServerService", () => {
   let service: ICalServerService;
 
   beforeEach(() => {
-    service = new ICalServerService("test-integration", "https://example.com/calendar.ics");
+    service = new ICalServerService();
     vi.clearAllMocks();
   });
 
@@ -220,6 +220,26 @@ describe("ICalServerService", () => {
     const parsed = service["parseICalEvent"](vevent);
     expect(parsed.rrule).toBeDefined();
     expect(parsed.rrule?.freq).toBe("DAILY");
+  });
+
+  it("expands an old daily event inside the sync window", () => {
+    const vevent = new ical.Component(["vevent", [], []]);
+    vevent.addPropertyWithValue("uid", "old-daily");
+    vevent.addPropertyWithValue("summary", "Old Daily");
+    vevent.addPropertyWithValue("dtstart", ical.Time.fromJSDate(new Date(Date.UTC(2020, 0, 1, 10, 0, 0)), true));
+    vevent.addPropertyWithValue("dtend", ical.Time.fromJSDate(new Date(Date.UTC(2020, 0, 1, 11, 0, 0)), true));
+    vevent.addPropertyWithValue("rrule", {
+      freq: "DAILY",
+      interval: 1,
+    });
+
+    const windowStart = new Date(Date.UTC(2025, 0, 1));
+    const windowEnd = new Date(Date.UTC(2025, 1, 1));
+    const events = service["expandRecurringEvent"](vevent, windowStart, windowEnd);
+
+    expect(events).toHaveLength(31);
+    expect(events[0]?.dtstart).toBe("2025-01-01T10:00:00Z");
+    expect(events.at(-1)?.dtstart).toBe("2025-01-31T10:00:00Z");
   });
 
   it("should handle invalid or missing timezone data gracefully", () => {

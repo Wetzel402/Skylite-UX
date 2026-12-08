@@ -89,6 +89,24 @@ describe("GlobalList", () => {
     expect(wrapper.text()).toContain("Milk");
   });
 
+  it("gives item checkboxes an accessible name with the item name and next state", async () => {
+    const list = baseShoppingList({
+      id: "list-1",
+      name: "Groceries",
+      order: 1,
+      items: [
+        { id: "i1", name: "Milk", checked: false, order: 1, notes: null, quantity: 1, unit: null, label: null, food: null },
+        { id: "i2", name: "Eggs", checked: true, order: 2, notes: null, quantity: 1, unit: null, label: null, food: null },
+      ] as ShoppingListItem[],
+    });
+    const wrapper = await mountSuspended(GlobalList, {
+      props: { lists: [list], loading: false, showCompleted: true },
+    });
+    expect(wrapper.find("[aria-label=\"Mark Milk as complete\"]").exists()).toBe(true);
+    expect(wrapper.find("[aria-label=\"Mark Eggs as incomplete\"]").exists()).toBe(true);
+    expect(wrapper.html()).not.toContain("${item.name}");
+  });
+
   it("shows progress when showProgress and list has mixed completed and active items", async () => {
     const list = baseShoppingList({
       id: "list-1",

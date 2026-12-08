@@ -19,14 +19,23 @@ Connect your calendars to view and manage events from external sources. Calendar
 
 Shopping integrations allow you to add and check items on your shopping lists from connected services and keep them synchronized.
 
+### Meal Planning Integrations
+
+Meal planning integrations show your meal plan in the Meal Planner, with recipe search, a recipe view, and the option to add a recipe's ingredients to a shopping list.
+
+### Services With Several Features
+
+Some services, such as Mealie, offer more than one integration type. A single integration for one of these services can be used for any of its features, so you only enter the API key and URL once. Choose the features under **Use this integration for** when adding or editing the integration.
+
 ## Setting Up Integrations
 
 1. Navigate to **Settings > Integrations** in Skylite UX
 2. Click **Add Integration**
-3. Select the integration type and service you want to configure
+3. Choose the service you want to configure
 4. Fill in the required configuration fields (API keys, URLs, OAuth credentials, etc.)
-5. Save the integration
-6. The integration will begin syncing automatically based on its configured sync interval
+5. If the service offers more than one feature, tick the ones you want under **Use this integration for**
+6. Save the integration
+7. The integration will begin syncing automatically. Each feature syncs on its own interval
 
 **Note:** For security, credential fields are intentionally left blank when editing an existing integration. To update credentials, enter new values. To keep existing credentials, leave the fields blank and save.
 
@@ -36,4 +45,4 @@ While Skylite UX is self-hosted and gives you complete control over your data, t
 
 ## Sync Behavior
 
-Integrations sync automatically at regular intervals. The sync frequency varies by integration and is defined by the integration's developer.
+Integrations sync automatically at regular intervals. The sync frequency varies by integration and feature, and is defined by the integration's developer. For example, Mealie shopping lists sync every 5 minutes and Mealie meal plans every 10 minutes.

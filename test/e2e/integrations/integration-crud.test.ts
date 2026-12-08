@@ -12,7 +12,7 @@ describe("Integration CRUD E2E", () => {
       method: "POST",
       body: {
         name: createName,
-        type: "calendar",
+        types: ["calendar"],
         service: "iCal",
         baseUrl: "https://www.1823.gov.hk/common/ical/en.ics",
         enabled: true,

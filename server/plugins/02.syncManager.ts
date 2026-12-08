@@ -3,58 +3,58 @@ import type { H3Event } from "h3";
 import { consola } from "consola";
 import { defineNitroPlugin } from "nitropack/runtime/plugin";
 
-import type { CalendarEvent } from "../../app/types/calendar";
-import type { Integration, ShoppingListWithItemsAndCount, TodoWithUser } from "../../app/types/database";
+import type { Integration } from "../../app/types/database";
 import type {
-  ServerCalendarIntegrationService,
-  ServerShoppingIntegrationService,
-  ServerTodoIntegrationService,
-  ServerTypedIntegrationService,
+  CalendarIntegrationCapabilities,
+  MealIntegrationCapabilities,
+  ShoppingIntegrationCapabilities,
+  TodoIntegrationCapabilities,
+  TypedIntegrationCapabilities,
 } from "../../app/types/integrations";
-import type { ConnectedClient, ServerSyncEvent, SyncInterval } from "../../app/types/sync";
+import type { ConnectedClient, ServerSyncEvent, SyncData, SyncInterval } from "../../app/types/sync";
 
-import { integrationConfigs } from "../../app/integrations/integrationConfig";
 import prisma from "../../app/lib/prisma";
-import { createIntegrationService, registerIntegration } from "../../app/types/integrations";
+import {
+  bootstrapIntegrationRegistry,
+  createIntegrationService,
+  formatIntegrationLabel,
+  integrationNeedsReauth,
+  integrationRegistry,
+} from "../../app/types/integrations";
+import { getSyncIntervalKey } from "../../app/types/sync";
+
+type SetupIntegrationSyncResult = "ready" | "superseded" | "skipped_reauth";
 
 const syncIntervals = new Map<string, SyncInterval>();
 const connectedClients = new Set<ConnectedClient>();
-const integrationServices = new Map<string, ServerTypedIntegrationService>();
+const integrationServices = new Map<string, TypedIntegrationCapabilities>();
+const setupGenerations = new Map<string, number>();
+const syncAttemptSeq = new Map<string, number>();
+const scheduledSyncInFlight = new Map<string, number>();
+const catchUpFlights = new Map<string, Promise<void>>();
+const pendingImmediateByIntegration = new Set<string>();
+let setupTokenSeq = 0;
+let scheduledFlightSeq = 0;
 
-export default defineNitroPlugin(async (nitroApp) => {
-  consola.start("Sync Manager: Initializing...");
+function beginSetupGeneration(integrationId: string): number {
+  const next = ++setupTokenSeq;
+  setupGenerations.set(integrationId, next);
+  return next;
+}
 
-  integrationConfigs.forEach((config) => {
-    registerIntegration(config);
-  });
-  consola.debug(`Sync Manager: Registered ${integrationConfigs.length} integrations for server-side sync`);
+function isSetupCurrent(integrationId: string, generation: number): boolean {
+  return setupGenerations.get(integrationId) === generation;
+}
 
-  setInterval(() => {
-    const now = new Date();
-    const disconnectedClients: ConnectedClient[] = [];
+function beginSyncAttempt(intervalKey: string): number {
+  const next = (syncAttemptSeq.get(intervalKey) ?? 0) + 1;
+  syncAttemptSeq.set(intervalKey, next);
+  return next;
+}
 
-    connectedClients.forEach((client) => {
-      if (now.getTime() - client.lastActivity.getTime() > 5 * 60 * 1000) {
-        disconnectedClients.push(client);
-      }
-    });
-
-    disconnectedClients.forEach((client) => {
-      connectedClients.delete(client);
-    });
-
-    if (disconnectedClients.length > 0) {
-      consola.info(`Sync Manager: Cleaned up ${disconnectedClients.length} disconnected clients`);
-    }
-  }, 60 * 1000);
-
-  await initializeIntegrationSync();
-
-  nitroApp.hooks.hook("close", () => {
-    consola.info("Sync Manager: Shutting down...");
-    clearAllSyncIntervals();
-  });
-});
+function isSyncAttemptCurrent(intervalKey: string, attempt: number): boolean {
+  return syncAttemptSeq.get(intervalKey) === attempt;
+}
 
 async function initializeIntegrationSync() {
   try {
@@ -63,114 +63,134 @@ async function initializeIntegrationSync() {
     });
 
     for (const integration of integrations) {
-      await setupIntegrationSync(integration as Integration);
+      try {
+        await setupIntegrationSync(integration as Integration);
+      }
+      catch (error) {
+        consola.error(`Sync Manager: Failed to initialize sync for integration ${formatIntegrationLabel(integration)}:`, error);
+      }
     }
 
-    consola.debug(`Sync Manager: Initialized sync for ${integrations.length} integrations`);
+    consola.debug(`Sync Manager: Initialized sync for ${integrations.length} enabled integrations`);
   }
   catch (error) {
     consola.error("Sync Manager: Failed to initialize integration sync:", error);
   }
 }
 
-export async function setupIntegrationSync(integration: Integration, performImmediateSync = false) {
-  try {
-    const config = integrationConfigs.find(
-      c => c.type === integration.type && c.service === integration.service,
-    );
+async function stopSyncIfReauthNeeded(integration: Integration, generation: number): Promise<boolean> {
+  const current = await prisma.integration.findUnique({
+    where: { id: integration.id },
+    select: { settings: true },
+  }).catch((error: unknown) => {
+    consola.warn(`Sync Manager: Could not check re-auth state for integration ${formatIntegrationLabel(integration)}:`, error);
+    return null;
+  });
+  if (!isSetupCurrent(integration.id, generation))
+    return true;
+  if (!integrationNeedsReauth(current))
+    return false;
 
-    if (!config) {
-      consola.warn(`Sync Manager: No config found for integration ${integration.id} (${integration.type}:${integration.service})`);
-      return;
-    }
+  consola.info(`Sync Manager: Stopping sync for integration ${formatIntegrationLabel(integration)} until it is re-authorized`);
+  clearIntegrationSync(integration.id, {
+    dropPendingImmediate: true,
+    matchGeneration: generation,
+  });
+  return true;
+}
 
-    clearIntegrationSync(integration.id);
-
-    const service = await createIntegrationService(integration);
-    if (!service) {
-      consola.warn(`Sync Manager: Failed to create service for integration ${integration.id}`);
-      return;
-    }
-
-    await service.initialize();
-    integrationServices.set(integration.id, service as unknown as ServerTypedIntegrationService);
-
-    if (performImmediateSync) {
-      consola.debug(`Sync Manager: Performing immediate sync for integration ${integration.name} (${integration.id})`);
-      await performIntegrationSync(integration, config, service as unknown as ServerTypedIntegrationService);
-    }
-
-    const interval = setInterval(async () => {
-      await performIntegrationSync(integration, config, service as unknown as ServerTypedIntegrationService);
-    }, config.syncInterval * 60 * 1000);
-
-    syncIntervals.set(integration.id, {
-      integrationId: integration.id,
-      interval,
-      lastSync: new Date(),
-      config,
-    });
-
-    consola.debug(`Sync Manager: Set up sync for integration ${integration.name} (${integration.id}) - interval: ${config.syncInterval} minutes${performImmediateSync ? " with immediate sync" : ""}`);
-  }
-  catch (error) {
-    consola.error(`Sync Manager: Failed to set up sync for integration ${integration.id}:`, error);
+async function fetchSyncData(
+  integrationType: string,
+  service: TypedIntegrationCapabilities,
+): Promise<SyncData | null> {
+  switch (integrationType) {
+    case "calendar":
+      return await (service as CalendarIntegrationCapabilities).getEvents();
+    case "shopping":
+      return await (service as ShoppingIntegrationCapabilities).getShoppingLists();
+    case "todo":
+      return await (service as TodoIntegrationCapabilities).getTodos();
+    case "meal":
+      return await (service as MealIntegrationCapabilities).getMealPlans();
+    default:
+      return null;
   }
 }
 
 async function performIntegrationSync(
   integration: Integration,
-  config: typeof integrationConfigs[0],
-  service: ServerTypedIntegrationService,
+  integrationType: string,
+  service: TypedIntegrationCapabilities,
+  generation: number,
 ) {
+  const intervalKey = getSyncIntervalKey(integration.id, integrationType);
+  const attempt = beginSyncAttempt(intervalKey);
   const syncStart = new Date();
   let success = false;
   let error: string | undefined;
-  let data: CalendarEvent[] | ShoppingListWithItemsAndCount[] | TodoWithUser[] | null = null;
+  let data: SyncData | null = null;
 
   try {
-    consola.debug(`Sync Manager: Syncing integration ${integration.name} (${integration.id})...`);
+    consola.debug(`Sync Manager: Syncing ${integrationType} for integration ${formatIntegrationLabel(integration)}...`);
 
-    switch (integration.type) {
-      case "calendar":
-        data = await (service as ServerCalendarIntegrationService).getEvents();
-        break;
-      case "shopping":
-        data = await (service as ServerShoppingIntegrationService).getShoppingLists();
-        break;
-      case "todo":
-        data = await (service as ServerTodoIntegrationService).getTodos();
-        break;
-      default:
-        consola.warn(`Sync Manager: Unknown integration type: ${integration.type}`);
-        return;
-    }
+    data = await fetchSyncData(integrationType, service);
+    if (!data)
+      throw new Error(`Unknown integration type: ${integrationType}`);
 
     success = true;
-    consola.debug(`Sync Manager: Successfully synced integration ${integration.name} (${integration.id})`);
+    consola.debug(`Sync Manager: Successfully synced ${integrationType} for integration ${formatIntegrationLabel(integration)}`);
   }
   catch (err) {
     error = err instanceof Error ? err.message : String(err);
-    consola.error(`Sync Manager: Failed to sync integration ${integration.name} (${integration.id}):`, err);
+    consola.error(`Sync Manager: Failed to sync ${integrationType} for integration ${formatIntegrationLabel(integration)}:`, err);
   }
   finally {
-    const syncInterval = syncIntervals.get(integration.id);
-    if (syncInterval) {
-      syncInterval.lastSync = syncStart;
+    if (!isSetupCurrent(integration.id, generation) || !isSyncAttemptCurrent(intervalKey, attempt)) {
+      consola.debug(
+        `Sync Manager: Discarded obsolete ${integrationType} sync for integration ${formatIntegrationLabel(integration)}`,
+      );
     }
+    else {
+      const syncEvent: ServerSyncEvent = {
+        type: "integration_sync",
+        integrationId: integration.id,
+        integrationType,
+        service: integration.service,
+        data: data || [],
+        timestamp: syncStart,
+        success,
+        error,
+      };
 
-    const syncEvent: ServerSyncEvent = {
-      type: "integration_sync",
-      integrationId: integration.id,
-      integrationType: integration.type,
-      service: integration.service,
-      data: data || [],
-      timestamp: syncStart,
-      success,
-      error,
-    };
+      const syncInterval = syncIntervals.get(intervalKey);
+      if (syncInterval && success) {
+        syncInterval.lastSync = syncStart;
+        syncInterval.lastEvent = syncEvent;
+      }
 
-    broadcastToClients(syncEvent);
+      broadcastToClients(syncEvent);
+    }
+  }
+}
+
+async function runGuardedIntegrationSync(
+  integration: Integration,
+  integrationType: string,
+  service: TypedIntegrationCapabilities,
+  generation: number,
+) {
+  const intervalKey = getSyncIntervalKey(integration.id, integrationType);
+  if (scheduledSyncInFlight.has(intervalKey))
+    return;
+
+  const flight = ++scheduledFlightSeq;
+  scheduledSyncInFlight.set(intervalKey, flight);
+  try {
+    await performIntegrationSync(integration, integrationType, service, generation);
+  }
+  finally {
+    if (scheduledSyncInFlight.get(intervalKey) === flight)
+      scheduledSyncInFlight.delete(intervalKey);
   }
 }
 
@@ -199,66 +219,275 @@ function broadcastToClients(event: ServerSyncEvent) {
   });
 }
 
-function clearIntegrationSync(integrationId: string) {
-  const syncInterval = syncIntervals.get(integrationId);
-  if (syncInterval) {
-    clearInterval(syncInterval.interval);
-    syncIntervals.delete(integrationId);
-    integrationServices.delete(integrationId);
-    consola.debug(`Sync Manager: Cleared sync for integration ${integrationId}`);
+function clearIntegrationSync(
+  integrationId: string,
+  options: {
+    dropPendingImmediate?: boolean;
+    matchGeneration?: number | null;
+  } = {},
+) {
+  if (options.matchGeneration !== undefined) {
+    const currentGeneration = setupGenerations.get(integrationId);
+    const expectedGeneration = options.matchGeneration === null
+      ? undefined
+      : options.matchGeneration;
+    if (currentGeneration !== expectedGeneration)
+      return false;
   }
+
+  setupGenerations.delete(integrationId);
+  integrationServices.delete(integrationId);
+  if (options.dropPendingImmediate)
+    pendingImmediateByIntegration.delete(integrationId);
+  let integrationName: string | undefined;
+  for (const [key, syncInterval] of syncIntervals) {
+    if (syncInterval.integrationId !== integrationId)
+      continue;
+    clearInterval(syncInterval.interval);
+    syncIntervals.delete(key);
+    syncAttemptSeq.delete(key);
+    scheduledSyncInFlight.delete(key);
+    integrationName = syncInterval.integrationName;
+  }
+  if (integrationName !== undefined)
+    consola.debug(`Sync Manager: Cleared sync for integration ${formatIntegrationLabel({ id: integrationId, name: integrationName })}`);
+  return true;
 }
 
 function clearAllSyncIntervals() {
+  setupGenerations.clear();
+  syncAttemptSeq.clear();
+  scheduledSyncInFlight.clear();
+  pendingImmediateByIntegration.clear();
   syncIntervals.forEach((syncInterval) => {
     clearInterval(syncInterval.interval);
   });
   syncIntervals.clear();
+  catchUpFlights.clear();
   integrationServices.clear();
   connectedClients.clear();
   consola.debug("Sync Manager: Cleared all sync intervals");
 }
 
-export async function sendCachedSyncData(event: H3Event, integrationId: string, syncInterval: SyncInterval) {
+function writeSyncEvent(event: H3Event, syncEvent: ServerSyncEvent) {
+  event.node.res.write(`data: ${JSON.stringify(syncEvent)}\n\n`);
+}
+
+export async function setupIntegrationSync(
+  integration: Integration,
+  performImmediateSync = false,
+): Promise<SetupIntegrationSyncResult> {
+  let generation: number | undefined;
+
+  if (performImmediateSync)
+    pendingImmediateByIntegration.add(integration.id);
+
+  try {
+    bootstrapIntegrationRegistry();
+    const config = integrationRegistry.get(integration.service);
+
+    if (!config) {
+      throw new Error(`No config found for integration ${formatIntegrationLabel(integration)} (${integration.service})`);
+    }
+
+    const generationBefore = setupGenerations.get(integration.id);
+    const persistedRecord = await prisma.integration.findUnique({
+      where: { id: integration.id },
+    });
+
+    if (setupGenerations.get(integration.id) !== generationBefore)
+      return "superseded";
+
+    const currentIntegration = (persistedRecord as Integration | null) ?? integration;
+
+    if (integrationNeedsReauth(currentIntegration)) {
+      const cleared = clearIntegrationSync(integration.id, {
+        dropPendingImmediate: true,
+        matchGeneration: generationBefore ?? null,
+      });
+      if (!cleared)
+        return "superseded";
+      consola.info(`Sync Manager: Skipping sync for integration ${formatIntegrationLabel(currentIntegration)} until it is re-authorized`);
+      return "skipped_reauth";
+    }
+
+    clearIntegrationSync(integration.id);
+
+    const setupGeneration = beginSetupGeneration(integration.id);
+    generation = setupGeneration;
+
+    const service = await createIntegrationService(currentIntegration);
+    if (!isSetupCurrent(integration.id, setupGeneration))
+      return "superseded";
+    if (!service) {
+      throw new Error(`Failed to create service for integration ${formatIntegrationLabel(currentIntegration)}`);
+    }
+
+    await service.initialize();
+    if (!isSetupCurrent(integration.id, setupGeneration))
+      return "superseded";
+
+    const typedService = service as unknown as TypedIntegrationCapabilities;
+    integrationServices.set(integration.id, typedService);
+
+    const typeConfigs = config.types.filter(typeConfig => currentIntegration.types.includes(typeConfig.type));
+    const installedTypes: string[] = [];
+    const runImmediateSync = pendingImmediateByIntegration.has(integration.id);
+
+    for (const { type, syncInterval } of typeConfigs) {
+      if (!isSetupCurrent(integration.id, setupGeneration))
+        return "superseded";
+
+      const intervalKey = getSyncIntervalKey(integration.id, type);
+      const interval = setInterval(async () => {
+        if (await stopSyncIfReauthNeeded(currentIntegration, setupGeneration))
+          return;
+        if (!isSetupCurrent(integration.id, setupGeneration))
+          return;
+        await runGuardedIntegrationSync(currentIntegration, type, typedService, setupGeneration);
+      }, syncInterval * 60 * 1000);
+
+      syncIntervals.set(intervalKey, {
+        integrationId: integration.id,
+        integrationName: currentIntegration.name,
+        integrationType: type,
+        interval,
+        lastSync: new Date(),
+      });
+      installedTypes.push(type);
+
+      consola.debug(`Sync Manager: Set up ${type} sync for integration ${formatIntegrationLabel(currentIntegration)} - interval: ${syncInterval} minutes${runImmediateSync ? " with immediate sync" : ""}`);
+    }
+
+    if (runImmediateSync && installedTypes.length > 0) {
+      if (!isSetupCurrent(integration.id, setupGeneration))
+        return "superseded";
+      await Promise.all(
+        installedTypes.map(type =>
+          runGuardedIntegrationSync(currentIntegration, type, typedService, setupGeneration),
+        ),
+      );
+      if (!isSetupCurrent(integration.id, setupGeneration))
+        return "superseded";
+      pendingImmediateByIntegration.delete(integration.id);
+    }
+
+    if (!isSetupCurrent(integration.id, setupGeneration))
+      return "superseded";
+
+    return "ready";
+  }
+  catch (error) {
+    if (generation === undefined || isSetupCurrent(integration.id, generation))
+      pendingImmediateByIntegration.delete(integration.id);
+    consola.error(`Sync Manager: Failed to set up sync for integration ${formatIntegrationLabel(integration)}:`, error);
+    throw error;
+  }
+}
+
+export async function sendCachedSyncData(event: H3Event, syncInterval: SyncInterval) {
+  const { integrationId, integrationType } = syncInterval;
+  const intervalKey = getSyncIntervalKey(integrationId, integrationType);
   const integration = await prisma.integration.findUnique({ where: { id: integrationId } });
   const service = integrationServices.get(integrationId);
+  const currentAfterLookup = syncIntervals.get(intervalKey);
+
+  if (!currentAfterLookup || currentAfterLookup !== syncInterval) {
+    if (currentAfterLookup?.lastEvent) {
+      writeSyncEvent(event, currentAfterLookup.lastEvent);
+      consola.debug(`Sync Manager: Sent newer cached data for integration ${formatIntegrationLabel({ id: integrationId, name: currentAfterLookup.integrationName })} after stale reconnect lookup`);
+    }
+    else {
+      consola.debug(`Sync Manager: Discarded stale reconnect catch-up for integration ${integrationId}:${integrationType}`);
+    }
+    return;
+  }
 
   if (!integration || !service) {
     return;
   }
 
+  if (integrationNeedsReauth(integration)) {
+    consola.debug(
+      `Sync Manager: Skipping reconnect catch-up for integration ${formatIntegrationLabel(integration)} until it is re-authorized`,
+    );
+    return;
+  }
+
+  if (syncInterval.lastEvent) {
+    writeSyncEvent(event, syncInterval.lastEvent);
+    consola.debug(`Sync Manager: Sent cached data for integration ${formatIntegrationLabel(integration)} to reconnecting client`);
+    return;
+  }
+
+  let flight = catchUpFlights.get(intervalKey);
+  if (!flight) {
+    flight = rememberCatchUp(syncInterval, intervalKey, integration as Integration, service);
+    catchUpFlights.set(intervalKey, flight);
+    void flight.finally(() => {
+      if (catchUpFlights.get(intervalKey) === flight)
+        catchUpFlights.delete(intervalKey);
+    });
+  }
+
+  await flight;
+
+  const cached = syncIntervals.get(intervalKey);
+  if (cached?.lastEvent)
+    writeSyncEvent(event, cached.lastEvent);
+}
+
+async function rememberCatchUp(
+  syncInterval: SyncInterval,
+  intervalKey: string,
+  integration: Integration,
+  service: TypedIntegrationCapabilities,
+) {
+  const expectedCursor = syncInterval.lastSync.getTime();
+  const syncStart = new Date();
+
   try {
-    let data: CalendarEvent[] | ShoppingListWithItemsAndCount[] | TodoWithUser[] | null = null;
-
-    switch (integration.type) {
-      case "calendar":
-        data = await (service as ServerCalendarIntegrationService).getEvents();
-        break;
-      case "shopping":
-        data = await (service as ServerShoppingIntegrationService).getShoppingLists();
-        break;
-      case "todo":
-        data = await (service as ServerTodoIntegrationService).getTodos();
-        break;
+    const data = await fetchSyncData(syncInterval.integrationType, service);
+    const current = syncIntervals.get(intervalKey);
+    if (!current || current !== syncInterval) {
+      if (current?.lastEvent) {
+        consola.debug(`Sync Manager: Sent newer cached data for integration ${formatIntegrationLabel(integration)} after stale reconnect fetch`);
+      }
+      else {
+        consola.debug(`Sync Manager: Discarded stale reconnect fetch for integration ${formatIntegrationLabel(integration)}`);
+      }
+      return;
     }
 
-    if (data) {
-      const syncEvent: ServerSyncEvent = {
-        type: "integration_sync",
-        integrationId: integration.id,
-        integrationType: integration.type,
-        service: integration.service,
-        data,
-        timestamp: syncInterval.lastSync,
-        success: true,
-      };
-
-      event.node.res.write(`data: ${JSON.stringify(syncEvent)}\n\n`);
-      consola.debug(`Sync Manager: Sent cached data for integration ${integration.name} (${integration.id}) to reconnecting client`);
+    if (current.lastEvent) {
+      consola.debug(`Sync Manager: Sent live cached data for integration ${formatIntegrationLabel(integration)} after reconnect fetch`);
+      return;
     }
+
+    if (current.lastSync.getTime() !== expectedCursor) {
+      consola.debug(`Sync Manager: Discarded stale reconnect fetch for integration ${formatIntegrationLabel(integration)}`);
+      return;
+    }
+
+    if (!data)
+      return;
+
+    const syncEvent: ServerSyncEvent = {
+      type: "integration_sync",
+      integrationId: integration.id,
+      integrationType: syncInterval.integrationType,
+      service: integration.service,
+      data,
+      timestamp: syncStart,
+      success: true,
+    };
+
+    current.lastSync = syncStart;
+    current.lastEvent = syncEvent;
+    consola.debug(`Sync Manager: Sent cached data for integration ${formatIntegrationLabel(integration)} to reconnecting client`);
   }
   catch (error) {
-    consola.error(`Sync Manager: Failed to send cached data for ${integrationId}:`, error);
+    consola.error(`Sync Manager: Failed to send cached data for integration ${formatIntegrationLabel(integration)}:`, error);
   }
 }
 
@@ -288,9 +517,39 @@ export const syncManager = {
   registerClient,
   unregisterClient,
   getConnectedClientsCount: () => connectedClients.size,
-  getActiveSyncIntervals: () => Array.from(syncIntervals.keys()),
+  getActiveSyncIntervals: () => [...new Set(Array.from(syncIntervals.values(), syncInterval => syncInterval.integrationId))],
   getSyncIntervals: () => syncIntervals,
-  getIntegrationById: async (id: string) => {
-    return prisma.integration.findUnique({ where: { id } });
-  },
 };
+
+export default defineNitroPlugin(async (nitroApp) => {
+  consola.start("Sync Manager: Initializing...");
+
+  bootstrapIntegrationRegistry();
+  consola.debug(`Sync Manager: Registered ${integrationRegistry.size} integration providers for server-side sync`);
+
+  setInterval(() => {
+    const now = new Date();
+    const disconnectedClients: ConnectedClient[] = [];
+
+    connectedClients.forEach((client) => {
+      if (now.getTime() - client.lastActivity.getTime() > 5 * 60 * 1000) {
+        disconnectedClients.push(client);
+      }
+    });
+
+    disconnectedClients.forEach((client) => {
+      connectedClients.delete(client);
+    });
+
+    if (disconnectedClients.length > 0) {
+      consola.info(`Sync Manager: Cleaned up ${disconnectedClients.length} disconnected clients`);
+    }
+  }, 60 * 1000);
+
+  await initializeIntegrationSync();
+
+  nitroApp.hooks.hook("close", () => {
+    consola.info("Sync Manager: Shutting down...");
+    clearAllSyncIntervals();
+  });
+});

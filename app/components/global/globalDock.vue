@@ -3,10 +3,10 @@ import { useEventListener } from "@vueuse/core";
 
 import { isActivePath, NAVIGATION_ITEMS } from "~/types/ui";
 
-const SCROLL_THRESHOLD = 8;
-
 const route = useRoute();
 const { isDockAutoHide, isDockHidden } = useAppLayout();
+
+const SCROLL_THRESHOLD = 8;
 
 let lastTarget: EventTarget | null = null;
 let lastTop = 0;

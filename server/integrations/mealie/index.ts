@@ -1,2 +1,1 @@
-export { MealieService } from "./client";
-export * from "./types";
+export { formatMealieDuration, MealieService } from "./client";

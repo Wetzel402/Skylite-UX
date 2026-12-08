@@ -13,7 +13,7 @@ Calendar integrations allow you to connect external calendar services to Skylite
 ## General Setup
 
 1. In Skylite UX, go to **Settings > Integrations > Add Integration**
-2. Select **Calendar** as the type and the service you are setting up
+2. Choose the service you are setting up
 3. Configure:
    - **Credentials**: iCal URL, API key, OAuth client ID, etc.
    - **User**: Select which user(s) to link events to, or leave blank (optional)
@@ -36,7 +36,7 @@ The iCal integration allows you to connect to any calendar that provides an iCal
 1. Obtain the iCal feed URL from your calendar service
    - Common formats: `https://example.com/calendar.ics` or `webcal://example.com/calendar.ics`
    - Many calendar services provide iCal feed URLs in their settings
-2. Follow the [general setup instructions](#general-setup) above.
+2. Follow the [general setup instructions](#general-setup) above, choosing **iCal ICS Feed** as the service.
 
 ---
 
@@ -70,24 +70,57 @@ The Google Calendar integration provides full two-way synchronization with your 
    - Select **Web application** as the application type
    - Add authorized redirect URIs:
      - `http://localhost:3000/api/integrations/google_calendar/callback`
-     - `http://myowndomain.com/api/integrations/google_calendar/callback`
+     - `https://myowndomain.com/api/integrations/google_calendar/callback`
+   - Redirect URIs must use HTTPS and a public domain. Loopback hosts (`localhost`, `127.0.0.1`) are exempt from HTTPS; private LAN IP addresses are not allowed. See [Self-Hosted / Homelab Notes](#self-hosted--homelab-notes) if you access Skylite UX by IP or on your local network only
    - Click **Create**
 5. Copy the **Client ID** and **Client Secret**
-6. Follow the [general setup instructions](#general-setup) above.
-7. You will be redirected to Google to authorize the application
-8. After authorization, you will be redirected back to Skylite UX. Configure:
+6. Publish the app so authorization does not expire:
+   - Google will not let you publish until the branding page is filled out. Go to **Google Auth Platform > Branding** and fill in the **App domain** section with the same domain used in your redirect URI (e.g. `https://myowndomain.com/`), then click **Save**
+   - Go to **APIs & Services > OAuth consent screen** (shown as **Google Auth Platform > Audience** in newer consoles)
+   - Under **Publishing status**, click **Publish app** and confirm to move it from **Testing** to **In production**
+   - While the app is in **Testing**, Google expires its authorization after 7 days and you will have to re-authorize Skylite UX every week
+   - Google verification is not required for personal use. When authorizing, Google will show a "Google hasn't verified this app" warning; click **Advanced** and continue to Skylite UX
+7. Follow the [general setup instructions](#general-setup) above, choosing **Google** as the service.
+8. You will be redirected to Google to authorize the application
+9. After authorization, you will be redirected back to Skylite UX. Configure:
    - Select which calendars to sync
    - Choose user(s) to link events to
    - Set calendar event color
    - Enable/disable user profile colors
+
+### Self-Hosted / Homelab Notes
+
+Google enforces strict rules on **Authorized redirect URIs** for Web application clients:
+
+- **HTTPS required**: Redirect URIs must use `https://`, except for loopback hosts. Google permits `http://localhost:...` and `http://127.0.0.1:...` without TLS. Those only work when the browser runs on the same machine as Skylite UX.
+- **No private LAN IP addresses**: Raw LAN addresses such as `http://192.168.1.100:3000` are rejected (`Error 400: invalid_request`). Loopback (`127.0.0.1`) is allowed; other IP addresses are not.
+- **Public top-level domain required**: The domain must end with a public TLD such as `.com`, `.org`, or `.io`. Internal suffixes like `.local`, `.lan`, or `.home` are rejected ("must end with a public top-level domain").
+
+Google never connects to your redirect URI; your browser follows the redirect. Your server does not need to be reachable from the internet, it only needs outbound access to Google.
+
+#### LAN-only setup with a custom domain
+
+1. Use a domain you own and point `skylite.yourdomain.com` at your server's local IP, either with a public DNS **A record** or a local DNS override (router, Pi-hole, etc.).
+   - If you use a public A record and the name doesn't resolve on your network, your router's DNS rebinding protection may be blocking it. Whitelist the domain or use a local DNS override instead.
+2. Put a reverse proxy (Nginx, Caddy, Traefik, etc.) in front of Skylite UX with a valid TLS certificate. Because the server isn't publicly reachable, use a **DNS-01** challenge with Let's Encrypt.
+3. Restrict the proxy to your local network:
+
+   ```nginx
+   allow 192.168.1.0/24;
+   deny all;
+   ```
+
+4. Register `https://skylite.yourdomain.com/api/integrations/google_calendar/callback` as an Authorized redirect URI and use the same domain on the **Branding** page.
 
 ---
 
 ### Troubleshooting
 
 - **OAuth errors**: Ensure your redirect URI is correctly configured in Google Cloud Console
+- **`Error 400: invalid_request` or "must end with a public top-level domain"**: Your redirect URI uses a private LAN IP address, plain HTTP on a non-loopback host, or an internal domain. See [Self-Hosted / Homelab Notes](#self-hosted--homelab-notes)
 - **Calendar not appearing**: Verify the Google Calendar API is enabled in your Google Cloud project
 - **Permission denied**: Check that you've granted the necessary permissions during OAuth authorization
+- **Re-authorization needed every week**: Your OAuth consent screen is still in **Testing**. Publish the app (step 6 above), then re-authorize once from **Settings > Integrations**
 
 ---
 

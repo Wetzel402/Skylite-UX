@@ -2,16 +2,16 @@ import type { CalendarEvent } from "~/types/calendar";
 
 import prisma from "~/lib/prisma";
 
-import type { ICalEvent } from "../../integrations/iCal/types";
+import type { ICalEvent } from "../../../app/types/calendar";
 
-import { expandRecurringEvents } from "../../utils/rrule";
+import { expandRecurringEvents, getCalendarSyncWindow } from "../../utils/rrule";
 
 export default defineEventHandler(async (event) => {
   try {
     const query = getQuery(event);
-    const now = new Date();
-    const startDate = query.start ? new Date(query.start as string) : new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
-    const endDate = query.end ? new Date(query.end as string) : new Date(now.getFullYear() + 2, now.getMonth(), now.getDate());
+    const syncWindow = getCalendarSyncWindow();
+    const startDate = query.start ? new Date(query.start as string) : syncWindow.start;
+    const endDate = query.end ? new Date(query.end as string) : syncWindow.end;
 
     const events = await prisma.calendarEvent.findMany({
       select: {

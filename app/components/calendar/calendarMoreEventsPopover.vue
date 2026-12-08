@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import type { CalendarEvent } from "~/types/calendar";
+import type { CalendarEvent, CalendarEventSlots, CalendarView } from "~/types/calendar";
 
 defineProps<{
   day: Date;
   events: CalendarEvent[];
   hiddenCount: number;
-  view: string;
+  view: CalendarView;
   buttonHeight: number;
 }>();
 
 const emit = defineEmits<{
   (e: "eventClick", event: CalendarEvent, mouseEvent: MouseEvent): void;
 }>();
+
+defineSlots<CalendarEventSlots<MouseEvent>>();
 
 const isOpen = ref(false);
 
@@ -48,12 +50,21 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
           </div>
           <div class="space-y-1">
             <div v-for="event in events" :key="event.id">
-              <CalendarEventItem
+              <slot
+                name="event"
                 :event="event"
                 :view="view"
+                :compact="false"
                 :current-day="day"
-                @click="(e) => handleEventClick(event, e)"
-              />
+                :on-click="(e: MouseEvent) => handleEventClick(event, e)"
+              >
+                <CalendarEventItem
+                  :event="event"
+                  :view="view"
+                  :current-day="day"
+                  @click="(e) => handleEventClick(event, e)"
+                />
+              </slot>
             </div>
           </div>
         </div>

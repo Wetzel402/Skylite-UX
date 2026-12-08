@@ -15,7 +15,6 @@ const emit = defineEmits<{
 }>();
 
 const { dialogPanelClass, dialogBarClass } = useAppLayout();
-const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 
 const name = ref("");
 const email = ref("");
@@ -23,6 +22,7 @@ const color = ref("#3b82f6");
 const avatar = ref("");
 const error = ref<string | null>(null);
 
+const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 const chip = computed(() => ({ backgroundColor: color.value }));
 
 const textColor = computed(() => {

@@ -1,23 +1,16 @@
 import type { H3Event } from "h3";
 
 import { createMockH3Event } from "~~/test/nuxt/mocks/h3Event";
+import { createIntegration } from "~~/test/nuxt/mocks/integration";
 import { useH3TestUtils } from "~~/test/nuxt/setup";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import prisma from "~/lib/__mocks__/prisma";
-import { isGoogleApiError } from "~/types/errors";
+import { isApiError } from "~/types/errors";
 import { GoogleCalendarServerService } from "~~/server/integrations/google_calendar/client";
 import { parseRRuleString } from "~~/server/utils/rrule";
 
 const { defineEventHandler, readBody } = useH3TestUtils();
-
-vi.mock("@prisma/client", async () => {
-  const actual = await vi.importActual<typeof import("@prisma/client")>("@prisma/client");
-  return {
-    ...actual,
-    PrismaClient: vi.fn(function () { return prisma; }),
-  };
-});
 
 vi.mock("h3", async () => {
   const actual = await vi.importActual("h3");
@@ -48,7 +41,7 @@ vi.mock("~~/server/utils/rrule", async importOriginal => ({
 }));
 
 vi.mock("~/types/errors", () => ({
-  isGoogleApiError: vi.fn((error: unknown) => {
+  isApiError: vi.fn((error: unknown) => {
     return typeof error === "object" && error !== null && "code" in error;
   }),
 }));
@@ -56,30 +49,26 @@ vi.mock("~/types/errors", () => ({
 import handler from "~~/server/api/integrations/google_calendar/events/index.post";
 
 vi.mock("~/lib/prisma");
-vi.mock("~~/server/integrations/google_calendar/client");
+vi.mock("~~/server/integrations/google_calendar/client", async importOriginal => ({
+  ...await importOriginal<typeof import("~~/server/integrations/google_calendar/client")>(),
+  GoogleCalendarServerService: vi.fn(),
+}));
 
 describe("POST /api/integrations/google_calendar/events", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  const createBaseIntegration = () => ({
-    id: "integration-1",
+  const createBaseIntegration = () => createIntegration({
     name: "Google Calendar",
-    type: "calendar" as const,
     service: "google" as const,
-    enabled: true,
     apiKey: "refresh-token",
-    baseUrl: null,
-    icon: null,
     settings: {
       clientId: "client-id",
       clientSecret: "client-secret",
       accessToken: "access-token",
       tokenExpiry: Date.now() + 3600000,
     },
-    createdAt: new Date(),
-    updatedAt: new Date(),
   });
 
   describe("response validation", () => {
@@ -1024,7 +1013,7 @@ describe("POST /api/integrations/google_calendar/events", () => {
           summary: undefined,
         }),
       );
-      expect(response.title).toBeUndefined();
+      expect(response.title).toBe("");
     });
 
     it("handles invalid date format gracefully", async () => {
@@ -1223,12 +1212,17 @@ describe("POST /api/integrations/google_calendar/events", () => {
       await expect(handler(event)).rejects.toThrow();
     });
 
-    it("handles 401 errors and sets needsReauth", async () => {
+    it("marks for reauth on 401 Invalid Credentials without clearing the refresh token", async () => {
       const mockIntegration = createBaseIntegration();
+      const settings = mockIntegration.settings as { accessToken?: string; tokenExpiry?: number };
       const mockService = {
         addEvent: vi.fn().mockRejectedValue({
           code: 401,
           message: "Invalid Credentials",
+        }),
+        getAccessCredentialVersion: () => ({
+          accessToken: settings.accessToken ?? null,
+          tokenExpiry: settings.tokenExpiry ?? null,
         }),
       };
 
@@ -1237,7 +1231,7 @@ describe("POST /api/integrations/google_calendar/events", () => {
       prisma.integration.update.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.update>>);
 
       vi.mocked(GoogleCalendarServerService).mockImplementation(function () { return mockService as never; });
-      vi.mocked(isGoogleApiError).mockReturnValue(true);
+      vi.mocked(isApiError).mockReturnValue(true);
 
       const event = createMockH3Event({
         method: "POST",
@@ -1252,25 +1246,37 @@ describe("POST /api/integrations/google_calendar/events", () => {
         },
       });
 
-      await expect(handler(event)).rejects.toThrow();
+      await expect(handler(event)).rejects.toMatchObject({
+        statusCode: 401,
+        message: "Google Calendar authentication expired. Please re-authorize in Settings.",
+      });
 
       expect(prisma.integration.update).toHaveBeenCalledWith({
         where: { id: "integration-1" },
         data: {
-          apiKey: null,
           settings: expect.objectContaining({
             needsReauth: true,
           }),
         },
       });
+      expect(prisma.integration.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ apiKey: null }),
+        }),
+      );
     });
 
     it("handles 401 error with invalid_grant message", async () => {
       const mockIntegration = createBaseIntegration();
+      const settings = mockIntegration.settings as { accessToken?: string; tokenExpiry?: number };
       const mockService = {
         addEvent: vi.fn().mockRejectedValue({
           code: 401,
           message: "invalid_grant",
+        }),
+        getAccessCredentialVersion: () => ({
+          accessToken: settings.accessToken ?? null,
+          tokenExpiry: settings.tokenExpiry ?? null,
         }),
       };
 
@@ -1279,7 +1285,7 @@ describe("POST /api/integrations/google_calendar/events", () => {
       prisma.integration.update.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.update>>);
 
       vi.mocked(GoogleCalendarServerService).mockImplementation(function () { return mockService as never; });
-      vi.mocked(isGoogleApiError).mockReturnValue(true);
+      vi.mocked(isApiError).mockReturnValue(true);
 
       const event = createMockH3Event({
         method: "POST",
@@ -1309,10 +1315,15 @@ describe("POST /api/integrations/google_calendar/events", () => {
 
     it("handles 403 Forbidden errors", async () => {
       const mockIntegration = createBaseIntegration();
+      const settings = mockIntegration.settings as { accessToken?: string; tokenExpiry?: number };
       const mockService = {
         addEvent: vi.fn().mockRejectedValue({
           code: 403,
           message: "Forbidden",
+        }),
+        getAccessCredentialVersion: () => ({
+          accessToken: settings.accessToken ?? null,
+          tokenExpiry: settings.tokenExpiry ?? null,
         }),
       };
 
@@ -1321,7 +1332,7 @@ describe("POST /api/integrations/google_calendar/events", () => {
       prisma.integration.update.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.update>>);
 
       vi.mocked(GoogleCalendarServerService).mockImplementation(function () { return mockService as never; });
-      vi.mocked(isGoogleApiError).mockReturnValue(true);
+      vi.mocked(isApiError).mockReturnValue(true);
 
       const event = createMockH3Event({
         method: "POST",
@@ -1353,7 +1364,7 @@ describe("POST /api/integrations/google_calendar/events", () => {
       prisma.integration.update.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.update>>);
 
       vi.mocked(GoogleCalendarServerService).mockImplementation(function () { return mockService as never; });
-      vi.mocked(isGoogleApiError).mockReturnValue(true);
+      vi.mocked(isApiError).mockReturnValue(true);
 
       const event = createMockH3Event({
         method: "POST",
@@ -1385,7 +1396,7 @@ describe("POST /api/integrations/google_calendar/events", () => {
       prisma.integration.update.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.update>>);
 
       vi.mocked(GoogleCalendarServerService).mockImplementation(function () { return mockService as never; });
-      vi.mocked(isGoogleApiError).mockReturnValue(true);
+      vi.mocked(isApiError).mockReturnValue(true);
 
       const event = createMockH3Event({
         method: "POST",
@@ -1488,7 +1499,7 @@ describe("POST /api/integrations/google_calendar/events", () => {
       prisma.integration.update.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.update>>);
 
       vi.mocked(GoogleCalendarServerService).mockImplementation(function () { return mockService as never; });
-      vi.mocked(isGoogleApiError).mockReturnValue(false);
+      vi.mocked(isApiError).mockReturnValue(false);
 
       const event = createMockH3Event({
         method: "POST",

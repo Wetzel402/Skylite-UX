@@ -3,6 +3,7 @@ import { CalendarDateTime } from "@internationalized/date";
 import type { CalendarEvent } from "~/types/calendar";
 
 import prisma from "~/lib/prisma";
+import { DEFAULT_LOCAL_EVENT_COLOR } from "~/types/global";
 
 type ShiftsSettings = {
   eventColor?: string;
@@ -45,7 +46,7 @@ export async function expandShiftsToEvents(
     orderBy: { order: "asc" },
   });
 
-  const eventColor = settings?.eventColor ?? "#06b6d4";
+  const eventColor = settings?.eventColor ?? DEFAULT_LOCAL_EVENT_COLOR;
   const userIds = settings?.user;
   const useUserColors = settings?.useUserColors ?? false;
 

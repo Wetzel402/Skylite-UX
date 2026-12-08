@@ -1,7 +1,41 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
-import { MealieService } from "../../../../../server/integrations/mealie/client";
-import type { MealieShoppingListItem } from "../../../../../server/integrations/mealie/types";
+import { formatMealieDuration, MealieService } from "../../../../../server/integrations/mealie/client";
+
+describe("formatMealieDuration", () => {
+  it("formats seconds as days, hours and minutes", () => {
+    expect(formatMealieDuration(1800, null)).toBe("30 minutes");
+    expect(formatMealieDuration(420, null)).toBe("7 minutes");
+    expect(formatMealieDuration(6000, null)).toBe("1 hour 40 minutes");
+    expect(formatMealieDuration(93_600, null)).toBe("1 day 2 hours");
+  });
+
+  it("prefers seconds over text", () => {
+    expect(formatMealieDuration(1380, "about half an hour")).toBe("23 minutes");
+  });
+
+  it("falls back to free text when seconds are missing", () => {
+    expect(formatMealieDuration(null, "20-30 minutes")).toBe("20-30 minutes");
+    expect(formatMealieDuration(undefined, "  1 hr 40 min ")).toBe("1 hr 40 min");
+    expect(formatMealieDuration(0, "Prep overnight")).toBe("Prep overnight");
+  });
+
+  it("formats ISO 8601 durations", () => {
+    expect(formatMealieDuration(null, "PT1H30M")).toBe("1 hour 30 minutes");
+    expect(formatMealieDuration(null, "PT90M")).toBe("1 hour 30 minutes");
+    expect(formatMealieDuration(null, "P1DT2H")).toBe("1 day 2 hours");
+    expect(formatMealieDuration(null, "P31D")).toBe("31 days");
+  });
+
+  it("hides negative, malformed or empty durations", () => {
+    expect(formatMealieDuration(null, "PT-478649H30M40S")).toBeNull();
+    expect(formatMealieDuration(null, "PT0S")).toBeNull();
+    expect(formatMealieDuration(-60, null)).toBeNull();
+    expect(formatMealieDuration(null, "   ")).toBeNull();
+    expect(formatMealieDuration(null, null)).toBeNull();
+    expect(formatMealieDuration(20, null)).toBeNull();
+  });
+});
 
 describe("MealieService", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -22,6 +56,7 @@ describe("MealieService", () => {
     const [url] = fetchMock.mock.calls[0] as [string];
     expect(url).toContain("/api/integrations/mealie/");
     expect(url).toContain("integrationId=int-123");
+    expect(url).toContain("perPage=-1");
   });
 
   it("should call fetch with correct path for getShoppingList", async () => {
@@ -34,55 +69,11 @@ describe("MealieService", () => {
     expect(url).toContain("integrationId=int-456");
   });
 
-  it("should call fetch with POST for createShoppingList", async () => {
-    const service = new MealieService("int-789");
-    await service.createShoppingList({ name: "New List" });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(options?.method).toBe("POST");
-    expect(options?.body).toBe(JSON.stringify({ name: "New List" }));
-  });
-
   it("should throw when response is not ok", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, statusText: "Not Found" });
 
     const service = new MealieService("int-1");
     await expect(service.getShoppingLists()).rejects.toThrow("Mealie API error: Not Found");
-  });
-
-  it("should call fetch with PUT and path for updateShoppingList", async () => {
-    const service = new MealieService("int-1");
-    await service.updateShoppingList("list-1", { name: "Updated" });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("api/households/shopping/lists/list-1");
-    expect(url).toContain("integrationId=int-1");
-    expect(options?.method).toBe("PUT");
-    expect(options?.body).toBe(JSON.stringify({ name: "Updated" }));
-  });
-
-  it("should call fetch with DELETE and path for deleteShoppingList", async () => {
-    const service = new MealieService("int-1");
-    await service.deleteShoppingList("list-1");
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("api/households/shopping/lists/list-1");
-    expect(options?.method).toBe("DELETE");
-  });
-
-  it("should call fetch with POST and body for createShoppingListItems", async () => {
-    const items = [{ id: "item-1", note: "Milk" }];
-    const service = new MealieService("int-1");
-    await service.createShoppingListItems("list-1", items);
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("api/households/shopping/items");
-    expect(options?.method).toBe("POST");
-    expect(options?.body).toBe(JSON.stringify(items));
   });
 
   it("should call fetch with POST and body for createShoppingListItem", async () => {
@@ -108,68 +99,141 @@ describe("MealieService", () => {
     expect(options?.method).toBe("DELETE");
   });
 
-  it("should call fetch with path api/foods for getFoods", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve([]) });
-    const service = new MealieService("int-1");
-    await service.getFoods();
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url] = fetchMock.mock.calls[0] as [string];
-    expect(url).toContain("api/foods");
-  });
-
-  it("should call fetch with POST and body for createFood", async () => {
-    const service = new MealieService("int-1");
-    await service.createFood({ name: "Apple", pluralName: "Apples" });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("api/foods");
-    expect(options?.method).toBe("POST");
-    expect(options?.body).toBe(JSON.stringify({ name: "Apple", pluralName: "Apples" }));
-  });
-
-  it("should call fetch with path api/units for getUnits", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve([]) });
-    const service = new MealieService("int-1");
-    await service.getUnits();
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url] = fetchMock.mock.calls[0] as [string];
-    expect(url).toContain("api/units");
-  });
-
-  it("should call fetch with POST and body for createUnit", async () => {
-    const service = new MealieService("int-1");
-    await service.createUnit({ name: "cup", pluralName: "cups" });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("api/units");
-    expect(options?.method).toBe("POST");
-    expect(options?.body).toBe(JSON.stringify({ name: "cup", pluralName: "cups" }));
-  });
-
-  it("should call fetch with PUT and body for updateShoppingListItem", async () => {
-    const items = [{ id: "item-1", checked: true }] as MealieShoppingListItem[];
-    const service = new MealieService("int-1");
-    await service.updateShoppingListItem(items);
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("api/households/shopping/items");
-    expect(options?.method).toBe("PUT");
-    expect(options?.body).toBe(JSON.stringify(items));
-  });
-
   it("should call fetch with PUT and path for updateShoppingListItemById", async () => {
+    const collection = {
+      createdItems: [],
+      updatedItems: [{ id: "item-1", checked: true }],
+      deletedItems: [],
+    };
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => collection,
+    });
     const service = new MealieService("int-1");
-    await service.updateShoppingListItemById("item-1", { checked: true });
+    const result = await service.updateShoppingListItemById("item-1", { checked: true });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain("api/households/shopping/items/item-1");
     expect(options?.method).toBe("PUT");
     expect(options?.body).toBe(JSON.stringify({ checked: true }));
+    expect(result).toEqual(collection);
+    expect(result.updatedItems[0]?.id).toBe("item-1");
+  });
+
+  it("should search foods and units by name", async () => {
+    const foods = { page: 1, per_page: 20, total: 1, total_pages: 1, items: [{ id: "food-1", name: "Flour" }], next: null, previous: null };
+    const units = { page: 1, per_page: 20, total: 1, total_pages: 1, items: [{ id: "unit-1", name: "Gram", abbreviation: "g" }], next: null, previous: null };
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, json: async () => foods })
+      .mockResolvedValueOnce({ ok: true, json: async () => units });
+    const service = new MealieService("int-1");
+
+    await expect(service.searchFoods("Flour")).resolves.toEqual(foods);
+    await expect(service.searchUnits("g")).resolves.toEqual(units);
+
+    expect(fetchMock.mock.calls[0]?.[0]).toContain("api/foods?");
+    expect(fetchMock.mock.calls[0]?.[0]).toContain("search=Flour");
+    expect(fetchMock.mock.calls[1]?.[0]).toContain("api/units?");
+    expect(fetchMock.mock.calls[1]?.[0]).toContain("search=g");
+  });
+
+  it("should POST new meal plan entries", async () => {
+    const input = { date: "2026-01-02", entryType: "dinner" as const, title: "", text: "", recipeId: "recipe-1" };
+    const service = new MealieService("int-1");
+    await service.createMealPlan(input);
+
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("api/households/mealplans");
+    expect(options?.method).toBe("POST");
+    expect(options?.body).toBe(JSON.stringify(input));
+  });
+
+  it("should PUT meal plan updates with id and ownership", async () => {
+    const service = new MealieService("int-1");
+    await service.updateMealPlan(7, {
+      date: "2026-01-02",
+      entryType: "lunch",
+      title: "Soup",
+      text: "",
+      recipeId: null,
+      groupId: "group-1",
+      userId: "user-1",
+    });
+
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("api/households/mealplans/7");
+    expect(options?.method).toBe("PUT");
+    expect(JSON.parse(options?.body as string)).toMatchObject({ id: 7, groupId: "group-1", userId: "user-1", title: "Soup" });
+  });
+
+  it("should DELETE meal plan entries", async () => {
+    const service = new MealieService("int-1");
+    await service.deleteMealPlan(7);
+
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("api/households/mealplans/7");
+    expect(options?.method).toBe("DELETE");
+    expect(options).not.toHaveProperty("noContent");
+  });
+
+  it("should treat a successful empty meal plan DELETE as success without JSON parsing", async () => {
+    const json = vi.fn(() => Promise.reject(new Error("Unexpected end of JSON input")));
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 204,
+      json,
+    });
+
+    const service = new MealieService("int-1");
+    await expect(service.deleteMealPlan(7)).resolves.toBeUndefined();
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it("should search recipes with an encoded query", async () => {
+    const service = new MealieService("int-1");
+    await service.searchRecipes("mac & cheese");
+
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toContain("api/recipes");
+    expect(url).toContain("search=mac+%26+cheese");
+  });
+
+  it("should request one random recipe with a pagination seed", async () => {
+    const service = new MealieService("int-1");
+    await service.getRandomRecipe();
+
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toContain("api/recipes");
+    expect(url).toContain("orderBy=random");
+    expect(url).toContain("perPage=1");
+    expect(url).toMatch(/paginationSeed=[^&]+/);
+  });
+
+  it("should fetch a recipe by slug", async () => {
+    const service = new MealieService("int-1");
+    await service.getRecipe("pasta-bake");
+
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toContain("api/recipes/pasta-bake");
+  });
+
+  it("should POST recipe ingredients to a shopping list", async () => {
+    const service = new MealieService("int-1");
+    await service.addRecipeToShoppingList("list-1", "recipe-1");
+
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("api/households/shopping/lists/list-1/recipe");
+    expect(options?.method).toBe("POST");
+    expect(JSON.parse(options?.body as string)).toEqual([{ recipeId: "recipe-1", recipeIncrementQuantity: 1 }]);
+  });
+
+  it("should POST only the selected recipe ingredients when provided", async () => {
+    const service = new MealieService("int-1");
+    const recipeIngredients = [{ referenceId: "ing-1", note: "flour" }];
+    await service.addRecipeToShoppingList("list-1", "recipe-1", recipeIngredients);
+
+    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(options?.body as string)).toEqual([{ recipeId: "recipe-1", recipeIncrementQuantity: 1, recipeIngredients }]);
   });
 });

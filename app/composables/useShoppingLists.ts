@@ -154,10 +154,6 @@ export function useShoppingLists() {
     }
   };
 
-  const toggleItem = async (itemId: string, checked: boolean) => {
-    return updateShoppingListItem(itemId, { checked });
-  };
-
   const reorderShoppingList = async (
     listId: string,
     direction: "up" | "down",
@@ -341,7 +337,6 @@ export function useShoppingLists() {
     updateShoppingListItem,
     addItemToList,
     deleteShoppingList,
-    toggleItem,
     reorderShoppingList,
     reorderItem,
     deleteCompletedItems,

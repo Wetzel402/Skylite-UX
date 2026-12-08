@@ -13,10 +13,11 @@ const emit = defineEmits<{
 }>();
 
 const { dialogPanelClass, dialogBarClass } = useAppLayout();
-const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 
 const name = ref("");
 const error = ref<string | null>(null);
+
+const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 
 watch(
   () => [props.isOpen, props.list],

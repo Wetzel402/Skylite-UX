@@ -1,0 +1,15 @@
+---
+description: Integration-specific code lives in integration files; iCal and Shifts are core
+globs:
+alwaysApply: true
+---
+
+# Integrations
+
+- Core integrations (iCal, Shifts) are part of the app. Their code may live in shared app/server files (`app/composables`, `app/components`, `app/types`, `server/utils`, generic routes).
+- External integrations (Google, Mealie, Tandoor, and any new third-party service) must keep all integration-specific code in their integration files:
+  - Client: `app/integrations/<service>/`
+  - Server: `server/integrations/<service>/`
+  - Routes: `server/api/integrations/<service>/`
+- `app/integrations/integrationConfig.ts` is the only shared file that may reference external services by name.
+- Shared code must not check `service === "<external>"`, import from an external integration folder, or define external-provider types (settings, API errors, DTOs). Use capabilities, `IntegrationConfig` fields (e.g. `startOAuth`, `setupDialog`), or optional service methods (e.g. `getAvailableCalendars`) instead.

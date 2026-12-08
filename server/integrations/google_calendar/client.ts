@@ -5,12 +5,60 @@ import { google } from "googleapis";
 
 import type { GoogleCalendarEvent, GoogleCalendarListItem } from "./types";
 
+import { toLoggableError } from "../../utils/errors";
+import { getCalendarSyncWindow } from "../../utils/rrule";
+
+const GOOGLE_CALENDAR_QUOTA_REASONS = new Set([
+  "calendarUsageLimitsExceeded",
+  "dailyLimitExceeded",
+  "quotaExceeded",
+  "rateLimitExceeded",
+  "userRateLimitExceeded",
+]);
+
+export function isGoogleCalendarNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== "object")
+    return false;
+  const err = error as { code?: number | string; status?: number; response?: { status?: number }; message?: string };
+  if (err.code === 404 || err.code === "404" || err.status === 404 || err.response?.status === 404)
+    return true;
+  return typeof err.message === "string" && /not found/i.test(err.message);
+}
+
+function isGoogleCalendarQuotaError(error: unknown): boolean {
+  if (!error || typeof error !== "object")
+    return false;
+  const err = error as {
+    code?: number | string;
+    errors?: { reason?: string }[];
+    message?: string;
+    response?: {
+      data?: { error?: { errors?: { reason?: string }[]; message?: string } };
+      status?: number;
+    };
+    status?: number;
+  };
+  const reasons = [
+    ...(Array.isArray(err.errors) ? err.errors : []),
+    ...(Array.isArray(err.response?.data?.error?.errors) ? err.response.data.error.errors : []),
+  ]
+    .map(entry => entry.reason)
+    .filter((reason): reason is string => typeof reason === "string");
+  if (reasons.some(reason => GOOGLE_CALENDAR_QUOTA_REASONS.has(reason)))
+    return true;
+  const message = err.message || err.response?.data?.error?.message;
+  return typeof message === "string" && /quota|rate.?limit/i.test(message);
+}
+
+function isGoogleCalendarScopedFetchError(error: unknown): boolean {
+  return isGoogleCalendarNotFoundError(error) || isGoogleCalendarQuotaError(error);
+}
+
 export class GoogleCalendarServerService {
   private oauth2Client;
   private calendar: calendar_v3.Calendar;
   private refreshPromise: Promise<void> | null = null;
-  private integrationId?: string;
-  private onTokenRefresh?: (integrationId: string, accessToken: string, expiry: number) => Promise<void>;
+  private persistPromise: Promise<void> | null = null;
 
   constructor(
     clientId: string,
@@ -21,13 +69,30 @@ export class GoogleCalendarServerService {
     integrationId?: string,
     onTokenRefresh?: (integrationId: string, accessToken: string, expiry: number) => Promise<void>,
   ) {
-    this.integrationId = integrationId;
-    this.onTokenRefresh = onTokenRefresh;
-    this.oauth2Client = new google.auth.OAuth2(
+    this.oauth2Client = new google.auth.OAuth2({
       clientId,
       clientSecret,
-      "postmessage",
-    );
+      forceRefreshOnFailure: true,
+    });
+
+    this.oauth2Client.on("tokens", (tokens) => {
+      const accessToken = tokens.access_token;
+      const expiryDate = tokens.expiry_date;
+      if (!integrationId || !onTokenRefresh || !accessToken || !expiryDate)
+        return;
+      const save = (async () => {
+        try {
+          await onTokenRefresh(integrationId, accessToken, expiryDate);
+        }
+        catch (callbackError) {
+          consola.error("GoogleCalendarServerService: Failed to persist refreshed token via callback:", toLoggableError(callbackError));
+        }
+      })();
+      this.persistPromise = save.finally(() => {
+        if (this.persistPromise === save)
+          this.persistPromise = null;
+      });
+    });
 
     this.oauth2Client.setCredentials({
       refresh_token: refreshToken,
@@ -38,14 +103,16 @@ export class GoogleCalendarServerService {
     this.calendar = google.calendar({ version: "v3", auth: this.oauth2Client });
   }
 
-  async refreshAccessToken(): Promise<void> {
-    try {
-      await this.oauth2Client.refreshAccessToken();
-    }
-    catch (error) {
-      consola.error("GoogleCalendarServerService: Failed to refresh access token:", error);
-      throw error;
-    }
+  getAccessCredentialVersion() {
+    return {
+      accessToken: this.oauth2Client.credentials.access_token ?? null,
+      tokenExpiry: this.oauth2Client.credentials.expiry_date ?? null,
+    };
+  }
+
+  private async awaitPendingTokenPersist(): Promise<void> {
+    if (this.persistPromise)
+      await this.persistPromise;
   }
 
   private async ensureValidToken(): Promise<void> {
@@ -56,32 +123,22 @@ export class GoogleCalendarServerService {
     const needsRefresh = !expiryDate || expiryDate < now + 30000;
 
     if (!needsRefresh) {
+      await this.awaitPendingTokenPersist();
       return;
     }
 
     if (this.refreshPromise) {
-      return this.refreshPromise;
+      await this.refreshPromise;
+      await this.awaitPendingTokenPersist();
+      return;
     }
 
     this.refreshPromise = (async () => {
       try {
         await this.oauth2Client.refreshAccessToken();
-
-        const newCredentials = this.oauth2Client.credentials;
-        const newAccessToken = newCredentials.access_token;
-        const newExpiry = newCredentials.expiry_date;
-
-        if (this.integrationId && this.onTokenRefresh && newAccessToken && newExpiry) {
-          try {
-            await this.onTokenRefresh(this.integrationId, newAccessToken, newExpiry);
-          }
-          catch (callbackError) {
-            consola.error("GoogleCalendarServerService: Failed to persist refreshed token via callback:", callbackError);
-          }
-        }
       }
       catch (error) {
-        consola.error("GoogleCalendarServerService: Failed to refresh access token:", error);
+        consola.error("GoogleCalendarServerService: Failed to refresh access token:", toLoggableError(error));
         throw error;
       }
       finally {
@@ -89,7 +146,8 @@ export class GoogleCalendarServerService {
       }
     })();
 
-    return this.refreshPromise;
+    await this.refreshPromise;
+    await this.awaitPendingTokenPersist();
   }
 
   async listCalendars(): Promise<GoogleCalendarListItem[]> {
@@ -115,16 +173,17 @@ export class GoogleCalendarServerService {
       });
     }
     catch (error) {
-      consola.error("GoogleCalendarServerService: Failed to list calendars:", error);
+      consola.error("GoogleCalendarServerService: Failed to list calendars:", toLoggableError(error));
       throw error;
+    }
+    finally {
+      await this.awaitPendingTokenPersist();
     }
   }
 
   async fetchEventsFromCalendar(calendarId: string): Promise<GoogleCalendarEvent[]> {
     try {
-      const now = new Date();
-      const startDate = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
-      const endDate = new Date(now.getFullYear() + 2, now.getMonth(), now.getDate());
+      const { start: startDate, end: endDate } = getCalendarSyncWindow();
 
       const response = await this.calendar.events.list({
         calendarId,
@@ -155,42 +214,40 @@ export class GoogleCalendarServerService {
       }));
     }
     catch (error) {
-      consola.error(`GoogleCalendarServerService: Failed to fetch events from calendar ${calendarId}:`, error);
+      consola.error(`GoogleCalendarServerService: Failed to fetch events from calendar ${calendarId}:`, toLoggableError(error));
       throw error;
+    }
+    finally {
+      await this.awaitPendingTokenPersist();
     }
   }
 
   async fetchEvents(calendarIds: string[]): Promise<GoogleCalendarEvent[]> {
     await this.ensureValidToken();
 
-    if (!calendarIds || calendarIds.length === 0) {
-      calendarIds = ["primary"];
-    }
+    try {
+      const allEvents: GoogleCalendarEvent[] = [];
 
-    const allEvents: GoogleCalendarEvent[] = [];
-    let authError: Error | null = null;
-
-    for (const calendarId of calendarIds) {
-      try {
-        const events = await this.fetchEventsFromCalendar(calendarId);
-        allEvents.push(...events);
-      }
-      catch (error: unknown) {
-        const err = error as { message?: string };
-        if (err?.message?.includes("Invalid Credentials") || err?.message?.includes("invalid_grant")) {
-          authError = error instanceof Error ? error : new Error(err?.message || "Authentication failed");
-          consola.error(`GoogleCalendarServerService: Auth error for calendar ${calendarId}:`, error);
-          break;
+      for (const calendarId of calendarIds) {
+        try {
+          const events = await this.fetchEventsFromCalendar(calendarId);
+          allEvents.push(...events);
         }
-        consola.warn(`GoogleCalendarServerService: Skipping calendar ${calendarId} due to error:`, error);
+        catch (error: unknown) {
+          if (isGoogleCalendarScopedFetchError(error)) {
+            consola.warn(`GoogleCalendarServerService: Calendar ${calendarId} did not sync:`, toLoggableError(error));
+            continue;
+          }
+          consola.error(`GoogleCalendarServerService: Failed to fetch events for calendar ${calendarId}:`, toLoggableError(error));
+          throw error;
+        }
       }
-    }
 
-    if (authError) {
-      throw authError;
+      return allEvents;
     }
-
-    return allEvents;
+    finally {
+      await this.awaitPendingTokenPersist();
+    }
   }
 
   async fetchEvent(calendarId: string, eventId: string): Promise<GoogleCalendarEvent> {
@@ -223,8 +280,11 @@ export class GoogleCalendarServerService {
       };
     }
     catch (error) {
-      consola.error(`GoogleCalendarServerService: Failed to fetch event ${eventId} from calendar ${calendarId}:`, error);
+      consola.error(`GoogleCalendarServerService: Failed to fetch event ${eventId} from calendar ${calendarId}:`, toLoggableError(error));
       throw error;
+    }
+    finally {
+      await this.awaitPendingTokenPersist();
     }
   }
 
@@ -271,8 +331,11 @@ export class GoogleCalendarServerService {
       };
     }
     catch (error) {
-      consola.error(`GoogleCalendarServerService: Failed to update event ${eventId}:`, error);
+      consola.error(`GoogleCalendarServerService: Failed to update event ${eventId}:`, toLoggableError(error));
       throw error;
+    }
+    finally {
+      await this.awaitPendingTokenPersist();
     }
   }
 
@@ -287,8 +350,11 @@ export class GoogleCalendarServerService {
       });
     }
     catch (error) {
-      consola.error(`GoogleCalendarServerService: Failed to delete event ${eventId}:`, error);
+      consola.error(`GoogleCalendarServerService: Failed to delete event ${eventId}:`, toLoggableError(error));
       throw error;
+    }
+    finally {
+      await this.awaitPendingTokenPersist();
     }
   }
 
@@ -334,8 +400,11 @@ export class GoogleCalendarServerService {
       };
     }
     catch (error) {
-      consola.error(`GoogleCalendarServerService: Failed to add event:`, error);
+      consola.error(`GoogleCalendarServerService: Failed to add event:`, toLoggableError(error));
       throw error;
+    }
+    finally {
+      await this.awaitPendingTokenPersist();
     }
   }
 }

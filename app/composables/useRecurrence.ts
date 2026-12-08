@@ -4,11 +4,15 @@ import { CalendarDate, getLocalTimeZone, today } from "@internationalized/date";
 import { consola } from "consola";
 import ical from "ical.js";
 
-import type { ParseRecurrenceICalInput, RecurrenceState } from "~/types/recurrence";
+import type { ICalEvent } from "~/types/calendar";
+import type { RecurrenceState } from "~/types/recurrence";
 
 import { getBrowserTimezone } from "~/types/global";
 
-import type { ICalEvent } from "../../server/integrations/iCal/types";
+type ParseRecurrenceICalInput = {
+  type: string;
+  rrule?: ICalEvent["rrule"];
+};
 
 function getAppTimezone() {
   return getBrowserTimezone() ?? getLocalTimeZone();

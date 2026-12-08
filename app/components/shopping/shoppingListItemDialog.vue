@@ -20,27 +20,11 @@ const emit = defineEmits<{
 }>();
 
 const { isWideLandscape, dialogPanelClass, dialogBarClass } = useAppLayout();
-const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 
 const formData = ref<FormData>({});
-
-function initializeFormData() {
-  const initialData: FormData = {};
-  props.fields.forEach((field: DialogField) => {
-    switch (field.type) {
-      case "number":
-        initialData[field.key] = 0;
-        break;
-      case "textarea":
-      case "text":
-      default:
-        initialData[field.key] = "";
-        break;
-    }
-  });
-  formData.value = initialData;
-}
 const error = ref<string | null>(null);
+
+const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 
 const fields = computed(() => {
   return props.fields.map((field: DialogField) => ({
@@ -81,6 +65,23 @@ watch(
   },
   { immediate: true },
 );
+
+function initializeFormData() {
+  const initialData: FormData = {};
+  props.fields.forEach((field: DialogField) => {
+    switch (field.type) {
+      case "number":
+        initialData[field.key] = 0;
+        break;
+      case "textarea":
+      case "text":
+      default:
+        initialData[field.key] = "";
+        break;
+    }
+  });
+  formData.value = initialData;
+}
 
 function resetForm() {
   initializeFormData();

@@ -6,14 +6,6 @@ import prisma from "~/lib/__mocks__/prisma";
 
 const { defineEventHandler } = useH3TestUtils();
 
-vi.mock("@prisma/client", async () => {
-  const actual = await vi.importActual<typeof import("@prisma/client")>("@prisma/client");
-  return {
-    ...actual,
-    PrismaClient: vi.fn(function () { return prisma; }),
-  };
-});
-
 import handler from "~~/server/api/integrations/index.get";
 
 vi.mock("~/lib/prisma");
@@ -36,7 +28,7 @@ describe("gET /api/integrations", () => {
         {
           id: "integration-1",
           name: "Integration 1",
-          type: "calendar" as const,
+          types: ["calendar"],
           service: "ical" as const,
           enabled: true,
           apiKey: "secret-key-1",
@@ -49,7 +41,7 @@ describe("gET /api/integrations", () => {
         {
           id: "integration-2",
           name: "Integration 2",
-          type: "shopping" as const,
+          types: ["shopping"],
           service: "mealie" as const,
           enabled: false,
           apiKey: "secret-key-2",

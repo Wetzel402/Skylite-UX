@@ -3,8 +3,9 @@ import { consola } from "consola";
 import type { Integration } from "~/types/database";
 import type { ShiftAssignmentItem, ShiftRotationItem } from "~/types/integrations";
 
-import { integrationServices } from "~/plugins/02.appInit";
-import { createIntegrationService } from "~/types/integrations";
+import { integrationServices } from "~/plugins/03.appInit";
+import { getErrorMessage } from "~/types/errors";
+import { createIntegrationService, formatIntegrationLabel, integrationNeedsReauth } from "~/types/integrations";
 
 export function generateUniqueName(baseName: string, existingNames: string[]): string {
   if (!existingNames.includes(baseName))
@@ -36,26 +37,30 @@ export function useIntegrations() {
   const { data: cachedIntegrations }
     = useNuxtData<Integration[]>("integrations");
 
-  const loading = ref(false);
-  const error = ref<string | null>(null);
-
   const integrations = computed(() => {
     return cachedIntegrations.value || [];
   });
 
+  const serviceBackedIntegrations = computed(() =>
+    integrations.value.filter(i => i.enabled && !integrationNeedsReauth(i)),
+  );
+
   const initialized = computed(() => {
     if (!integrations.value.length)
       return false;
-    const enabledIntegrations = integrations.value.filter(i => i.enabled);
-    return enabledIntegrations.every(i => integrationServices.has(i.id));
+    return serviceBackedIntegrations.value.every(i => integrationServices.has(i.id));
   });
 
   const servicesInitializing = computed(() => {
     if (!integrations.value.length)
       return false;
-    const enabledIntegrations = integrations.value.filter(i => i.enabled);
-    return enabledIntegrations.length > 0 && !initialized.value;
+    return serviceBackedIntegrations.value.length > 0 && !initialized.value;
   });
+
+  const getIntegrationLabel = (integrationId: string) => {
+    const integration = integrations.value.find(i => i.id === integrationId);
+    return integration ? formatIntegrationLabel(integration) : integrationId;
+  };
 
   const fetchIntegrations = async () => {
     try {
@@ -82,12 +87,12 @@ export function useIntegrations() {
 
       await refreshNuxtData("integrations");
 
-      if (response.type === "calendar" && response.service === "shifts") {
+      if (response.service === "shifts") {
         const { rotations, assignments } = useShiftsData(response.id, { server: false, lazy: false });
         await Promise.all([rotations, assignments]);
       }
 
-      if (response.enabled) {
+      if (response.enabled && !integrationNeedsReauth(response)) {
         const service = await createIntegrationService(response);
         if (service) {
           integrationServices.set(response.id, service);
@@ -103,14 +108,14 @@ export function useIntegrations() {
           });
           consola.debug(
             "Use Integrations: Integration registered with sync manager:",
-            response.name,
+            formatIntegrationLabel(response),
           );
 
           const { triggerImmediateSync } = useSyncManager();
-          await triggerImmediateSync(response.type, response.id);
+          await triggerImmediateSync(response.id);
           consola.debug(
             "Use Integrations: Immediate sync triggered for new integration:",
-            response.name,
+            formatIntegrationLabel(response),
           );
         }
         catch (syncError) {
@@ -123,13 +128,12 @@ export function useIntegrations() {
 
       consola.debug(
         "Use Integrations: Integration created successfully:",
-        response.name,
+        formatIntegrationLabel(response),
       );
       return response;
     }
     catch (err) {
-      const errorMessage
-        = err instanceof Error ? err.message : "Failed to create integration";
+      const errorMessage = getErrorMessage(err, "Failed to create integration");
       consola.error("Use Integrations: Error creating integration:", err);
       throw new Error(errorMessage);
     }
@@ -148,10 +152,15 @@ export function useIntegrations() {
       await refreshNuxtData("integrations");
 
       if (response.enabled) {
-        const service = await createIntegrationService(response);
-        if (service) {
-          integrationServices.set(response.id, service);
-          await service.initialize();
+        if (integrationNeedsReauth(response)) {
+          integrationServices.delete(response.id);
+        }
+        else {
+          const service = await createIntegrationService(response);
+          if (service) {
+            integrationServices.set(response.id, service);
+            await service.initialize();
+          }
         }
 
         try {
@@ -161,7 +170,7 @@ export function useIntegrations() {
           });
           consola.debug(
             "Use Integrations: Integration re-registered with sync manager:",
-            response.name,
+            formatIntegrationLabel(response),
           );
         }
         catch (syncError) {
@@ -177,19 +186,19 @@ export function useIntegrations() {
 
       consola.debug(
         "Use Integrations: Integration updated successfully:",
-        response.name,
+        formatIntegrationLabel(response),
       );
       return response;
     }
     catch (err) {
-      const errorMessage
-        = err instanceof Error ? err.message : "Failed to update integration";
+      const errorMessage = getErrorMessage(err, "Failed to update integration");
       consola.error("Use Integrations: Error updating integration:", err);
       throw new Error(errorMessage);
     }
   };
 
   const deleteIntegration = async (id: string) => {
+    const integrationLabel = getIntegrationLabel(id);
     try {
       await $fetch(`/api/integrations/${id}`, {
         method: "DELETE",
@@ -199,72 +208,24 @@ export function useIntegrations() {
 
       await refreshNuxtData("integrations");
 
-      consola.debug("Use Integrations: Integration deleted successfully:", id);
+      consola.debug("Use Integrations: Integration deleted successfully:", integrationLabel);
     }
     catch (err) {
-      const errorMessage
-        = err instanceof Error ? err.message : "Failed to delete integration";
+      const errorMessage = getErrorMessage(err, "Failed to delete integration");
       consola.error("Use Integrations: Error deleting integration:", err);
       throw new Error(errorMessage);
     }
   };
 
-  const getEnabledIntegrations = computed(() => {
-    if (!initialized.value)
-      return [];
-    return integrations.value.filter(
-      (integration: Integration) => integration.enabled,
-    );
-  });
-
-  const getIntegrationsByType = (type: string) => {
-    if (!initialized.value)
-      return [];
-    return integrations.value.filter(
-      (integration: Integration) =>
-        integration.type === type && integration.enabled,
-    );
-  };
-
-  const getIntegrationByType = (type: string) => {
-    if (!initialized.value)
-      return undefined;
-    return integrations.value.find(
-      (integration: Integration) =>
-        integration.type === type && integration.enabled,
-    );
-  };
+  const getIntegrationsByType = (type: string): Integration[] =>
+    integrations.value.filter(integration => integration.enabled && integration.types.includes(type));
 
   const getService = (integrationId: string) => {
     return integrationServices.get(integrationId);
   };
 
-  const reinitializeIntegration = async (integrationId: string) => {
-    const integration = integrations.value.find(i => i.id === integrationId);
-    if (integration) {
-      if (integration.enabled) {
-        const service = await createIntegrationService(integration);
-        if (service) {
-          integrationServices.set(integration.id, service);
-          await service.initialize();
-          consola.debug(
-            `Use Integrations: Reinitialized integration service: ${integration.name}`,
-          );
-        }
-      }
-      else {
-        integrationServices.delete(integration.id);
-        consola.debug(
-          `Use Integrations: Removed integration service: ${integration.name}`,
-        );
-      }
-    }
-  };
-
   return {
     integrations: readonly(integrations),
-    loading: readonly(loading),
-    error: readonly(error),
     initialized: readonly(initialized),
     servicesInitializing: readonly(servicesInitializing),
 
@@ -273,10 +234,8 @@ export function useIntegrations() {
     createIntegration,
     updateIntegration,
     deleteIntegration,
-    reinitializeIntegration,
-    getEnabledIntegrations,
-    getIntegrationByType,
     getIntegrationsByType,
     getService,
+    getIntegrationLabel,
   };
 }

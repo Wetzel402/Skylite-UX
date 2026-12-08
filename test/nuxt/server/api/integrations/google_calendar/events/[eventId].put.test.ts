@@ -1,23 +1,16 @@
 import type { H3Event } from "h3";
 
 import { createMockH3Event } from "~~/test/nuxt/mocks/h3Event";
+import { createIntegration } from "~~/test/nuxt/mocks/integration";
 import { useH3TestUtils } from "~~/test/nuxt/setup";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import prisma from "~/lib/__mocks__/prisma";
-import { isGoogleApiError } from "~/types/errors";
+import { isApiError } from "~/types/errors";
 import { GoogleCalendarServerService } from "~~/server/integrations/google_calendar/client";
 import { parseRRuleString } from "~~/server/utils/rrule";
 
 const { defineEventHandler, getRouterParam, readBody } = useH3TestUtils();
-
-vi.mock("@prisma/client", async () => {
-  const actual = await vi.importActual<typeof import("@prisma/client")>("@prisma/client");
-  return {
-    ...actual,
-    PrismaClient: vi.fn(function () { return prisma; }),
-  };
-});
 
 vi.mock("h3", async () => {
   const actual = await vi.importActual("h3");
@@ -54,7 +47,7 @@ vi.mock("~~/server/utils/rrule", async importOriginal => ({
 }));
 
 vi.mock("~/types/errors", () => ({
-  isGoogleApiError: vi.fn((error: unknown) => {
+  isApiError: vi.fn((error: unknown) => {
     return typeof error === "object" && error !== null && "code" in error;
   }),
 }));
@@ -62,30 +55,26 @@ vi.mock("~/types/errors", () => ({
 import handler from "~~/server/api/integrations/google_calendar/events/[eventId].put";
 
 vi.mock("~/lib/prisma");
-vi.mock("~~/server/integrations/google_calendar/client");
+vi.mock("~~/server/integrations/google_calendar/client", async importOriginal => ({
+  ...await importOriginal<typeof import("~~/server/integrations/google_calendar/client")>(),
+  GoogleCalendarServerService: vi.fn(),
+}));
 
 describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  const createBaseIntegration = () => ({
-    id: "integration-1",
+  const createBaseIntegration = () => createIntegration({
     name: "Google Calendar",
-    type: "calendar" as const,
     service: "google" as const,
-    enabled: true,
     apiKey: "refresh-token",
-    baseUrl: null,
-    icon: null,
     settings: {
       clientId: "client-id",
       clientSecret: "client-secret",
       accessToken: "access-token",
       tokenExpiry: Date.now() + 3600000,
     },
-    createdAt: new Date(),
-    updatedAt: new Date(),
   });
 
   describe("response validation", () => {
@@ -275,7 +264,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           summary: "Updated Event",
           description: "Updated description",
@@ -340,7 +329,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           start: { date: "2025-01-26" },
           end: { date: "2025-01-27" },
@@ -401,7 +390,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           recurrence: ["RRULE:FREQ=DAILY"],
         }),
@@ -459,7 +448,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           recurrence: ["RRULE:FREQ=DAILY;INTERVAL=3"],
         }),
@@ -518,7 +507,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           recurrence: ["RRULE:FREQ=WEEKLY;COUNT=10"],
         }),
@@ -577,7 +566,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           recurrence: ["RRULE:FREQ=MONTHLY;UNTIL=20251231T235959Z"],
         }),
@@ -636,7 +625,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR"],
         }),
@@ -695,7 +684,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           recurrence: ["RRULE:FREQ=MONTHLY;BYDAY=1MO"],
         }),
@@ -754,7 +743,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           recurrence: ["RRULE:FREQ=YEARLY;BYMONTH=1,6,12"],
         }),
@@ -814,7 +803,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           recurrence: ["RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=10;BYDAY=MO,WE"],
         }),
@@ -866,7 +855,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           recurrence: undefined,
         }),
@@ -956,12 +945,12 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           summary: undefined,
         }),
       );
-      expect(response.title).toBeUndefined();
+      expect(response.title).toBe("");
     });
 
     it("handles invalid date format gracefully", async () => {
@@ -1071,7 +1060,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
       expect(mockService.updateEvent).toHaveBeenCalledWith(
         "calendar-1",
-        "event",
+        "event-123",
         expect.objectContaining({
           summary: "Test Event <script>alert('xss')</script>",
           description: "Description with\nnewlines & special chars: <>&\"'",
@@ -1182,12 +1171,17 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
       await expect(handler(event)).rejects.toThrow();
     });
 
-    it("handles 401 errors and sets needsReauth", async () => {
+    it("marks for reauth on 401 Invalid Credentials without clearing the refresh token", async () => {
       const mockIntegration = createBaseIntegration();
+      const settings = mockIntegration.settings as { accessToken?: string; tokenExpiry?: number };
       const mockService = {
         updateEvent: vi.fn().mockRejectedValue({
           code: 401,
           message: "Invalid Credentials",
+        }),
+        getAccessCredentialVersion: () => ({
+          accessToken: settings.accessToken ?? null,
+          tokenExpiry: settings.tokenExpiry ?? null,
         }),
       };
 
@@ -1196,7 +1190,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
       prisma.integration.update.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.update>>);
 
       vi.mocked(GoogleCalendarServerService).mockImplementation(function () { return mockService as never; });
-      vi.mocked(isGoogleApiError).mockReturnValue(true);
+      vi.mocked(isApiError).mockReturnValue(true);
 
       const event = createMockH3Event({
         method: "PUT",
@@ -1212,25 +1206,37 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
         },
       });
 
-      await expect(handler(event)).rejects.toThrow();
+      await expect(handler(event)).rejects.toMatchObject({
+        statusCode: 401,
+        message: "Google Calendar authentication expired. Please re-authorize in Settings.",
+      });
 
       expect(prisma.integration.update).toHaveBeenCalledWith({
         where: { id: "integration-1" },
         data: {
-          apiKey: null,
           settings: expect.objectContaining({
             needsReauth: true,
           }),
         },
       });
+      expect(prisma.integration.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ apiKey: null }),
+        }),
+      );
     });
 
     it("handles 401 error with invalid_grant message", async () => {
       const mockIntegration = createBaseIntegration();
+      const settings = mockIntegration.settings as { accessToken?: string; tokenExpiry?: number };
       const mockService = {
         updateEvent: vi.fn().mockRejectedValue({
           code: 401,
           message: "invalid_grant",
+        }),
+        getAccessCredentialVersion: () => ({
+          accessToken: settings.accessToken ?? null,
+          tokenExpiry: settings.tokenExpiry ?? null,
         }),
       };
 
@@ -1239,7 +1245,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
       prisma.integration.update.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.update>>);
 
       vi.mocked(GoogleCalendarServerService).mockImplementation(function () { return mockService as never; });
-      vi.mocked(isGoogleApiError).mockReturnValue(true);
+      vi.mocked(isApiError).mockReturnValue(true);
 
       const event = createMockH3Event({
         method: "PUT",
@@ -1270,10 +1276,15 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
 
     it("handles 403 Forbidden errors", async () => {
       const mockIntegration = createBaseIntegration();
+      const settings = mockIntegration.settings as { accessToken?: string; tokenExpiry?: number };
       const mockService = {
         updateEvent: vi.fn().mockRejectedValue({
           code: 403,
           message: "Forbidden",
+        }),
+        getAccessCredentialVersion: () => ({
+          accessToken: settings.accessToken ?? null,
+          tokenExpiry: settings.tokenExpiry ?? null,
         }),
       };
 
@@ -1282,7 +1293,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
       prisma.integration.update.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.update>>);
 
       vi.mocked(GoogleCalendarServerService).mockImplementation(function () { return mockService as never; });
-      vi.mocked(isGoogleApiError).mockReturnValue(true);
+      vi.mocked(isApiError).mockReturnValue(true);
 
       const event = createMockH3Event({
         method: "PUT",
@@ -1315,7 +1326,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
       prisma.integration.update.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.update>>);
 
       vi.mocked(GoogleCalendarServerService).mockImplementation(function () { return mockService as never; });
-      vi.mocked(isGoogleApiError).mockReturnValue(true);
+      vi.mocked(isApiError).mockReturnValue(true);
 
       const event = createMockH3Event({
         method: "PUT",
@@ -1421,7 +1432,7 @@ describe("PUT /api/integrations/google_calendar/events/[eventId]", () => {
       prisma.integration.update.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.update>>);
 
       vi.mocked(GoogleCalendarServerService).mockImplementation(function () { return mockService as never; });
-      vi.mocked(isGoogleApiError).mockReturnValue(false);
+      vi.mocked(isApiError).mockReturnValue(false);
 
       const event = createMockH3Event({
         method: "PUT",

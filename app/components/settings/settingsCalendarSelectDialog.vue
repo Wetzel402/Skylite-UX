@@ -2,7 +2,16 @@
 import { consola } from "consola";
 
 import type { Integration } from "~/types/database";
-import type { CalendarConfig, CalendarListItem } from "~/types/integrations";
+import type {
+  CalendarConfig,
+  CalendarIntegrationService,
+  CalendarListItem,
+  IntegrationService,
+} from "~/types/integrations";
+
+import { integrationServices } from "~/plugins/03.appInit";
+import { getErrorMessage } from "~/types/errors";
+import { createIntegrationService } from "~/types/integrations";
 
 const props = defineProps<{
   integration: Integration | null;
@@ -16,8 +25,6 @@ const emit = defineEmits<{
 }>();
 
 const { dialogPanelClass, dialogBarClass } = useAppLayout();
-const panelClass = computed(() => dialogPanelClass("w-[min(600px,calc(100vw-1rem))]"));
-
 const { users, fetchUsers } = useUsers();
 
 const pending = ref(false);
@@ -25,6 +32,8 @@ const availableCalendars = ref<CalendarListItem[]>([]);
 const calendarConfigs = ref<CalendarConfig[]>([]);
 const originalCalendarConfigs = ref<CalendarConfig[]>([]);
 const error = ref<string | null>(null);
+
+const panelClass = computed(() => dialogPanelClass("w-[min(600px,calc(100vw-1rem))]"));
 
 watch(
   () => props.isOpen,
@@ -70,6 +79,12 @@ watch(
   { deep: true },
 );
 
+function supportsCalendarSelection(
+  service: IntegrationService,
+): service is IntegrationService & Required<Pick<CalendarIntegrationService, "getAvailableCalendars">> {
+  return "getAvailableCalendars" in service && typeof service.getAvailableCalendars === "function";
+}
+
 async function loadCalendars() {
   if (!props.integration?.id)
     return;
@@ -78,19 +93,24 @@ async function loadCalendars() {
     pending.value = true;
     error.value = null;
 
-    const result = await $fetch<{ calendars: CalendarListItem[] }>(
-      `/api/integrations/${props.integration.id}/calendars`,
-    );
+    const service = integrationServices.get(props.integration.id)
+      ?? await createIntegrationService(props.integration);
+    if (!service || !supportsCalendarSelection(service))
+      throw new Error("This integration does not support selecting calendars");
 
-    availableCalendars.value = result.calendars || [];
+    const calendars = await service.getAvailableCalendars();
 
-    result.calendars.forEach((cal) => {
+    availableCalendars.value = calendars;
+
+    const isInitialSelection = calendarConfigs.value.length === 0;
+
+    calendars.forEach((cal) => {
       const existing = calendarConfigs.value.find(c => c.id === cal.id);
       if (!existing) {
         calendarConfigs.value.push({
           id: cal.id,
           name: cal.summary,
-          enabled: calendarConfigs.value.length === 0 && cal.id === "primary",
+          enabled: isInitialSelection && !!cal.primary,
           user: [],
           eventColor: cal.backgroundColor || "#06b6d4",
           useUserColors: false,
@@ -100,8 +120,7 @@ async function loadCalendars() {
     });
   }
   catch (err) {
-    error.value
-      = err instanceof Error ? err.message : "Failed to load calendars";
+    error.value = getErrorMessage(err, "Failed to load calendars");
   }
   finally {
     pending.value = false;

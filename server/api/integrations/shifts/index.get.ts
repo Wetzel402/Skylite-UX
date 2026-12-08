@@ -6,6 +6,7 @@ import type { CalendarEvent } from "~/types/calendar";
 import prisma from "~/lib/prisma";
 
 import { expandShiftsToEvents } from "../../../integrations/shifts/expandShifts";
+import { toPublicError } from "../../../utils/errors";
 
 export default defineEventHandler(async (event) => {
   const integrationId = getQuery(event).integrationId as string;
@@ -20,7 +21,7 @@ export default defineEventHandler(async (event) => {
   const integration = await prisma.integration.findFirst({
     where: {
       id: integrationId,
-      type: "calendar",
+      types: { has: "calendar" },
       service: "shifts",
       enabled: true,
     },
@@ -50,9 +51,6 @@ export default defineEventHandler(async (event) => {
   }
   catch (err) {
     consola.error("Shifts API: Failed to expand shift events:", err);
-    throw createError({
-      statusCode: 500,
-      message: err instanceof Error ? err.message : "Failed to fetch shift events",
-    });
+    throw toPublicError(err, "Failed to fetch shift events");
   }
 });

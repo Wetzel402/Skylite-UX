@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { AnyListWithIntegration } from "~/types/ui";
 
+import { isIconName } from "~/types/integrations";
+
 import type { BaseListItem } from "../../types/database";
 
 const props = defineProps<{
@@ -57,6 +59,22 @@ const sortedLists = computed(() => {
     }));
 });
 
+const showItemEdit = computed(() => {
+  if (typeof props.showEditItem === "function") {
+    return (item: BaseListItem) => {
+      const list = props.lists.find(l =>
+        l.items?.some(i => i.id === item.id),
+      );
+      return list
+        ? (props.showEditItem as (list: AnyListWithIntegration) => boolean)(
+            list,
+          )
+        : false;
+    };
+  }
+  return props.showEditItem;
+});
+
 function getProgressPercentage(list: AnyListWithIntegration) {
   if (!list.items || list.items.length === 0)
     return 0;
@@ -77,22 +95,6 @@ function getProgressColor(percentage: number) {
     return "bg-orange-500";
   return "bg-red-500";
 }
-
-const showItemEdit = computed(() => {
-  if (typeof props.showEditItem === "function") {
-    return (item: BaseListItem) => {
-      const list = props.lists.find(l =>
-        l.items?.some(i => i.id === item.id),
-      );
-      return list
-        ? (props.showEditItem as (list: AnyListWithIntegration) => boolean)(
-            list,
-          )
-        : false;
-    };
-  }
-  return props.showEditItem;
-});
 
 function hasIntegrationProperties(
   list: AnyListWithIntegration,
@@ -189,7 +191,13 @@ function hasIntegrationProperties(
                     "
                     class="w-5 h-5 rounded-sm flex items-center justify-center flex-shrink-0"
                   >
+                    <UIcon
+                      v-if="isIconName(list.integrationIcon)"
+                      :name="list.integrationIcon"
+                      class="h-4 w-4"
+                    />
                     <img
+                      v-else
                       :src="list.integrationIcon"
                       :alt="list.integrationName || 'Integration'"
                       class="h-4 w-4"

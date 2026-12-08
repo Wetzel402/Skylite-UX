@@ -2,65 +2,7 @@ import { CalendarDateTime, fromDate } from "@internationalized/date";
 import consola from "consola";
 import ical from "ical.js";
 
-import type { ICalEvent } from "../integrations/iCal/types";
-
-export function parseRRuleString(rruleString: string): ICalEvent["rrule"] | undefined {
-  if (!rruleString) {
-    return undefined;
-  }
-
-  const cleanRRule = rruleString.replace(/^RRULE:/i, "").trim();
-
-  if (!cleanRRule) {
-    return undefined;
-  }
-
-  const parts = cleanRRule.split(";");
-  const rruleObj: ICalEvent["rrule"] = {
-    freq: "",
-  };
-
-  for (const part of parts) {
-    const [key, value] = part.split("=");
-    if (!key || !value) {
-      continue;
-    }
-
-    const upperKey = key.toUpperCase();
-
-    switch (upperKey) {
-      case "FREQ":
-        rruleObj.freq = value.toUpperCase();
-        break;
-
-      case "INTERVAL":
-        rruleObj.interval = Number.parseInt(value, 10);
-        break;
-
-      case "BYDAY":
-        rruleObj.byday = value.split(",").map(day => day.toUpperCase());
-        break;
-
-      case "BYMONTH":
-        rruleObj.bymonth = value.split(",").map(month => Number.parseInt(month, 10));
-        break;
-
-      case "COUNT":
-        rruleObj.count = Number.parseInt(value, 10);
-        break;
-
-      case "UNTIL":
-        rruleObj.until = normalizeUntil(value);
-        break;
-    }
-  }
-
-  if (!rruleObj.freq) {
-    return undefined;
-  }
-
-  return rruleObj;
-}
+import type { ICalEvent } from "../../app/types/calendar";
 
 function normalizeUntil(value: string): string {
   if (value.includes("-")) {
@@ -84,39 +26,6 @@ function untilToIcalString(until: string): string {
   catch {
     return until;
   }
-}
-
-export function rruleObjectToString(rrule: {
-  freq: string;
-  interval?: number;
-  byday?: string[];
-  bymonth?: number[];
-  count?: number;
-  until?: string;
-}): string {
-  const parts = [`FREQ=${rrule.freq.toUpperCase()}`];
-
-  if (rrule.interval && rrule.interval > 1) {
-    parts.push(`INTERVAL=${rrule.interval}`);
-  }
-
-  if (rrule.count) {
-    parts.push(`COUNT=${rrule.count}`);
-  }
-
-  if (rrule.until) {
-    parts.push(`UNTIL=${untilToIcalString(rrule.until)}`);
-  }
-
-  if (rrule.byday && rrule.byday.length > 0) {
-    parts.push(`BYDAY=${rrule.byday.join(",")}`);
-  }
-
-  if (rrule.bymonth && rrule.bymonth.length > 0) {
-    parts.push(`BYMONTH=${rrule.bymonth.join(",")}`);
-  }
-
-  return `RRULE:${parts.join(";")}`;
 }
 
 function parseUntilToDate(until: string | undefined): Date | null {
@@ -163,90 +72,6 @@ function untilInZone(until: string | undefined, timeZone: string): string | unde
     return normalized;
   const untilDate = parseUntilToDate(normalized);
   return untilDate ? toFloatingTime(untilDate, timeZone).toString() : normalized;
-}
-
-export function expandRecurringEvents<T extends {
-  id: string;
-  start: Date;
-  end: Date;
-  allDay?: boolean;
-  ical_event?: ICalEvent;
-}>(events: T[], startDate: Date, endDate: Date, timeZone = "UTC"): T[] {
-  const expandedEvents: T[] = [];
-
-  for (const event of events) {
-    if (!event.ical_event?.rrule) {
-      expandedEvents.push(event);
-      continue;
-    }
-
-    try {
-      const zone = event.allDay ? "UTC" : timeZone;
-      const vevent = new ical.Component(["vevent", [], []]);
-      vevent.addPropertyWithValue("uid", event.ical_event.uid);
-      vevent.addPropertyWithValue("summary", event.ical_event.summary);
-      vevent.addPropertyWithValue("description", event.ical_event.description);
-      vevent.addPropertyWithValue("location", event.ical_event.location);
-
-      const dtstart = toFloatingTime(new Date(event.start), zone);
-      vevent.addPropertyWithValue("dtstart", dtstart);
-      const dtend = toFloatingTime(new Date(event.end), zone);
-      vevent.addPropertyWithValue("dtend", dtend);
-
-      const rrule = new ical.Property("rrule", vevent);
-      rrule.setValue({
-        ...event.ical_event.rrule,
-        until: untilInZone(event.ical_event.rrule.until, zone),
-      });
-      vevent.addProperty(rrule);
-
-      const expansion = new ical.RecurExpansion({
-        component: vevent,
-        dtstart,
-      });
-
-      const duration = new Date(event.end).getTime() - new Date(event.start).getTime();
-      let count = 0;
-      const maxInstances = 1000;
-
-      while (count < maxInstances) {
-        const currentTime = expansion.next();
-
-        if (!currentTime) {
-          break;
-        }
-
-        const currentDate = fromFloatingTime(currentTime, zone);
-
-        if (currentDate > endDate) {
-          break;
-        }
-
-        if (currentDate >= startDate) {
-          const newEnd = new Date(currentDate.getTime() + duration);
-
-          expandedEvents.push({
-            ...event,
-            id: `${event.id}-${ical.Time.fromJSDate(currentDate, true).toICALString()}`,
-            start: currentDate,
-            end: newEnd,
-            ical_event: {
-              ...event.ical_event,
-              dtstart: ical.Time.fromJSDate(currentDate, true).toString(),
-              dtend: ical.Time.fromJSDate(newEnd, true).toString(),
-            },
-          });
-        }
-        count++;
-      }
-    }
-    catch (error) {
-      consola.warn("Failed to expand recurring event:", error);
-      expandedEvents.push(event);
-    }
-  }
-
-  return expandedEvents;
 }
 
 function advancePastDate(
@@ -423,6 +248,190 @@ function calculateFastPathApproximate(
   return capAtUntil(today);
 }
 
+export function parseRRuleString(rruleString: string): ICalEvent["rrule"] | undefined {
+  if (!rruleString) {
+    return undefined;
+  }
+
+  const cleanRRule = rruleString.replace(/^RRULE:/i, "").trim();
+
+  if (!cleanRRule) {
+    return undefined;
+  }
+
+  const parts = cleanRRule.split(";");
+  const rruleObj: ICalEvent["rrule"] = {
+    freq: "",
+  };
+
+  for (const part of parts) {
+    const [key, value] = part.split("=");
+    if (!key || !value) {
+      continue;
+    }
+
+    const upperKey = key.toUpperCase();
+
+    switch (upperKey) {
+      case "FREQ":
+        rruleObj.freq = value.toUpperCase();
+        break;
+
+      case "INTERVAL":
+        rruleObj.interval = Number.parseInt(value, 10);
+        break;
+
+      case "BYDAY":
+        rruleObj.byday = value.split(",").map(day => day.toUpperCase());
+        break;
+
+      case "BYMONTH":
+        rruleObj.bymonth = value.split(",").map(month => Number.parseInt(month, 10));
+        break;
+
+      case "COUNT":
+        rruleObj.count = Number.parseInt(value, 10);
+        break;
+
+      case "UNTIL":
+        rruleObj.until = normalizeUntil(value);
+        break;
+    }
+  }
+
+  if (!rruleObj.freq) {
+    return undefined;
+  }
+
+  return rruleObj;
+}
+
+export function rruleObjectToString(rrule: {
+  freq: string;
+  interval?: number;
+  byday?: string[];
+  bymonth?: number[];
+  count?: number;
+  until?: string;
+}): string {
+  const parts = [`FREQ=${rrule.freq.toUpperCase()}`];
+
+  if (rrule.interval && rrule.interval > 1) {
+    parts.push(`INTERVAL=${rrule.interval}`);
+  }
+
+  if (rrule.count) {
+    parts.push(`COUNT=${rrule.count}`);
+  }
+
+  if (rrule.until) {
+    parts.push(`UNTIL=${untilToIcalString(rrule.until)}`);
+  }
+
+  if (rrule.byday && rrule.byday.length > 0) {
+    parts.push(`BYDAY=${rrule.byday.join(",")}`);
+  }
+
+  if (rrule.bymonth && rrule.bymonth.length > 0) {
+    parts.push(`BYMONTH=${rrule.bymonth.join(",")}`);
+  }
+
+  return `RRULE:${parts.join(";")}`;
+}
+
+export function getCalendarSyncWindow(now: Date = new Date()): { start: Date; end: Date } {
+  return {
+    start: new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()),
+    end: new Date(now.getFullYear() + 2, now.getMonth(), now.getDate()),
+  };
+}
+
+export function expandRecurringEvents<T extends {
+  id: string;
+  start: Date;
+  end: Date;
+  allDay?: boolean;
+  ical_event?: ICalEvent;
+}>(events: T[], startDate: Date, endDate: Date, timeZone = "UTC"): T[] {
+  const expandedEvents: T[] = [];
+
+  for (const event of events) {
+    if (!event.ical_event?.rrule) {
+      expandedEvents.push(event);
+      continue;
+    }
+
+    try {
+      const zone = event.allDay ? "UTC" : timeZone;
+      const vevent = new ical.Component(["vevent", [], []]);
+      vevent.addPropertyWithValue("uid", event.ical_event.uid);
+      vevent.addPropertyWithValue("summary", event.ical_event.summary);
+      vevent.addPropertyWithValue("description", event.ical_event.description);
+      vevent.addPropertyWithValue("location", event.ical_event.location);
+
+      const dtstart = toFloatingTime(new Date(event.start), zone);
+      vevent.addPropertyWithValue("dtstart", dtstart);
+      const dtend = toFloatingTime(new Date(event.end), zone);
+      vevent.addPropertyWithValue("dtend", dtend);
+
+      const rrule = new ical.Property("rrule", vevent);
+      rrule.setValue({
+        ...event.ical_event.rrule,
+        until: untilInZone(event.ical_event.rrule.until, zone),
+      });
+      vevent.addProperty(rrule);
+
+      const expansion = new ical.RecurExpansion({
+        component: vevent,
+        dtstart,
+      });
+
+      const duration = new Date(event.end).getTime() - new Date(event.start).getTime();
+      let count = 0;
+      let iterations = 0;
+      const maxInstances = 2000;
+      const maxIterations = 50000;
+
+      while (count < maxInstances && iterations++ < maxIterations) {
+        const currentTime = expansion.next();
+
+        if (!currentTime) {
+          break;
+        }
+
+        const currentDate = fromFloatingTime(currentTime, zone);
+
+        if (currentDate > endDate) {
+          break;
+        }
+
+        if (currentDate >= startDate) {
+          const newEnd = new Date(currentDate.getTime() + duration);
+
+          expandedEvents.push({
+            ...event,
+            id: `${event.id}-${ical.Time.fromJSDate(currentDate, true).toICALString()}`,
+            start: currentDate,
+            end: newEnd,
+            ical_event: {
+              ...event.ical_event,
+              dtstart: ical.Time.fromJSDate(currentDate, true).toString(),
+              dtend: ical.Time.fromJSDate(newEnd, true).toString(),
+            },
+          });
+          count++;
+        }
+      }
+    }
+    catch (error) {
+      consola.warn("Failed to expand recurring event:", error);
+      expandedEvents.push(event);
+    }
+  }
+
+  return expandedEvents;
+}
+
 export function calculateNextDueDate(
   rrule: ICalEvent["rrule"],
   originalDTSTART: Date,
@@ -455,8 +464,9 @@ export function calculateNextDueDate(
     const dtstart = ical.Time.fromJSDate(originalDTSTART, true);
     vevent.addPropertyWithValue("dtstart", dtstart);
 
+    const { seriesDtstart: _seriesDtstart, ...icalRrule } = rrule;
     const rruleProperty = new ical.Property("rrule", vevent);
-    rruleProperty.setValue(rrule);
+    rruleProperty.setValue(icalRrule);
     vevent.addProperty(rruleProperty);
 
     const expansion = new ical.RecurExpansion({
@@ -467,18 +477,14 @@ export function calculateNextDueDate(
     let currentTime = expansion.next();
     let iterations = 0;
     const maxIterations = 100;
-    let lastValidDate: Date | null = null;
 
     while (currentTime && iterations < maxIterations) {
       const currentDate = currentTime.toJSDate();
       currentDate.setHours(0, 0, 0, 0);
 
-      if (currentDate >= fastPathApproximate) {
-        if (currentDate > comparePoint) {
-          currentDate.setHours(23, 59, 59, 999);
-          return currentDate;
-        }
-        lastValidDate = new Date(currentDate);
+      if (currentDate >= fastPathApproximate && currentDate > comparePoint) {
+        currentDate.setHours(23, 59, 59, 999);
+        return currentDate;
       }
 
       currentTime = expansion.next();
@@ -493,11 +499,6 @@ export function calculateNextDueDate(
         approximateDate: fastPathApproximate.toISOString(),
         iterations,
       });
-    }
-
-    if (lastValidDate && lastValidDate > comparePoint) {
-      lastValidDate.setHours(23, 59, 59, 999);
-      return lastValidDate;
     }
 
     if (iterations >= maxIterations) {

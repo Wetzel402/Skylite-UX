@@ -23,7 +23,7 @@ describe("Page Navigation E2E", () => {
   });
 
   it("should navigate to meal planner page", async () => {
-    const html = await $fetch(url("/mealplanner"));
+    const html = await $fetch(url("/mealPlanner"));
     expect(html).toContain("Meal");
   });
 
@@ -44,7 +44,7 @@ describe("Page Navigation E2E", () => {
       { path: "/todolists", content: "Todo" },
       { path: "/shoppinglists", content: "Shopping" },
       { path: "/settings", content: "Settings" },
-      { path: "/mealplanner", content: "Meal" },
+      { path: "/mealPlanner", content: "Meal" },
     ];
 
     for (const page of pages) {

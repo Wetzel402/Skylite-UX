@@ -6,7 +6,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import prisma from "~/lib/__mocks__/prisma";
 import handler from "~~/server/api/todos/[id].put";
 
-import type { ICalEvent } from "~~/server/integrations/iCal/types";
+import type { ICalEvent } from "~/types/calendar";
 import { calculateNextDueDate } from "~~/server/utils/rrule";
 
 const { defineEventHandler } = useH3TestUtils();

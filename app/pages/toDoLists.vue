@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 
 import { consola } from "consola";
 
+import type { ICalEvent } from "~/types/calendar";
 import type {
   BaseListItem,
   Todo,
@@ -24,8 +25,6 @@ import { useTodoPreferences } from "~/composables/useTodoPreferences";
 import { useTodos } from "~/composables/useTodos";
 import { getBrowserTimezone, isTimezoneRegistered } from "~/types/global";
 import { getDueRangeCutoff, isTodoWithinDueRange } from "~/types/ui";
-
-import type { ICalEvent } from "../../server/integrations/iCal/types";
 
 const { getStableDate, parseStableDate } = useStableDate();
 const { todoDueRange, todoSortBy, setTodoDueRange, setTodoSortBy } = useTodoPreferences();

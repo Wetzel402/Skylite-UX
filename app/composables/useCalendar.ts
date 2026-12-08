@@ -1,17 +1,23 @@
-import type { DateValue, ZonedDateTime } from "@internationalized/date";
+import type { ZonedDateTime } from "@internationalized/date";
 
 import { fromDate, toCalendarDate } from "@internationalized/date";
 import { consola } from "consola";
 import {
   addDays,
+  addMonths,
+  addWeeks,
   differenceInCalendarDays,
+  endOfMonth,
   endOfWeek,
   format,
+  isSameMonth,
+  startOfMonth,
   startOfWeek,
 } from "date-fns";
 
 import type {
   CalendarEvent,
+  CalendarView,
   PlaceholderEvent,
   SourceCalendar,
 } from "~/types/calendar";
@@ -20,28 +26,35 @@ import type { CalendarConfig } from "~/types/integrations";
 
 import { useStableDate } from "~/composables/useStableDate";
 import { useSyncManager } from "~/composables/useSyncManager";
+import { getBaseCalendarEventId } from "~/types/calendar";
 import {
   DEFAULT_LOCAL_EVENT_COLOR,
   getBrowserTimezone,
   isTimezoneRegistered,
 } from "~/types/global";
-import { integrationRegistry } from "~/types/integrations";
+import { getIntegrationCapabilities } from "~/types/integrations";
 
-export function getBaseCalendarEventId(id: string) {
-  const match = id.match(/^(.+)-(\d{8}(?:T\d{6}Z?)?)$/);
-  return match?.[1] || id;
+const VIEW_SHORTCUTS: Record<string, CalendarView> = {
+  m: "month",
+  w: "week",
+  d: "day",
+  a: "agenda",
+};
+
+function normalizeMergeText(value?: string | null) {
+  return (value ?? "").trim().toLowerCase();
 }
 
 export function useCalendar() {
   const { data: nativeEvents }
     = useNuxtData<CalendarEvent[]>("calendar-events");
 
-  const { integrations } = useIntegrations();
+  const { integrations, getIntegrationLabel, getIntegrationsByType } = useIntegrations();
   const { users } = useUsers();
 
-  const { getSyncDataByType, getCachedIntegrationData } = useSyncManager();
+  const { getCachedIntegrationData } = useSyncManager();
 
-  const { getStableDate, parseStableDate } = useStableDate();
+  const { getStableDate, parseStableDate, tryParseStableDate, stableDate } = useStableDate();
 
   function getSafeTimezone(): string {
     if (isTimezoneRegistered()) {
@@ -107,11 +120,6 @@ export function useCalendar() {
     );
   }
 
-  function createLocalDate(year: number, month: number, day: number): Date {
-    const utcTime = Date.UTC(year, month, day);
-    return new Date(utcTime);
-  }
-
   function getLocalWeekDays(startDate: Date): Date[] {
     const days: Date[] = [];
     const start = getLocalTimeFromUTC(startDate);
@@ -171,6 +179,35 @@ export function useCalendar() {
     return days;
   }
 
+  function getViewRange(date: Date, view: CalendarView): { start: Date; end: Date } {
+    switch (view) {
+      case "week": {
+        const start = startOfWeek(date);
+        return { start, end: addDays(start, 14) };
+      }
+      case "agenda":
+        return { start: addDays(date, -15), end: addDays(date, 15) };
+      default:
+        return {
+          start: addDays(startOfMonth(date), -7),
+          end: addDays(endOfMonth(date), 7),
+        };
+    }
+  }
+
+  function shiftDateByView(date: Date, view: CalendarView, direction: 1 | -1): Date {
+    switch (view) {
+      case "month":
+        return addMonths(date, direction);
+      case "week":
+        return addWeeks(date, direction);
+      case "day":
+        return addDays(date, direction);
+      case "agenda":
+        return addDays(date, direction * 30);
+    }
+  }
+
   function getLocalTimeFromUTC(utcDate: Date): Date {
     const local = toZoned(utcDate);
     return new Date(
@@ -181,73 +218,6 @@ export function useCalendar() {
       local.minute,
       local.second,
     );
-  }
-
-  function getLocalTimeString(
-    utcDate: Date,
-    options?: Intl.DateTimeFormatOptions,
-  ): string {
-    const localDate = getLocalTimeFromUTC(utcDate);
-    const defaultOptions: Intl.DateTimeFormatOptions = {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    };
-    return localDate.toLocaleTimeString("en-US", {
-      ...defaultOptions,
-      ...options,
-    });
-  }
-
-  function getLocalDateString(
-    utcDate: Date,
-    options?: Intl.DateTimeFormatOptions,
-  ): string {
-    const localDate = getLocalTimeFromUTC(utcDate);
-    const defaultOptions: Intl.DateTimeFormatOptions = {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    };
-    return localDate.toLocaleDateString("en-US", {
-      ...defaultOptions,
-      ...options,
-    });
-  }
-
-  function getEventDisplayTime(event: CalendarEvent): {
-    startTime: string;
-    endTime: string;
-    startDate: string;
-    endDate: string;
-    isSameDay: boolean;
-    isAllDay: boolean;
-  } {
-    const start = parseStableDate(event.start);
-    const end = parseStableDate(event.end);
-
-    const isSameDay = isSameUtcDay(start, end);
-    const isAllDay = event.allDay || false;
-
-    if (isAllDay) {
-      return {
-        startTime: "All day",
-        endTime: "All day",
-        startDate: getLocalDateString(start),
-        endDate: getLocalDateString(end),
-        isSameDay,
-        isAllDay,
-      };
-    }
-
-    return {
-      startTime: getLocalTimeString(start),
-      endTime: getLocalTimeString(end),
-      startDate: getLocalDateString(start),
-      endDate: getLocalDateString(end),
-      isSameDay,
-      isAllDay,
-    };
   }
 
   function getEventStartTimeForInput(event: CalendarEvent): string {
@@ -267,77 +237,13 @@ export function useCalendar() {
     return `${hours}:${minutes}`;
   }
 
-  function getEventEndDateForInput(event: CalendarEvent): string {
-    const start = parseStableDate(event.start);
-    const end = parseStableDate(event.end);
-
-    if (event.allDay) {
-      const endDate = new Date(end.getTime());
-      endDate.setDate(endDate.getDate() - 1);
-
-      const year = endDate.getFullYear();
-      const month = (endDate.getMonth() + 1).toString().padStart(2, "0");
-      const day = endDate.getDate().toString().padStart(2, "0");
-      return `${year}-${month}-${day}`;
-    }
-    else {
-      const startLocal = getLocalTimeFromUTC(start);
-      const endLocal = getLocalTimeFromUTC(end);
-
-      const startDay = new Date(startLocal.getTime());
-      startDay.setHours(0, 0, 0, 0);
-      const endDay = new Date(endLocal.getTime());
-      endDay.setHours(0, 0, 0, 0);
-
-      if (startDay.getTime() === endDay.getTime()) {
-        const year = startLocal.getFullYear();
-        const month = (startLocal.getMonth() + 1).toString().padStart(2, "0");
-        const day = startLocal.getDate().toString().padStart(2, "0");
-        return `${year}-${month}-${day}`;
-      }
-      else {
-        const year = endLocal.getFullYear();
-        const month = (endLocal.getMonth() + 1).toString().padStart(2, "0");
-        const day = endLocal.getDate().toString().padStart(2, "0");
-        return `${year}-${month}-${day}`;
-      }
-    }
-  }
-
-  function createLocalDateTime(
-    dateValue: DateValue,
-    timeString: string,
-    timezone: string,
-  ): Date {
-    const [hours = 0, minutes = 0] = timeString.split(":").map(Number);
-    const localDate = dateValue.toDate(timezone);
-    localDate.setHours(hours, minutes, 0, 0);
-    return localDate;
-  }
-
-  function convertLocalToUTC(localDate: Date): Date {
-    const utcTime = Date.UTC(
-      localDate.getFullYear(),
-      localDate.getMonth(),
-      localDate.getDate(),
-      localDate.getHours(),
-      localDate.getMinutes(),
-      localDate.getSeconds(),
-      localDate.getMilliseconds(),
-    );
-    return new Date(utcTime);
-  }
-
   function mapSourceCalendars(
     integration: Integration,
     event: CalendarEvent,
     eventColorParam?: string,
     userColorParam?: string,
   ): SourceCalendar[] {
-    const config = integrationRegistry.get(
-      `${integration.type}:${integration.service}`,
-    );
-    const capabilities = config?.capabilities || [];
+    const capabilities = getIntegrationCapabilities(integration.service, ["calendar"]);
     const hasEditEvents = capabilities.includes("edit_events");
     const supportsSelectCalendars = capabilities.includes("select_calendars");
     const calendars = Array.isArray(integration.settings?.calendars)
@@ -477,13 +383,7 @@ export function useCalendar() {
       events.push(...processedLocalEvents);
     }
 
-    const calendarIntegrations = (
-      (integrations.value as readonly Integration[]) || []
-    ).filter(
-      integration => integration.type === "calendar" && integration.enabled,
-    );
-
-    calendarIntegrations.forEach((integration) => {
+    getIntegrationsByType("calendar").forEach((integration) => {
       try {
         const integrationEvents = getCachedIntegrationData(
           "calendar",
@@ -502,7 +402,7 @@ export function useCalendar() {
       }
       catch (error) {
         consola.warn(
-          `Use Calendar: Failed to get calendar events for integration ${integration.id}:`,
+          `Use Calendar: Failed to get calendar events for integration ${getIntegrationLabel(integration.id)}:`,
           error,
         );
       }
@@ -512,38 +412,6 @@ export function useCalendar() {
 
     return result;
   });
-
-  const calendarSyncStatus = computed(() => {
-    return getSyncDataByType("calendar", []);
-  });
-
-  const refreshCalendarData = async () => {
-    try {
-      await refreshNuxtData("calendar-events");
-
-      consola.debug("Use Calendar: Calendar data refreshed successfully");
-    }
-    catch (error) {
-      consola.error("Use Calendar: Failed to refresh calendar data:", error);
-    }
-  };
-
-  const getIntegrationEvents = (integrationId: string): CalendarEvent[] => {
-    try {
-      const events = getCachedIntegrationData(
-        "calendar",
-        integrationId,
-      ) as CalendarEvent[];
-      return events && Array.isArray(events) ? events : [];
-    }
-    catch (error) {
-      consola.warn(
-        `Use Calendar: Failed to get events for integration ${integrationId}:`,
-        error,
-      );
-      return [];
-    }
-  };
 
   function getEventUserColors(
     event: CalendarEvent,
@@ -665,12 +533,11 @@ export function useCalendar() {
 
   function combineEvents(events: CalendarEvent[]): CalendarEvent[] {
     const eventMap = new Map<string, CalendarEvent>();
-    const normalize = (value?: string | null) => (value ?? "").trim().toLowerCase();
 
     events.forEach((event) => {
       const startTime = parseStableDate(event.start).getTime();
       const endTime = parseStableDate(event.end).getTime();
-      const key = `${normalize(event.title)}-${startTime}-${endTime}-${normalize(event.location)}-${normalize(event.description)}`;
+      const key = `${normalizeMergeText(event.title)}-${startTime}-${endTime}-${normalizeMergeText(event.location)}-${normalizeMergeText(event.mergeDescription ?? event.description)}`;
 
       if (eventMap.has(key)) {
         const existingEvent = eventMap.get(key)!;
@@ -959,6 +826,117 @@ export function useCalendar() {
     });
   }
 
+  function useCalendarNavigation(
+    stateKey: string,
+    initialView: CalendarView = "week",
+    options: {
+      initialDate?: Date | null;
+      isShortcutBlocked?: () => boolean;
+      onViewChange?: (view: CalendarView) => void;
+    } = {},
+  ) {
+    const currentDate = useState<Date>(stateKey, () => getStableDate());
+    if (options.initialDate)
+      currentDate.value = options.initialDate;
+    const view = ref<CalendarView>(initialView);
+    const viewRange = computed(() => getViewRange(currentDate.value, view.value));
+    const monthWeeks = computed(() => getLocalMonthWeeks(currentDate.value));
+    const agendaDays = computed(() => getLocalAgendaDays(currentDate.value));
+    const isCurrentMonth = computed(() =>
+      isSameMonth(currentDate.value, getStableDate()),
+    );
+
+    function setView(newView: CalendarView) {
+      view.value = newView;
+      options.onViewChange?.(newView);
+    }
+
+    const lastDay = ref(format(getStableDate(), "yyyy-MM-dd"));
+    let dayChangeTimeout: ReturnType<typeof setTimeout> | null = null;
+
+    function clearDayChangeTimeout() {
+      if (!dayChangeTimeout)
+        return;
+      clearTimeout(dayChangeTimeout);
+      dayChangeTimeout = null;
+    }
+
+    function handlePrevious() {
+      clearDayChangeTimeout();
+      currentDate.value = shiftDateByView(currentDate.value, view.value, -1);
+    }
+
+    function handleNext() {
+      clearDayChangeTimeout();
+      currentDate.value = shiftDateByView(currentDate.value, view.value, 1);
+    }
+
+    function handleToday() {
+      clearDayChangeTimeout();
+      currentDate.value = getStableDate();
+      nextTick(() => {
+        scrollToDate(getStableDate(), view.value);
+      });
+    }
+
+    watch(currentDate, () => {
+      clearDayChangeTimeout();
+    });
+
+    watch(stableDate, (newDate) => {
+      const newDay = format(newDate, "yyyy-MM-dd");
+      if (newDay === lastDay.value)
+        return;
+
+      lastDay.value = newDay;
+      clearDayChangeTimeout();
+      dayChangeTimeout = setTimeout(() => {
+        dayChangeTimeout = null;
+        handleToday();
+      }, 1000);
+    });
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (
+        options.isShortcutBlocked?.()
+        || e.target instanceof HTMLInputElement
+        || e.target instanceof HTMLTextAreaElement
+        || (e.target instanceof HTMLElement && e.target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey)
+        return;
+
+      const shortcutView = VIEW_SHORTCUTS[e.key.toLowerCase()];
+      if (shortcutView)
+        setView(shortcutView);
+    }
+
+    onMounted(() => {
+      window.addEventListener("keydown", handleKeyDown, { passive: false });
+    });
+
+    onUnmounted(() => {
+      window.removeEventListener("keydown", handleKeyDown);
+      clearDayChangeTimeout();
+    });
+
+    return {
+      currentDate,
+      view,
+      setView,
+      handlePrevious,
+      handleNext,
+      handleToday,
+      viewRange,
+      monthWeeks,
+      agendaDays,
+      isCurrentMonth,
+    };
+  }
+
   function computedEventHeight(
     view: "month" | "week" | "day",
     customHeight?: number,
@@ -1010,8 +988,10 @@ export function useCalendar() {
     day: Date,
   ): CalendarEvent[] {
     const result = events.filter((event) => {
-      const eventStart = parseStableDate(event.start);
-      const eventEnd = parseStableDate(event.end);
+      const eventStart = tryParseStableDate(event.start);
+      const eventEnd = tryParseStableDate(event.end);
+      if (!eventStart || !eventEnd)
+        return false;
 
       const isSameStart = isSameLocalDay(day, eventStart, event.allDay);
       if (!event.allDay && isShiftEvent(event))
@@ -1029,17 +1009,12 @@ export function useCalendar() {
     return result;
   }
 
-  function getEventsForDateRange(start: Date, end: Date): CalendarEvent[] {
-    const events = allEvents.value;
-
-    const filteredEvents = events.filter((event) => {
-      const eventStart = parseStableDate(event.start);
-      const eventEnd = parseStableDate(event.end);
-
-      return eventStart <= end && eventEnd >= start;
+  function getEventsForDateRange(events: CalendarEvent[], start: Date, end: Date): CalendarEvent[] {
+    return events.filter((event) => {
+      const eventStart = tryParseStableDate(event.start);
+      const eventEnd = tryParseStableDate(event.end);
+      return !!eventStart && !!eventEnd && eventStart <= end && eventEnd >= start;
     });
-
-    return filteredEvents;
   }
 
   function isPlaceholderEvent(event: CalendarEvent): boolean {
@@ -1047,18 +1022,6 @@ export function useCalendar() {
       event.id.startsWith("__placeholder_")
       || (event as PlaceholderEvent).isPlaceholder === true
     );
-  }
-
-  function createPlaceholderEvent(position: number): PlaceholderEvent {
-    return {
-      id: `__placeholder_${position}`,
-      title: "",
-      start: new Date(0),
-      end: new Date(0),
-      allDay: false,
-      isPlaceholder: true,
-      position,
-    };
   }
 
   function sortEvents(events: CalendarEvent[]): CalendarEvent[] {
@@ -1071,11 +1034,6 @@ export function useCalendar() {
 
   return {
     allEvents: readonly(allEvents),
-    calendarSyncStatus: readonly(calendarSyncStatus),
-    nativeEvents: readonly(nativeEvents),
-
-    refreshCalendarData,
-    getIntegrationEvents,
 
     isToday,
     handleEventClick,
@@ -1088,7 +1046,6 @@ export function useCalendar() {
     getAllEventsForDay,
     isShiftEvent,
     getEventsForDateRange,
-    createPlaceholderEvent,
     isPlaceholderEvent,
     sortEvents,
     lightenColor,
@@ -1100,20 +1057,14 @@ export function useCalendar() {
     getEventUserColors,
 
     getLocalTimeFromUTC,
-    getLocalTimeString,
-    getLocalDateString,
-    getEventDisplayTime,
     getEventStartTimeForInput,
     getEventEndTimeForInput,
-    getEventEndDateForInput,
-    createLocalDateTime,
-    convertLocalToUTC,
     isSameLocalDay,
     isLocalDayInRange,
 
-    createLocalDate,
     getLocalWeekDays,
     getLocalMonthWeeks,
     getLocalAgendaDays,
+    useCalendarNavigation,
   };
 }

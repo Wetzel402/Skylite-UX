@@ -34,8 +34,8 @@ To develop or test an integration, deploy the service yourself by following its 
 6. **(Optional) Create API endpoint file(s)** (e.g., `[...path].ts` for proxy routes) if needed
 7. **Add your service** in `Skylite-UX/app/integrations/integrationConfig.ts`:
    - Import your service factory function(s) at the top of the file
-   - Add an entry to the `integrationConfigs` array with your integration configuration
-   - Add your service factory to the `serviceFactoryMap` object using the key `${type}:${service}`
+   - Add an entry to the `integrationConfigs` array with your integration configuration. One entry per service; list every feature it supports in `types`, each with its own `syncInterval` and `capabilities`
+   - Add your service factory to the `serviceFactoryMap` object using the service name as the key. If the creator expects selected feature `types` (like Mealie/Tandoor), use an adapter that forwards `types` from the fifth factory argument—do not register the creator directly
    - **(Optional) Add field filter** to the `fieldFilters` object if needed for shopping integrations
 8. **Restart the application** to load the new integration configuration (the config is read at startup)
 9. **Add the service in Skylite UX** via Settings > Integrations > Add Integration (the integration will now appear in the list)
@@ -47,13 +47,19 @@ To develop or test an integration, deploy the service yourself by following its 
 
 ```typescript
 // 1. Import your service factory function(s) at the top of integrationConfig.ts
-import { createTandoorService, getTandoorFieldsForItem } from "./tandoor/tandoorShoppingLists";
+import { createTandoorService, getTandoorFieldsForItem } from "./tandoor/tandoor";
 
 // 2. Add your integration config entry to the integrationConfigs array
 export const integrationConfigs: IntegrationConfig[] = [
   {
-    type: "shopping", // calendar,todo,shopping,meal
     service: "tandoor", // the name of the service you are integrating
+    label: "Tandoor", // shown in the service picker and on integration cards
+    // defaultName: "Tandoor", // optional: name for new integrations when left blank (defaults to label)
+    types: [
+      // one entry per feature: calendar, todo, shopping, meal
+      // syncInterval is the time in minutes between syncs for this feature
+      { type: "shopping", syncInterval: 5, capabilities: ["add_items", "edit_items"] },
+    ],
     settingsFields: [
       // fields used for setting up the integration
       {
@@ -73,8 +79,7 @@ export const integrationConfigs: IntegrationConfig[] = [
         description: "The base URL of your Tandoor instance"
       }
     ],
-    capabilities: ["add_items", "edit_items"], // declare your capabilities
-    icon: "https://cdn.jsdelivr.net/gh/selfhst/icons/svg/tandoor-recipes.svg", // icon URL from selfh.st/icons
+    icon: "https://cdn.jsdelivr.net/gh/selfhst/icons/svg/tandoor-recipes.svg", // icon URL from selfh.st/icons, or an icon name such as "i-lucide-calendar"
     dialogFields: [
       // fields used for dialog
       {
@@ -100,17 +105,30 @@ export const integrationConfigs: IntegrationConfig[] = [
         canEdit: false,
       },
     ],
-    // time in minutes to sync the integration
-    syncInterval: 5,
   },
 ];
 
-// 3. Add your service factory to the serviceFactoryMap object
+// 3. Add your service factory to the serviceFactoryMap object.
+// createIntegrationService calls factories as (id, apiKey, baseUrl, settings, types).
+// Mealie and Tandoor creators take types as their fourth argument, so forward selected
+// feature types through adapters (do not pass createMealieService / createTandoorService
+// directly or settings will land in the types slot).
 const serviceFactoryMap = {
-  "calendar:iCal": createICalService, // existing entry
-  "calendar:google": createGoogleCalendarService, // existing entry
-  "shopping:mealie": createMealieService, // existing entry
-  "shopping:tandoor": createTandoorService, // Add your factory function here
+  // ...existing entries (iCal, google, shifts)...
+  mealie: (
+    id: string,
+    apiKey: string,
+    baseUrl: string,
+    _settings?: JsonObject,
+    types: string[] = [],
+  ) => createMealieService(id, apiKey, baseUrl, types),
+  tandoor: (
+    id: string,
+    apiKey: string,
+    baseUrl: string,
+    _settings?: JsonObject,
+    types: string[] = [],
+  ) => createTandoorService(id, apiKey, baseUrl, types),
 } as const;
 
 // 4. (Optional) Add field filter for shopping integrations
