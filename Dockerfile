@@ -55,4 +55,4 @@ COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 EXPOSE 3000
 
 # Initialize database and start application
-CMD ["sh", "-c", "npx prisma migrate deploy && node .output/server/index.mjs"]
+CMD ["sh", "-c", "export TZ=\"${TZ:-${NUXT_PUBLIC_TZ:-America/Chicago}}\" && npx prisma migrate deploy && node .output/server/index.mjs"]

@@ -1,25 +1,25 @@
 import { consola } from "consola";
-import { defineEventHandler, readBody } from "h3";
+import { createError, defineEventHandler, readBody } from "h3";
 
 import type { Integration } from "~/types/database";
 
 import prisma from "~/lib/prisma";
+import { formatIntegrationLabel } from "~/types/integrations";
 
 import { setupIntegrationSync } from "../../plugins/02.syncManager";
+import { toLoggableError, toPublicError } from "../../utils/errors";
 
 export default defineEventHandler(async (event) => {
   try {
     const body = await readBody(event);
-    const { integrationId, integrationType, force = false } = body;
+    const integrationId = body?.integrationId;
 
-    if (!integrationId || !integrationType) {
+    if (typeof integrationId !== "string" || !integrationId) {
       throw createError({
         statusCode: 400,
-        message: "integrationId and integrationType are required",
+        message: "integrationId is required",
       });
     }
-
-    consola.debug(`Sync Trigger: Triggering manual sync for ${integrationType} integration ${integrationId} (force: ${force})`);
 
     const integration = await prisma.integration.findUnique({
       where: { id: integrationId },
@@ -39,22 +39,39 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    await setupIntegrationSync(integration as Integration, true);
+    consola.debug(`Sync Trigger: Triggering manual sync for integration ${formatIntegrationLabel(integration)}`);
 
-    consola.debug(`Sync Trigger: Successfully triggered sync for ${integrationType} integration ${integrationId}`);
+    const outcome = await setupIntegrationSync(integration as Integration, true);
+
+    if (outcome === "superseded") {
+      consola.info(`Sync Trigger: Manual sync for integration ${formatIntegrationLabel(integration)} was superseded by another setup`);
+      return {
+        success: false,
+        superseded: true,
+        message: "A newer sync setup replaced this request",
+        integrationId,
+      };
+    }
+
+    if (outcome === "skipped_reauth") {
+      return {
+        success: false,
+        needsReauth: true,
+        message: "Integration requires re-authorization before syncing",
+        integrationId,
+      };
+    }
+
+    consola.debug(`Sync Trigger: Successfully triggered sync for integration ${formatIntegrationLabel(integration)}`);
 
     return {
       success: true,
       message: "Integration sync triggered successfully",
       integrationId,
-      integrationType,
     };
   }
   catch (error) {
-    consola.error("Sync Trigger: Failed to trigger integration sync:", error);
-    throw createError({
-      statusCode: 500,
-      message: "Failed to trigger integration sync",
-    });
+    consola.error("Sync Trigger: Failed to trigger integration sync:", toLoggableError(error));
+    throw toPublicError(error, "Failed to trigger integration sync");
   }
 });

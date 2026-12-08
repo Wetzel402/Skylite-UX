@@ -33,7 +33,7 @@ Built with AI-assisted development tools. See our [contributing guide](https://w
 - Family Calendar
 - Todo Lists
 - Shopping Lists
-- Meal Planning (Not yet implemented)
+- Meal Planning
 - User Management
 
 ## Installation

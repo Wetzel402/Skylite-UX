@@ -1,13 +1,17 @@
-import { PrismaClient } from "@prisma/client";
 import { consola } from "consola";
 import { createError, defineEventHandler, readBody } from "h3";
 
-import { createIntegrationService, integrationRegistry } from "~/types/integrations";
+import prisma from "~/lib/prisma";
+import {
+  getMissingRequiredFields,
+  integrationRegistry,
+  isValidIntegrationTypes,
+} from "~/types/integrations";
 
+import { toPublicError } from "../../utils/errors";
 import { normalizeWebcalUrl } from "../../utils/icalUrl";
-import { sanitizeIntegration } from "../../utils/sanitizeIntegration";
-
-const prisma = new PrismaClient();
+import { getConnectionTestError } from "../../utils/integrationConnection";
+import { preserveServerOnlySettings, sanitizeIntegration } from "../../utils/sanitizeIntegration";
 
 export default defineEventHandler(async (event) => {
   try {
@@ -20,29 +24,47 @@ export default defineEventHandler(async (event) => {
     }
 
     const body = await readBody(event);
-    const { name, type, service, apiKey, icon, enabled, settings } = body;
+    const { name, types, service, apiKey, icon, enabled, settings } = body;
+    if (settings !== undefined && (settings === null || typeof settings !== "object" || Array.isArray(settings))) {
+      throw createError({ statusCode: 400, message: "Settings must be an object" });
+    }
     let baseUrl = body.baseUrl;
     if (baseUrl && typeof baseUrl === "string") {
       baseUrl = normalizeWebcalUrl(baseUrl);
     }
     let preservedSettings = settings;
-
-    if (apiKey || baseUrl || settings) {
-      const currentIntegration = await prisma.integration.findUnique({
-        where: { id },
+    const needsConnectionTest = Boolean(apiKey || baseUrl || settings);
+    const currentIntegration = await prisma.integration.findUnique({ where: { id } });
+    if (!currentIntegration) {
+      throw createError({
+        statusCode: 404,
+        message: "Integration not found",
       });
+    }
 
-      if (!currentIntegration) {
+    if (service !== undefined && service !== currentIntegration.service) {
+      throw createError({
+        statusCode: 400,
+        message: "Integration service cannot be changed",
+      });
+    }
+
+    if (types !== undefined) {
+      const typesService = currentIntegration.service;
+      const typesConfig = typesService ? integrationRegistry.get(typesService) : undefined;
+      if (!typesConfig || !isValidIntegrationTypes(typesConfig, types)) {
         throw createError({
-          statusCode: 404,
-          message: "Integration not found",
+          statusCode: 400,
+          message: `Invalid integration types for ${typesService}: ${JSON.stringify(types)}`,
         });
       }
+    }
 
+    if (needsConnectionTest) {
       const updatedData = {
         ...currentIntegration,
         ...(name && { name }),
-        ...(type && { type }),
+        ...(types && { types }),
         ...(service && { service }),
         ...(apiKey && { apiKey }),
         ...(baseUrl && { baseUrl }),
@@ -52,40 +74,18 @@ export default defineEventHandler(async (event) => {
       };
 
       if (settings && typeof settings === "object") {
-        const currentSettings = currentIntegration.settings as Record<string, unknown> | null;
-        const newSettings = settings as Record<string, unknown>;
-
-        if (!newSettings.clientSecret && currentSettings?.clientSecret) {
-          preservedSettings = {
-            ...newSettings,
-            clientSecret: currentSettings.clientSecret,
-          };
-          updatedData.settings = preservedSettings;
-        }
+        preservedSettings = preserveServerOnlySettings(
+          settings as Record<string, unknown>,
+          currentIntegration.settings as Record<string, unknown> | null,
+        );
+        updatedData.settings = preservedSettings;
       }
 
-      const integrationKey = `${updatedData.type}:${updatedData.service}`;
-      const integrationConfig = integrationRegistry.get(integrationKey);
+      const integrationConfig = integrationRegistry.get(updatedData.service);
 
       if (integrationConfig) {
-        if (type || service) {
-          const missingFields = integrationConfig.settingsFields
-            .filter(field => field.required)
-            .filter((field) => {
-              if (field.key === "apiKey")
-                return !updatedData.apiKey;
-              if (field.key === "baseUrl")
-                return !updatedData.baseUrl;
-              if (field.key === "name")
-                return !updatedData.name;
-              if (field.key === "type")
-                return !updatedData.type;
-              if (field.key === "service")
-                return !updatedData.service;
-              return false;
-            })
-            .map(field => field.label);
-
+        if (types || service) {
+          const missingFields = getMissingRequiredFields(integrationConfig, updatedData);
           if (missingFields.length > 0) {
             throw createError({
               statusCode: 400,
@@ -94,66 +94,60 @@ export default defineEventHandler(async (event) => {
           }
         }
 
-        const hasOAuth = integrationConfig.capabilities.includes("oauth");
-
-        if (!hasOAuth) {
-          const tempIntegration = {
-            id: "temp",
-            type: updatedData.type,
-            service: updatedData.service,
-            apiKey: updatedData.apiKey,
-            baseUrl: updatedData.baseUrl,
-            enabled: true,
-            name: updatedData.name || "Temp",
-            icon: updatedData.icon || null,
-            settings: updatedData.settings || {},
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          };
-
-          const integrationService = await createIntegrationService(tempIntegration);
-          if (!integrationService) {
-            throw createError({
-              statusCode: 400,
-              message: `Unsupported integration type: ${updatedData.type}:${updatedData.service}`,
-            });
-          }
-
-          const connectionSuccess = await integrationService.testConnection?.();
-          if (!connectionSuccess) {
-            const status = await integrationService.getStatus();
-            throw createError({
-              statusCode: 400,
-              message: `Connection test failed: ${status.error || "Unknown error"}`,
-            });
-          }
+        const connectionError = await getConnectionTestError(integrationConfig, updatedData);
+        if (connectionError) {
+          throw createError({ statusCode: 400, message: connectionError });
         }
       }
     }
 
+    const updateData = {
+      ...(name && { name }),
+      ...(types && { types }),
+      ...(service && { service }),
+      ...(apiKey && { apiKey }),
+      ...(baseUrl && { baseUrl }),
+      ...(icon !== undefined && { icon }),
+      ...(enabled !== undefined && { enabled }),
+    };
+
+    if (settings && typeof settings === "object") {
+      const integration = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT 1 FROM integrations WHERE id = ${id} FOR UPDATE`;
+        const latestIntegration = await tx.integration.findUnique({
+          where: { id },
+          select: { settings: true },
+        });
+        if (!latestIntegration) {
+          throw createError({
+            statusCode: 404,
+            message: "Integration not found",
+          });
+        }
+        const lockedSettings = preserveServerOnlySettings(
+          settings as Record<string, unknown>,
+          latestIntegration.settings as Record<string, unknown> | null,
+        );
+        return tx.integration.update({
+          where: { id },
+          data: {
+            ...updateData,
+            settings: lockedSettings,
+          },
+        });
+      });
+      return sanitizeIntegration(integration);
+    }
+
     const integration = await prisma.integration.update({
       where: { id },
-      data: {
-        ...(name && { name }),
-        ...(type && { type }),
-        ...(service && { service }),
-        ...(apiKey && { apiKey }),
-        ...(baseUrl && { baseUrl }),
-        ...(icon !== undefined && { icon }),
-        ...(enabled !== undefined && { enabled }),
-        ...(preservedSettings && { settings: preservedSettings }),
-      },
+      data: updateData,
     });
 
     return sanitizeIntegration(integration);
   }
   catch (error: unknown) {
     consola.error("Integrations id put: Error updating integration:", error);
-    const statusCode = error && typeof error === "object" && "statusCode" in error ? Number(error.statusCode) : 500;
-    const message = error && typeof error === "object" && "message" in error ? String(error.message) : "Failed to update integration";
-    throw createError({
-      statusCode,
-      message,
-    });
+    throw toPublicError(error, "Failed to update integration");
   }
 });

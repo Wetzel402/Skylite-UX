@@ -1,8 +1,11 @@
 import type { H3Event } from "h3";
 
+import { consola } from "consola";
 import { vi } from "vitest";
 
 import type { Handler } from "../types/h3-test";
+
+consola.mockTypes(() => vi.fn());
 
 const defineEventHandlerMock = vi.fn((handler: Handler) => handler);
 const readBodyMock = vi.fn(async (event: H3Event) => {

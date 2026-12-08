@@ -3,25 +3,23 @@ import { useH3TestUtils } from "~~/test/nuxt/setup";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import prisma from "~/lib/__mocks__/prisma";
+import type { IntegrationConfig } from "~/types/integrations";
+
 import { createIntegrationService, integrationRegistry } from "~/types/integrations";
 
 const { defineEventHandler } = useH3TestUtils();
 
-vi.mock("@prisma/client", async () => {
-  const actual = await vi.importActual<typeof import("@prisma/client")>("@prisma/client");
-  return {
-    ...actual,
-    PrismaClient: vi.fn(function () { return prisma; }),
-  };
-});
-
 import handler from "~~/server/api/integrations/index.post";
 
 vi.mock("~/lib/prisma");
-vi.mock("~/types/integrations", () => ({
-  createIntegrationService: vi.fn(),
-  integrationRegistry: new Map(),
-}));
+vi.mock("~/types/integrations", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("~/types/integrations")>();
+  return {
+    ...actual,
+    createIntegrationService: vi.fn(),
+    integrationRegistry: new Map(),
+  };
+});
 
 describe("pOST /api/integrations", () => {
   beforeEach(() => {
@@ -30,9 +28,21 @@ describe("pOST /api/integrations", () => {
     vi.mocked(integrationRegistry).clear();
   });
 
+  const createIntegrationConfig = (overrides: Partial<IntegrationConfig> = {}): IntegrationConfig => ({
+    service: "ical",
+    label: "iCal",
+    types: [{ type: "calendar", syncInterval: 10, capabilities: ["get_events"] }],
+    settingsFields: [
+      { key: "baseUrl", label: "URL", type: "url", required: true },
+    ],
+    icon: "",
+    dialogFields: [],
+    ...overrides,
+  });
+
   const createBaseRequestBody = () => ({
     name: `Test Integration ${Date.now()}`,
-    type: "calendar",
+    types: ["calendar"],
     service: "ical",
     enabled: true,
   });
@@ -45,20 +55,14 @@ describe("pOST /api/integrations", () => {
         baseUrl: "https://example.com",
       };
 
-      const mockIntegrationConfig = {
-        type: "calendar",
-        service: "ical",
-        capabilities: [],
-        settingsFields: [
-          { key: "apiKey", label: "API Key", type: "password" as const, required: true },
-          { key: "baseUrl", label: "Base URL", type: "url" as const, required: true },
-        ],
-        icon: "https://example.com/icon.svg",
-        dialogFields: [],
-        syncInterval: 10,
-      };
+      const mockIntegrationConfig = createIntegrationConfig({
+      settingsFields: [
+        { key: "apiKey", label: "API Key", type: "password" as const, required: true },
+        { key: "baseUrl", label: "Base URL", type: "url" as const, required: true },
+      ],
+      });
 
-      vi.mocked(integrationRegistry).set("calendar:ical", mockIntegrationConfig);
+      vi.mocked(integrationRegistry).set("ical", mockIntegrationConfig);
 
       const mockService = {
         testConnection: vi.fn().mockResolvedValue(true),
@@ -112,24 +116,56 @@ describe("pOST /api/integrations", () => {
       await expect(handler(event)).rejects.toThrow();
     });
 
+    it("throws 400 when types are not supported by the service", async () => {
+      vi.mocked(integrationRegistry).set("ical", {
+        service: "ical",
+        label: "iCal",
+        types: [{ type: "calendar" as const, syncInterval: 10, capabilities: ["get_events"] }],
+        settingsFields: [],
+        icon: "",
+        dialogFields: [],
+      });
+
+      const event = createMockH3Event({
+        method: "POST",
+        body: { ...createBaseRequestBody(), types: ["calendar", "meal"] },
+      });
+
+      await expect(handler(event)).rejects.toThrow("Invalid integration types");
+      expect(prisma.integration.create).not.toHaveBeenCalled();
+    });
+
+    it("throws 400 when types are empty", async () => {
+      vi.mocked(integrationRegistry).set("ical", {
+        service: "ical",
+        label: "iCal",
+        types: [{ type: "calendar" as const, syncInterval: 10, capabilities: ["get_events"] }],
+        settingsFields: [],
+        icon: "",
+        dialogFields: [],
+      });
+
+      const event = createMockH3Event({
+        method: "POST",
+        body: { ...createBaseRequestBody(), types: [] },
+      });
+
+      await expect(handler(event)).rejects.toThrow("Invalid integration types");
+      expect(prisma.integration.create).not.toHaveBeenCalled();
+    });
+
     it("throws 400 when required fields are missing", async () => {
       const requestBody = {
         ...createBaseRequestBody(),
       };
 
-      const mockIntegrationConfig = {
-        type: "calendar",
-        service: "ical",
-        capabilities: [],
-        settingsFields: [
-          { key: "apiKey", label: "API Key", type: "password" as const, required: true },
-        ],
-        icon: "https://example.com/icon.svg",
-        dialogFields: [],
-        syncInterval: 10,
-      };
+      const mockIntegrationConfig = createIntegrationConfig({
+      settingsFields: [
+        { key: "apiKey", label: "API Key", type: "password" as const, required: true },
+      ],
+      });
 
-      vi.mocked(integrationRegistry).set("calendar:ical", mockIntegrationConfig);
+      vi.mocked(integrationRegistry).set("ical", mockIntegrationConfig);
 
       const event = createMockH3Event({
         method: "POST",
@@ -146,20 +182,14 @@ describe("pOST /api/integrations", () => {
         baseUrl: "https://example.com",
       };
 
-      const mockIntegrationConfig = {
-        type: "calendar",
-        service: "ical",
-        capabilities: [],
-        settingsFields: [],
-        icon: "https://example.com/icon.svg",
-        dialogFields: [],
-        syncInterval: 10,
-      };
+      const mockIntegrationConfig = createIntegrationConfig({
+      settingsFields: [],
+      });
 
-      vi.mocked(integrationRegistry).set("calendar:ical", mockIntegrationConfig);
+      vi.mocked(integrationRegistry).set("ical", mockIntegrationConfig);
 
       prisma.integration.create.mockRejectedValue(
-        new Error("Database error"),
+        new Error("Invalid `prisma.integration.create()` invocation"),
       );
 
       const event = createMockH3Event({
@@ -167,28 +197,18 @@ describe("pOST /api/integrations", () => {
         body: requestBody,
       });
 
-      await expect(handler(event)).rejects.toThrow();
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 500, message: "Failed to create integration" });
     });
 
-    it("throws 400 Unsupported integration type when createIntegrationService returns null", async () => {
+    it("throws 400 Unsupported integration service when createIntegrationService returns null", async () => {
       const requestBody = {
         ...createBaseRequestBody(),
         baseUrl: "https://example.com/cal.ics",
       };
 
-      const mockIntegrationConfig = {
-        type: "calendar",
-        service: "ical",
-        capabilities: ["get_events"],
-        settingsFields: [
-          { key: "baseUrl", label: "URL", type: "url" as const, required: true },
-        ],
-        icon: "",
-        dialogFields: [],
-        syncInterval: 10,
-      };
+      const mockIntegrationConfig = createIntegrationConfig();
 
-      vi.mocked(integrationRegistry).set("calendar:ical", mockIntegrationConfig);
+      vi.mocked(integrationRegistry).set("ical", mockIntegrationConfig);
       vi.mocked(createIntegrationService).mockResolvedValue(null as never);
 
       const event = createMockH3Event({
@@ -196,7 +216,7 @@ describe("pOST /api/integrations", () => {
         body: requestBody,
       });
 
-      await expect(handler(event)).rejects.toThrow("Unsupported integration type");
+      await expect(handler(event)).rejects.toThrow("Unsupported integration service");
       expect(prisma.integration.create).not.toHaveBeenCalled();
     });
 
@@ -206,19 +226,9 @@ describe("pOST /api/integrations", () => {
         baseUrl: "https://example.com/cal.ics",
       };
 
-      const mockIntegrationConfig = {
-        type: "calendar",
-        service: "ical",
-        capabilities: ["get_events"],
-        settingsFields: [
-          { key: "baseUrl", label: "URL", type: "url" as const, required: true },
-        ],
-        icon: "",
-        dialogFields: [],
-        syncInterval: 10,
-      };
+      const mockIntegrationConfig = createIntegrationConfig();
 
-      vi.mocked(integrationRegistry).set("calendar:ical", mockIntegrationConfig);
+      vi.mocked(integrationRegistry).set("ical", mockIntegrationConfig);
 
       const mockService = {
         testConnection: vi.fn().mockResolvedValue(false),
@@ -243,19 +253,9 @@ describe("pOST /api/integrations", () => {
         baseUrl: "webcal://example.com/cal.ics",
       };
 
-      const mockIntegrationConfig = {
-        type: "calendar",
-        service: "ical",
-        capabilities: ["get_events"],
-        settingsFields: [
-          { key: "baseUrl", label: "URL", type: "url" as const, required: true },
-        ],
-        icon: "",
-        dialogFields: [],
-        syncInterval: 10,
-      };
+      const mockIntegrationConfig = createIntegrationConfig();
 
-      vi.mocked(integrationRegistry).set("calendar:ical", mockIntegrationConfig);
+      vi.mocked(integrationRegistry).set("ical", mockIntegrationConfig);
 
       const mockService = {
         testConnection: vi.fn().mockResolvedValue(true),
@@ -266,6 +266,7 @@ describe("pOST /api/integrations", () => {
       const mockCreatedIntegration = {
         id: "integration-123",
         ...requestBody,
+        apiKey: null,
         baseUrl: "http://example.com/cal.ics",
         icon: null,
         settings: {},
@@ -296,19 +297,9 @@ describe("pOST /api/integrations", () => {
         baseUrl: "webcals://example.com/cal.ics",
       };
 
-      const mockIntegrationConfig = {
-        type: "calendar",
-        service: "ical",
-        capabilities: ["get_events"],
-        settingsFields: [
-          { key: "baseUrl", label: "URL", type: "url" as const, required: true },
-        ],
-        icon: "",
-        dialogFields: [],
-        syncInterval: 10,
-      };
+      const mockIntegrationConfig = createIntegrationConfig();
 
-      vi.mocked(integrationRegistry).set("calendar:ical", mockIntegrationConfig);
+      vi.mocked(integrationRegistry).set("ical", mockIntegrationConfig);
 
       const mockService = {
         testConnection: vi.fn().mockResolvedValue(true),
@@ -319,6 +310,7 @@ describe("pOST /api/integrations", () => {
       const mockCreatedIntegration = {
         id: "integration-123",
         ...requestBody,
+        apiKey: null,
         baseUrl: "https://example.com/cal.ics",
         icon: null,
         settings: {},

@@ -7,14 +7,6 @@ import { syncManager } from "~~/server/plugins/02.syncManager";
 
 const { defineEventHandler } = useH3TestUtils();
 
-vi.mock("@prisma/client", async () => {
-  const actual = await vi.importActual<typeof import("@prisma/client")>("@prisma/client");
-  return {
-    ...actual,
-    PrismaClient: vi.fn(function () { return prisma; }),
-  };
-});
-
 import handler from "~~/server/api/integrations/[id].delete";
 
 vi.mock("~/lib/prisma");
@@ -34,7 +26,7 @@ describe("dELETE /api/integrations/[id]", () => {
       prisma.integration.delete.mockResolvedValue({
         id: "integration-1",
         name: "Test Integration",
-        type: "calendar" as const,
+        types: ["calendar"],
         service: "ical" as const,
         enabled: true,
         apiKey: null,
@@ -52,10 +44,13 @@ describe("dELETE /api/integrations/[id]", () => {
 
       const response = await handler(event);
 
-      expect(syncManager.clearIntegrationSync).toHaveBeenCalledWith("integration-1");
       expect(prisma.integration.delete).toHaveBeenCalledWith({
         where: { id: "integration-1" },
       });
+      expect(syncManager.clearIntegrationSync).toHaveBeenCalledWith("integration-1", { dropPendingImmediate: true });
+      expect(prisma.integration.delete.mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(syncManager.clearIntegrationSync).mock.invocationCallOrder[0]!,
+      );
       expect(response).toEqual({ success: true });
     });
   });
@@ -68,9 +63,10 @@ describe("dELETE /api/integrations/[id]", () => {
       });
 
       await expect(handler(event)).rejects.toThrow();
+      expect(syncManager.clearIntegrationSync).not.toHaveBeenCalled();
     });
 
-    it("handles database errors", async () => {
+    it("preserves pending sync work when deletion fails", async () => {
       prisma.integration.delete.mockRejectedValue(new Error("Database error"));
 
       const event = createMockH3Event({
@@ -79,6 +75,10 @@ describe("dELETE /api/integrations/[id]", () => {
       });
 
       await expect(handler(event)).rejects.toThrow();
+      expect(prisma.integration.delete).toHaveBeenCalledWith({
+        where: { id: "integration-1" },
+      });
+      expect(syncManager.clearIntegrationSync).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,10 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { consola } from "consola";
 import { createError, defineEventHandler, getQuery, getRouterParam } from "h3";
 
-import { GoogleCalendarServerService } from "../../../../integrations/google_calendar/client";
+import { getBaseCalendarEventId } from "~/types/calendar";
 
-const prisma = new PrismaClient();
+import { createGoogleCalendarService, findGoogleCalendarIntegration, getUsedGoogleAuthCredentials, isGoogleCalendarNotFoundError, throwIfGoogleReauthRequired } from "../../../../integrations/google_calendar";
+import { toLoggableError, toPublicError } from "../../../../utils/errors";
 
 export default defineEventHandler(async (event) => {
   const eventId = getRouterParam(event, "eventId");
@@ -24,77 +24,11 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const integration = await prisma.integration.findFirst({
-    where: {
-      id: integrationId,
-      type: "calendar",
-      service: "google",
-      enabled: true,
-    },
-  });
-
-  if (!integration) {
-    throw createError({
-      statusCode: 404,
-      message: "Google Calendar integration not found",
-    });
-  }
-
-  if (!integration.apiKey) {
-    throw createError({
-      statusCode: 400,
-      message: "Google Calendar integration is not authenticated",
-    });
-  }
-
-  const settings = integration.settings as Record<string, unknown> || {};
-  const clientId = settings.clientId as string;
-  const clientSecret = settings.clientSecret as string || "";
-  const accessToken = settings.accessToken as string;
-  const tokenExpiry = settings.tokenExpiry as number;
-
-  if (!clientId) {
-    throw createError({
-      statusCode: 400,
-      message: "Client ID not found in integration settings",
-    });
-  }
-
-  const onTokenRefresh = async (id: string, newAccessToken: string, newExpiry: number) => {
-    try {
-      const existingIntegration = await prisma.integration.findUnique({ where: { id } });
-      if (!existingIntegration)
-        return;
-
-      const currentSettings = (existingIntegration.settings as Record<string, unknown>) || {};
-      await prisma.integration.update({
-        where: { id },
-        data: {
-          settings: {
-            ...currentSettings,
-            accessToken: newAccessToken,
-            tokenExpiry: newExpiry,
-          },
-        },
-      });
-    }
-    catch (error) {
-      consola.error(`Failed to save refreshed token for integration ${id}:`, error);
-    }
-  };
-
-  const service = new GoogleCalendarServerService(
-    clientId,
-    clientSecret,
-    integration.apiKey,
-    accessToken,
-    tokenExpiry,
-    integrationId,
-    onTokenRefresh,
-  );
+  const integration = await findGoogleCalendarIntegration(integrationId);
+  const service = createGoogleCalendarService(integration);
 
   try {
-    const baseEventId = eventId.includes("-") ? (eventId.split("-")[0] || eventId) : eventId;
+    const baseEventId = getBaseCalendarEventId(eventId);
 
     if (calendarId) {
       await service.deleteEvent(calendarId, baseEventId);
@@ -107,7 +41,10 @@ export default defineEventHandler(async (event) => {
       await service.deleteEvent(calId, baseEventId);
       return { success: true };
     }
-    catch {}
+    catch (error) {
+      if (!isGoogleCalendarNotFoundError(error))
+        throw error;
+    }
 
     const calendars = await service.listCalendars();
     for (const cal of calendars) {
@@ -116,17 +53,17 @@ export default defineEventHandler(async (event) => {
         await service.deleteEvent(cal.id, baseEventId);
         return { success: true };
       }
-      catch {}
+      catch (error) {
+        if (!isGoogleCalendarNotFoundError(error))
+          throw error;
+      }
     }
 
     throw createError({ statusCode: 404, message: "Event not found in any calendar" });
   }
   catch (error) {
-    consola.error(`Failed to delete Google Calendar event ${eventId}:`, error);
-    const statusCode = (error as { statusCode?: number }).statusCode || 500;
-    throw createError({
-      statusCode,
-      message: error instanceof Error ? error.message : "Failed to delete event",
-    });
+    await throwIfGoogleReauthRequired(integrationId, error, getUsedGoogleAuthCredentials(integration, service));
+    consola.error(`Failed to delete Google Calendar event ${eventId}:`, toLoggableError(error));
+    throw toPublicError(error, "Failed to delete event");
   }
 });

@@ -1,9 +1,5 @@
 import prisma from "~/lib/prisma";
-
-function getBaseCalendarEventId(id: string) {
-  const match = id.match(/^(.+)-(\d{8}(?:T\d{6}Z?)?)$/);
-  return match?.[1] || id;
-}
+import { getBaseCalendarEventId } from "~/types/calendar";
 
 export default defineEventHandler(async (event) => {
   try {

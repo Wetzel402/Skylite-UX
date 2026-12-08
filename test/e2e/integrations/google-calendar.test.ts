@@ -10,7 +10,7 @@ describe("Google Calendar Integration E2E", () => {
       method: "POST",
       body: {
         name: `Test Google Calendar ${suffix}`,
-        type: "calendar",
+        types: ["calendar"],
         service: "google",
         enabled: true,
         settings: {
@@ -32,7 +32,7 @@ describe("Google Calendar Integration E2E", () => {
       method: "POST",
       body: {
         name: `Test Google Calendar Sync ${suffix}`,
-        type: "calendar",
+        types: ["calendar"],
         service: "google",
         enabled: true,
         settings: {
@@ -44,10 +44,7 @@ describe("Google Calendar Integration E2E", () => {
 
     const syncResponse = await $fetch(url("/api/sync/trigger"), {
       method: "POST",
-      body: {
-        integrationId: integrationResponse.id,
-        integrationType: "calendar",
-      },
+      body: { integrationId: integrationResponse.id },
     });
 
     expect(syncResponse).toBeDefined();

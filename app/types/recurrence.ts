@@ -1,13 +1,6 @@
 import type { DateValue } from "@internationalized/date";
 import type { Ref } from "vue";
 
-import type { ICalEvent } from "../../server/integrations/iCal/types";
-
-export type ParseRecurrenceICalInput = {
-  type: string;
-  rrule?: ICalEvent["rrule"];
-};
-
 export type RecurrenceState = {
   isRecurring: Ref<boolean>;
   recurrenceType: Ref<"daily" | "weekly" | "monthly" | "yearly">;

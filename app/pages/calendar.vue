@@ -7,30 +7,74 @@ import type {
 import type { Integration } from "~/types/database";
 
 import { useAlertToast } from "~/composables/useAlertToast";
-import {
-  getBaseCalendarEventId,
-  useCalendar,
-} from "~/composables/useCalendar";
+import { useCalendar } from "~/composables/useCalendar";
 import { useCalendarEvents } from "~/composables/useCalendarEvents";
 import { useCalendarIntegrations } from "~/composables/useCalendarIntegrations";
 import { useIntegrations } from "~/composables/useIntegrations";
-import { integrationRegistry } from "~/types/integrations";
+import { useSyncManager } from "~/composables/useSyncManager";
+import { getBaseCalendarEventId } from "~/types/calendar";
+import { getIntegrationCapabilities } from "~/types/integrations";
+import { getIntegrationCacheKey } from "~/types/sync";
 
 const { allEvents, getEventUserColors } = useCalendar();
 const { showError, showSuccess } = useAlertToast();
-const { addCalendarEvent, updateCalendarEvent, getCalendarAccessRole }
+const { addCalendarEvent, updateCalendarEvent, deleteCalendarEvent, getCalendarAccessRole }
   = useCalendarIntegrations();
-const { preferences, updatePreferences } = useClientPreferences();
-const initialCalendarView = computed(
-  () => preferences.value?.calendarView ?? "week",
-);
+const { calendarView: initialCalendarView, setCalendarView } = useViewPreferences();
 
-const nuxtApp = useNuxtApp();
-function updateIntegrationCache(integrationId: string, data: CalendarEvent[]) {
-  nuxtApp.payload.data = {
-    ...nuxtApp.payload.data,
-    [`calendar-events-${integrationId}`]: data,
-  };
+const { getCachedIntegrationData, setCachedIntegrationData } = useSyncManager();
+
+const WRITE_CAPABILITIES = ["edit_events", "add_events", "delete_events"];
+
+function getCachedEvents(integrationId: string): CalendarEvent[] {
+  const cached = getCachedIntegrationData("calendar", integrationId);
+  return Array.isArray(cached) ? [...(cached as CalendarEvent[])] : [];
+}
+
+function setCachedEvents(integrationId: string, events: CalendarEvent[]) {
+  setCachedIntegrationData("calendar", integrationId, events);
+}
+
+function restoreCachedEvent(
+  integrationId: string,
+  eventId: string,
+  previousEvent: CalendarEvent | undefined,
+) {
+  const current = getCachedEvents(integrationId);
+  if (!previousEvent) {
+    setCachedEvents(integrationId, current.filter(e => e.id !== eventId));
+    return;
+  }
+  setCachedEvents(
+    integrationId,
+    current.some(e => e.id === eventId)
+      ? current.map(e => (e.id === eventId ? previousEvent : e))
+      : [...current, previousEvent],
+  );
+}
+
+function restoreNativeCachedEvent(
+  cachedEvents: CalendarEvent[] | null | undefined,
+  eventId: string,
+  previousEvent: CalendarEvent | undefined,
+) {
+  if (!cachedEvents)
+    return;
+  if (!previousEvent) {
+    const index = cachedEvents.findIndex(e => e.id === eventId);
+    if (index !== -1)
+      cachedEvents.splice(index, 1);
+    return;
+  }
+  const index = cachedEvents.findIndex(e => e.id === eventId);
+  if (index === -1)
+    cachedEvents.push(previousEvent);
+  else
+    cachedEvents[index] = previousEvent;
+}
+
+function refreshCachedEvents(integrationId: string) {
+  return refreshNuxtData(getIntegrationCacheKey("calendar", integrationId));
 }
 
 function getWritableSourceTargets(event: CalendarEvent): IntegrationTarget[] {
@@ -106,13 +150,6 @@ async function createIntegrationEvent(
     throw new Error("Missing calendarId for integration event");
   }
 
-  const cacheKey = `calendar-events-${target.integrationId}`;
-  const { data: cachedEvents } = useNuxtData<CalendarEvent[]>(cacheKey);
-  const previousEvents = cachedEvents.value ? [...cachedEvents.value] : [];
-  const prevPayload = Array.isArray(nuxtApp.payload.data[cacheKey])
-    ? [...(nuxtApp.payload.data[cacheKey] as CalendarEvent[])]
-    : [];
-
   const tempId = `temp-${target.integrationId}-${Date.now()}`;
   const tempEvent: CalendarEvent = {
     ...event,
@@ -124,15 +161,7 @@ async function createIntegrationEvent(
     color: getEventUserColors(event),
   } as CalendarEvent;
 
-  if (cachedEvents.value && Array.isArray(cachedEvents.value)) {
-    cachedEvents.value.push(tempEvent);
-  }
-  {
-    const existing = Array.isArray(nuxtApp.payload.data[cacheKey])
-      ? (nuxtApp.payload.data[cacheKey] as CalendarEvent[])
-      : [];
-    updateIntegrationCache(target.integrationId, [...existing, tempEvent]);
-  }
+  setCachedEvents(target.integrationId, [...getCachedEvents(target.integrationId), tempEvent]);
 
   try {
     const created = await addCalendarEvent(
@@ -145,35 +174,14 @@ async function createIntegrationEvent(
       } as CalendarEvent,
     );
 
-    if (cachedEvents.value && Array.isArray(cachedEvents.value)) {
-      const idx = cachedEvents.value.findIndex(e => e.id === tempId);
-      if (idx !== -1) {
-        cachedEvents.value[idx] = created as CalendarEvent;
-      }
-    }
-    {
-      const existing = Array.isArray(nuxtApp.payload.data[cacheKey])
-        ? (nuxtApp.payload.data[cacheKey] as CalendarEvent[])
-        : [];
-      const idx = existing.findIndex(e => e.id === tempId);
-      if (idx !== -1) {
-        const updated = [...existing];
-        updated[idx] = created as CalendarEvent;
-        updateIntegrationCache(target.integrationId, updated);
-      }
-    }
-
-    await refreshNuxtData(cacheKey);
+    setCachedEvents(
+      target.integrationId,
+      getCachedEvents(target.integrationId).map(e => (e.id === tempId ? created : e)),
+    );
+    await refreshCachedEvents(target.integrationId);
   }
   catch (error) {
-    if (cachedEvents.value && previousEvents.length > 0) {
-      cachedEvents.value.splice(
-        0,
-        cachedEvents.value.length,
-        ...previousEvents,
-      );
-    }
-    updateIntegrationCache(target.integrationId, prevPayload);
+    restoreCachedEvent(target.integrationId, tempId, undefined);
     throw error;
   }
 }
@@ -183,42 +191,20 @@ async function updateIntegrationEvent(
   target: IntegrationTarget,
   baseEventId: string,
 ): Promise<void> {
-  const cacheKey = `calendar-events-${target.integrationId}`;
-  const { data: cachedEvents } = useNuxtData<CalendarEvent[]>(cacheKey);
-  const previousEvents = cachedEvents.value ? [...cachedEvents.value] : [];
-  const prevPayload = Array.isArray(nuxtApp.payload.data[cacheKey])
-    ? [...(nuxtApp.payload.data[cacheKey] as CalendarEvent[])]
-    : [];
+  const previousEvent = getCachedEvents(target.integrationId).find(e => e.id === baseEventId);
 
-  if (cachedEvents.value && Array.isArray(cachedEvents.value)) {
-    const idx = cachedEvents.value.findIndex(
-      (e: CalendarEvent) => e.id === baseEventId,
-    );
-    if (idx !== -1 && cachedEvents.value[idx]) {
-      cachedEvents.value[idx] = {
-        ...cachedEvents.value[idx],
-        ...event,
-        integrationId: target.integrationId,
-        calendarId: target.calendarId || cachedEvents.value[idx]!.calendarId,
-      } as CalendarEvent;
-    }
-  }
-  {
-    const existing = Array.isArray(nuxtApp.payload.data[cacheKey])
-      ? (nuxtApp.payload.data[cacheKey] as CalendarEvent[])
-      : [];
-    const idx = existing.findIndex((e: CalendarEvent) => e.id === baseEventId);
-    if (idx !== -1 && existing[idx]) {
-      const updated = [...existing];
-      updated[idx] = {
-        ...updated[idx],
-        ...event,
-        integrationId: target.integrationId,
-        calendarId: target.calendarId || existing[idx]!.calendarId,
-      } as CalendarEvent;
-      updateIntegrationCache(target.integrationId, updated);
-    }
-  }
+  setCachedEvents(
+    target.integrationId,
+    getCachedEvents(target.integrationId).map(e => (e.id === baseEventId
+      ? {
+          ...e,
+          ...event,
+          id: e.id,
+          integrationId: target.integrationId,
+          calendarId: target.calendarId || e.calendarId,
+        } as CalendarEvent
+      : e)),
+  );
 
   try {
     await updateCalendarEvent(target.integrationId, baseEventId, {
@@ -226,17 +212,10 @@ async function updateIntegrationEvent(
       integrationId: target.integrationId,
       calendarId: target.calendarId,
     } as CalendarEvent);
-    await refreshNuxtData(cacheKey);
+    await refreshCachedEvents(target.integrationId);
   }
   catch (error) {
-    if (cachedEvents.value && previousEvents.length > 0) {
-      cachedEvents.value.splice(
-        0,
-        cachedEvents.value.length,
-        ...previousEvents,
-      );
-    }
-    updateIntegrationCache(target.integrationId, prevPayload);
+    restoreCachedEvent(target.integrationId, baseEventId, previousEvent);
     throw error;
   }
 }
@@ -245,7 +224,6 @@ async function handleEventAdd(event: CalendarEvent) {
   try {
     if (!event.integrationId) {
       const { data: cachedEvents } = useNuxtData("calendar-events");
-      const previousEvents = cachedEvents.value ? [...cachedEvents.value] : [];
 
       const newEvent = {
         ...event,
@@ -285,13 +263,7 @@ async function handleEventAdd(event: CalendarEvent) {
         showSuccess("Event Created", "Local event created successfully");
       }
       catch (error) {
-        if (cachedEvents.value && previousEvents.length > 0) {
-          cachedEvents.value.splice(
-            0,
-            cachedEvents.value.length,
-            ...previousEvents,
-          );
-        }
+        restoreNativeCachedEvent(cachedEvents.value, newEvent.id, undefined);
         throw error;
       }
     }
@@ -373,18 +345,11 @@ async function handleEventUpdate(event: CalendarEvent) {
             });
           }
           catch (error) {
-            if (cachedEvents.value && previousEvents.length > 0) {
-              const eventIndex = previousEvents.findIndex(
-                (e: CalendarEvent) => e.id === localCalendar.eventId,
-              );
-              if (
-                eventIndex !== -1
-                && cachedEvents.value
-                && Array.isArray(cachedEvents.value)
-              ) {
-                cachedEvents.value[eventIndex] = previousEvents[eventIndex]!;
-              }
-            }
+            restoreNativeCachedEvent(
+              cachedEvents.value,
+              localCalendar.eventId,
+              previousEvents.find(e => e.id === localCalendar.eventId),
+            );
             errors.push(error as Error);
             throw error;
           }
@@ -402,7 +367,7 @@ async function handleEventUpdate(event: CalendarEvent) {
             );
             const eventId
               = sourceCalendar?.eventId
-                || (event.id.includes("-") ? event.id.split("-")[0] : event.id);
+                || getBaseCalendarEventId(event.id);
             await updateIntegrationEvent(event, target, eventId as string);
           }
           catch (error) {
@@ -474,13 +439,11 @@ async function handleEventUpdate(event: CalendarEvent) {
         showSuccess("Event Updated", "Local event updated successfully");
       }
       catch (error) {
-        if (cachedEvents.value && previousEvents.length > 0) {
-          cachedEvents.value.splice(
-            0,
-            cachedEvents.value.length,
-            ...previousEvents,
-          );
-        }
+        restoreNativeCachedEvent(
+          cachedEvents.value,
+          event.id,
+          previousEvents.find(e => e.id === event.id),
+        );
         throw error;
       }
     }
@@ -502,7 +465,7 @@ async function handleEventUpdate(event: CalendarEvent) {
         );
         const eventId
           = sourceCalendar?.eventId
-            || (event.id.includes("-") ? event.id.split("-")[0] : event.id);
+            || getBaseCalendarEventId(event.id);
         await updateIntegrationEvent(event, target, eventId as string);
       }
 
@@ -561,13 +524,11 @@ async function handleEventDelete(eventId: string) {
             await deleteEvent(localCalendar.eventId);
           }
           catch (error) {
-            if (cachedEvents.value && previousEvents.length > 0) {
-              cachedEvents.value.splice(
-                0,
-                cachedEvents.value.length,
-                ...previousEvents,
-              );
-            }
+            restoreNativeCachedEvent(
+              cachedEvents.value,
+              localCalendar.eventId,
+              previousEvents.find(e => e.id === localCalendar.eventId),
+            );
             errors.push(error as Error);
             throw error;
           }
@@ -577,12 +538,6 @@ async function handleEventDelete(eventId: string) {
 
       for (const target of integrationTargets) {
         const integrationDeletePromise = (async () => {
-          const cacheKey = `calendar-events-${target.integrationId}`;
-          const { data: cachedEvents } = useNuxtData(cacheKey);
-          const previousEvents = cachedEvents.value
-            ? [...cachedEvents.value]
-            : [];
-
           const sourceCalendar = event.sourceCalendars?.find(
             sc =>
               sc.integrationId === target.integrationId
@@ -590,48 +545,25 @@ async function handleEventDelete(eventId: string) {
           );
           const baseEventId
             = sourceCalendar?.eventId
-              || (event.id.includes("-") ? event.id.split("-")[0] : event.id)
-              || event.id;
+              || getBaseCalendarEventId(event.id);
+
+          const previousEvent = getCachedEvents(target.integrationId).find(e => e.id === baseEventId);
 
           try {
-            if (cachedEvents.value && Array.isArray(cachedEvents.value)) {
-              cachedEvents.value = cachedEvents.value.filter(
-                (e: CalendarEvent) => e.id !== baseEventId,
-              ) as unknown as CalendarEvent[];
-            }
-            {
-              const existing = Array.isArray(nuxtApp.payload.data[cacheKey])
-                ? (nuxtApp.payload.data[cacheKey] as CalendarEvent[])
-                : [];
-              const updated = existing.filter(
-                (e: CalendarEvent) => e.id !== baseEventId,
-              );
-              updateIntegrationCache(target.integrationId, updated);
-            }
-
-            const { deleteCalendarEvent } = useCalendarIntegrations();
-            if (target.calendarId && typeof target.calendarId === "string") {
-              await deleteCalendarEvent(
-                target.integrationId,
-                baseEventId,
-                target.calendarId,
-              );
-            }
-            else {
-              await deleteCalendarEvent(target.integrationId, baseEventId);
-            }
-
-            await refreshNuxtData(cacheKey);
+            setCachedEvents(
+              target.integrationId,
+              getCachedEvents(target.integrationId).filter(e => e.id !== baseEventId),
+            );
+            await deleteCalendarEvent(
+              target.integrationId,
+              baseEventId,
+              target.calendarId || undefined,
+            );
+            await refreshCachedEvents(target.integrationId);
           }
           catch (error) {
-            if (cachedEvents.value && previousEvents.length > 0) {
-              cachedEvents.value.splice(
-                0,
-                cachedEvents.value.length,
-                ...previousEvents,
-              );
-            }
-            await refreshNuxtData(cacheKey);
+            restoreCachedEvent(target.integrationId, baseEventId, previousEvent);
+            await refreshCachedEvents(target.integrationId);
             errors.push(error as Error);
             throw error;
           }
@@ -684,61 +616,36 @@ async function handleEventDelete(eventId: string) {
         showSuccess("Event Deleted", "Local event deleted successfully");
       }
       catch (error) {
-        if (cachedEvents.value && previousEvents.length > 0) {
-          cachedEvents.value.splice(
-            0,
-            cachedEvents.value.length,
-            ...previousEvents,
-          );
-        }
+        restoreNativeCachedEvent(
+          cachedEvents.value,
+          eventId,
+          previousEvents.find(e => e.id === eventId),
+        );
         throw error;
       }
     }
     else {
-      const cacheKey = `calendar-events-${event.integrationId}`;
-      const { data: cachedEvents } = useNuxtData(cacheKey);
-      const previousEvents = cachedEvents.value ? [...cachedEvents.value] : [];
+      const baseEventId = getBaseCalendarEventId(event.id);
+      const previousEvent = getCachedEvents(event.integrationId).find(e => e.id === baseEventId);
 
-      const isExpanded = event.id.includes("-");
-      const baseEventId = isExpanded
-        ? event.id.split("-")[0] || event.id
-        : event.id;
-
-      if (cachedEvents.value && Array.isArray(cachedEvents.value)) {
-        cachedEvents.value = cachedEvents.value.filter(
-          (e: CalendarEvent) => e.id !== baseEventId,
-        ) as unknown as CalendarEvent[];
-      }
-      {
-        const existing = Array.isArray(nuxtApp.payload.data[cacheKey])
-          ? (nuxtApp.payload.data[cacheKey] as CalendarEvent[])
-          : [];
-        const updated = existing.filter(
-          (e: CalendarEvent) => e.id !== baseEventId,
-        );
-        updateIntegrationCache(event.integrationId, updated);
-      }
+      setCachedEvents(
+        event.integrationId,
+        getCachedEvents(event.integrationId).filter(e => e.id !== baseEventId),
+      );
 
       try {
-        const { deleteCalendarEvent } = useCalendarIntegrations();
         await deleteCalendarEvent(
           event.integrationId,
           baseEventId,
           event.calendarId,
         );
 
-        await refreshNuxtData(cacheKey);
+        await refreshCachedEvents(event.integrationId);
         showSuccess("Event Deleted", "Calendar event deleted successfully");
       }
       catch (error) {
-        if (cachedEvents.value && previousEvents.length > 0) {
-          cachedEvents.value.splice(
-            0,
-            cachedEvents.value.length,
-            ...previousEvents,
-          );
-        }
-        await refreshNuxtData(cacheKey);
+        restoreCachedEvent(event.integrationId, baseEventId, previousEvent);
+        await refreshCachedEvents(event.integrationId);
         throw error;
       }
     }
@@ -756,97 +663,43 @@ function getEventIntegrationCapabilities(
 ): { capabilities: string[]; serviceName?: string } | undefined {
   const { integrations } = useIntegrations();
 
-  if (event.sourceCalendars && event.sourceCalendars.length > 0) {
-    const capabilitySet = new Set<string>();
-    const serviceNames = new Set<string>();
-
-    event.sourceCalendars.forEach((source) => {
-      const integration = (
-        (integrations.value as readonly Integration[]) || []
-      ).find(i => i.id === source.integrationId);
-      if (!integration)
-        return;
-
-      const config = integrationRegistry.get(
-        `${integration.type}:${integration.service}`,
-      );
-      if (!config)
-        return;
-
-      let capabilities = [...config.capabilities];
-      serviceNames.add(integration.service);
-
-      if (!source.canEdit) {
-        capabilities = capabilities.filter(
-          cap =>
-            !["edit_events", "add_events", "delete_events"].includes(cap),
-        );
-      }
-
-      capabilities.forEach(capability => capabilitySet.add(capability));
-    });
-
-    if (capabilitySet.size === 0)
-      return undefined;
-
-    const serviceName
-      = serviceNames.size === 1 ? Array.from(serviceNames)[0] : undefined;
-
-    return {
-      capabilities: Array.from(capabilitySet),
-      serviceName,
-    };
-  }
-
-  const targets = getWritableSourceTargets(event);
-  if (targets.length === 0)
-    return undefined;
+  const sources: { integrationId: string; isReadOnly: (capabilities: string[]) => boolean }[] = event.sourceCalendars?.length
+    ? event.sourceCalendars.map(source => ({
+        integrationId: source.integrationId,
+        isReadOnly: () => !source.canEdit,
+      }))
+    : getWritableSourceTargets(event).map(target => ({
+        integrationId: target.integrationId,
+        isReadOnly: capabilities => !!target.calendarId
+          && capabilities.includes("select_calendars")
+          && getCalendarAccessRole(target.integrationId, target.calendarId) === "read",
+      }));
 
   const capabilitySet = new Set<string>();
   const serviceNames = new Set<string>();
 
-  targets.forEach((target) => {
-    const integration = (
-      (integrations.value as readonly Integration[]) || []
-    ).find(i => i.id === target.integrationId);
+  sources.forEach(({ integrationId, isReadOnly }) => {
+    const integration = (integrations.value as readonly Integration[]).find(i => i.id === integrationId);
     if (!integration)
       return;
 
-    const config = integrationRegistry.get(
-      `${integration.type}:${integration.service}`,
-    );
-    if (!config)
+    const capabilities = getIntegrationCapabilities(integration.service, ["calendar"]);
+    if (!capabilities.length)
       return;
-
-    let capabilities = [...config.capabilities];
     serviceNames.add(integration.service);
 
-    if (target.calendarId && capabilities.includes("select_calendars")) {
-      const calendarRole = getCalendarAccessRole(
-        target.integrationId,
-        target.calendarId,
-      );
-
-      if (calendarRole === "read") {
-        capabilities = capabilities.filter(
-          cap =>
-            !["edit_events", "add_events", "delete_events"].includes(cap),
-        );
-      }
-    }
-
-    capabilities.forEach(capability => capabilitySet.add(capability));
+    const readOnly = isReadOnly(capabilities);
+    capabilities
+      .filter(capability => !readOnly || !WRITE_CAPABILITIES.includes(capability))
+      .forEach(capability => capabilitySet.add(capability));
   });
 
   if (capabilitySet.size === 0)
     return undefined;
 
-  const serviceName
-    = serviceNames.size === 1 ? Array.from(serviceNames)[0] : undefined;
-
   return {
     capabilities: Array.from(capabilitySet),
-    serviceName,
+    serviceName: serviceNames.size === 1 ? Array.from(serviceNames)[0] : undefined,
   };
 }
 </script>
@@ -860,7 +713,7 @@ function getEventIntegrationCapabilities(
       @event-add="handleEventAdd"
       @event-update="handleEventUpdate"
       @event-delete="handleEventDelete"
-      @view-change="(v) => updatePreferences({ calendarView: v })"
+      @view-change="setCalendarView"
     />
   </div>
 </template>

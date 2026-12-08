@@ -4,28 +4,7 @@ import { createError } from "h3";
 
 import prisma from "~/lib/prisma";
 
-export async function ensureShiftsIntegration(
-  integrationId: string,
-): Promise<Integration> {
-  const integration = await prisma.integration.findUnique({
-    where: { id: integrationId },
-  });
-  if (!integration) {
-    throw createError({
-      statusCode: 404,
-      message: "Integration not found",
-    });
-  }
-  if (integration.type !== "calendar" || integration.service !== "shifts") {
-    throw createError({
-      statusCode: 400,
-      message: "Integration is not a shifts integration",
-    });
-  }
-  return integration;
-}
-
-export type ShiftSlotData = {
+type ShiftSlotData = {
   dayIndex: number;
   startTime: string;
   endTime: string;
@@ -34,7 +13,7 @@ export type ShiftSlotData = {
   order: number;
 };
 
-export type ShiftAssignmentData = {
+type ShiftAssignmentData = {
   userId: string | null;
   startDate: Date;
   endDate: Date | null;
@@ -81,6 +60,34 @@ function parseDateField(value: unknown, field: string): Date {
 function ensureDateOrder(startDate: Date | undefined, endDate: Date | null | undefined) {
   if (startDate && endDate && endDate.getTime() < startDate.getTime())
     throw badRequest("endDate cannot be before startDate");
+}
+
+export async function ensureShiftsIntegration(
+  integrationId: string,
+  { requireEnabled = false }: { requireEnabled?: boolean } = {},
+): Promise<Integration> {
+  const integration = await prisma.integration.findUnique({
+    where: { id: integrationId },
+  });
+  if (!integration) {
+    throw createError({
+      statusCode: 404,
+      message: "Integration not found",
+    });
+  }
+  if (!integration.types.includes("calendar") || integration.service !== "shifts") {
+    throw createError({
+      statusCode: 400,
+      message: "Integration is not a shifts integration",
+    });
+  }
+  if (requireEnabled && !integration.enabled) {
+    throw createError({
+      statusCode: 404,
+      message: "Shifts integration not found or not enabled",
+    });
+  }
+  return integration;
 }
 
 export function validateShiftSlotInput(input: unknown, cycleDays: number): ShiftSlotData {

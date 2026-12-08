@@ -5,29 +5,27 @@ import { useElementSize } from "@vueuse/core";
 import { format } from "date-fns";
 import { computed } from "vue";
 
-import type { CalendarEvent } from "~/types/calendar";
+import type { CalendarEvent, CalendarEventSlots } from "~/types/calendar";
 
 import { useCalendar } from "~/composables/useCalendar";
 import { useStableDate } from "~/composables/useStableDate";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   weeks: Date[][];
   events: CalendarEvent[];
   isCurrentMonth: boolean;
   eventHeight?: number;
-}>();
+  emptyLabel?: string;
+}>(), {
+  emptyLabel: "No events",
+});
 
 const emit = defineEmits<{
   (e: "eventCreate", date: Date): void;
   (e: "eventClick", event: CalendarEvent, mouseEvent: MouseEvent): void;
 }>();
 
-const MIN_VISIBLE_SLOTS = 3;
-const CELL_CHROME_HEIGHT = 44;
-const COMPACT_EVENT_HEIGHT = 20;
-const EMPTY_STATE_HEIGHT = 56;
-const COMPACT_EMPTY_STATE_HEIGHT = 32;
-const EVENT_GAP = 4;
+const slots = defineSlots<CalendarEventSlots<MouseEvent>>();
 
 const {
   isToday,
@@ -42,14 +40,29 @@ const {
 const { getStableDate } = useStableDate();
 const { isPhone, isLargeScreen } = useAppLayout();
 
+const MIN_VISIBLE_SLOTS = 3;
+const CELL_CHROME_HEIGHT = 44;
+const COMPACT_EVENT_HEIGHT = 20;
+const EMPTY_STATE_HEIGHT = 56;
+const COMPACT_EMPTY_STATE_HEIGHT = 32;
+const EVENT_GAP = 4;
+
+const sampleList = ref<HTMLElement | null>(null);
+const { height: listHeight } = useElementSize(sampleList);
+const monthRoot = ref<HTMLElement | null>(null);
+const weekdayHeader = ref<HTMLElement | null>(null);
+const { height: containerHeight } = useElementSize(
+  computed(() => monthRoot.value?.parentElement ?? null),
+);
+const { height: weekdayHeaderHeight } = useElementSize(weekdayHeader, undefined, {
+  box: "border-box",
+});
+
 const weekdayLabels = computed(() =>
   isPhone.value
     ? ["S", "M", "T", "W", "T", "F", "S"]
     : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
 );
-
-const sampleList = ref<HTMLElement | null>(null);
-const { height: listHeight } = useElementSize(sampleList);
 
 const normalEventHeight = computed(() =>
   getEventHeight("month", props.eventHeight),
@@ -84,22 +97,13 @@ const minRowHeight = computed(() =>
       + (MIN_VISIBLE_SLOTS - 1) * EVENT_GAP,
 );
 
-const slots = computed(() => {
+const visibleSlots = computed(() => {
   if (listHeight.value === 0)
     return MIN_VISIBLE_SLOTS;
   return Math.max(
     1,
     Math.floor((listHeight.value + EVENT_GAP) / (itemHeight.value + EVENT_GAP)),
   );
-});
-
-const monthRoot = ref<HTMLElement | null>(null);
-const weekdayHeader = ref<HTMLElement | null>(null);
-const { height: containerHeight } = useElementSize(
-  computed(() => monthRoot.value?.parentElement ?? null),
-);
-const { height: weekdayHeaderHeight } = useElementSize(weekdayHeader, undefined, {
-  box: "border-box",
 });
 
 const gridRowsStyle = computed(() => {
@@ -128,24 +132,6 @@ const eventsByDay = computed(
     ),
 );
 
-function getDayEvents(day: Date): CalendarEvent[] {
-  return eventsByDay.value.get(format(day, "yyyy-MM-dd")) ?? [];
-}
-
-function getVisibleEvents(dayEvents: CalendarEvent[]) {
-  return dayEvents.length <= slots.value
-    ? dayEvents
-    : dayEvents.slice(0, slots.value - 1);
-}
-
-function setSampleList(
-  el: Element | ComponentPublicInstance | null,
-  isFirst: boolean,
-) {
-  if (isFirst)
-    sampleList.value = el instanceof HTMLElement ? el : null;
-}
-
 onMounted(() => {
   scrollToDate(getStableDate(), "month");
 });
@@ -158,6 +144,24 @@ watch(
     });
   },
 );
+
+function getDayEvents(day: Date): CalendarEvent[] {
+  return eventsByDay.value.get(format(day, "yyyy-MM-dd")) ?? [];
+}
+
+function getVisibleEvents(dayEvents: CalendarEvent[]) {
+  return dayEvents.length <= visibleSlots.value
+    ? dayEvents
+    : dayEvents.slice(0, visibleSlots.value - 1);
+}
+
+function setSampleList(
+  el: Element | ComponentPublicInstance | null,
+  isFirst: boolean,
+) {
+  if (isFirst)
+    sampleList.value = el instanceof HTMLElement ? el : null;
+}
 
 function handleEventClick(event: CalendarEvent, e: MouseEvent) {
   _handleEventClick(event, e, emit);
@@ -194,7 +198,10 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
             'bg-info/10': isToday(day),
           }"
         >
-          <div class="flex justify-end items-center p-0.5">
+          <div class="flex justify-end items-center gap-1 p-0.5">
+            <div class="me-auto flex">
+              <slot name="day-header" :day="day" />
+            </div>
             <div
               class="inline-flex h-6 w-6 items-center justify-center rounded-full text-sm"
               :class="{
@@ -217,24 +224,37 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
               class="rounded overflow-hidden shrink-0"
               :style="{ height: `${itemHeight}px` }"
             >
-              <CalendarEventItem
+              <slot
+                name="event"
                 :event="event"
                 view="month"
-                :current-day="day"
                 :compact="isCompact"
-                class="rounded h-full justify-center"
-                @click="(e) => handleEventClick(event, e)"
-              />
+                :current-day="day"
+                :on-click="(e: MouseEvent) => handleEventClick(event, e)"
+              >
+                <CalendarEventItem
+                  :event="event"
+                  view="month"
+                  :current-day="day"
+                  :compact="isCompact"
+                  class="rounded h-full justify-center"
+                  @click="(e) => handleEventClick(event, e)"
+                />
+              </slot>
             </div>
             <CalendarMoreEventsPopover
-              v-if="getDayEvents(day).length > slots"
+              v-if="getDayEvents(day).length > visibleSlots"
               :day="day"
               :events="getDayEvents(day)"
               :hidden-count="getDayEvents(day).length - getVisibleEvents(getDayEvents(day)).length"
               view="month"
               :button-height="itemHeight"
               @event-click="handleEventClick"
-            />
+            >
+              <template v-if="slots.event" #event="slotProps">
+                <slot name="event" v-bind="slotProps" />
+              </template>
+            </CalendarMoreEventsPopover>
             <div
               v-show="getDayEvents(day).length === 0"
               class="flex flex-col items-center justify-center text-center text-muted flex-1 min-h-0"
@@ -246,13 +266,13 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
                 :class="emptyStateSize === 'full' ? 'w-6 h-6' : 'w-4 h-4'"
               />
               <span v-if="emptyStateSize === 'full'" class="text-md">
-                {{ isToday(day) ? "No events today" : "No events" }}
+                {{ isToday(day) ? `${emptyLabel} today` : emptyLabel }}
               </span>
               <span
                 v-else-if="emptyStateSize === 'compact'"
                 class="text-[10px] leading-tight"
               >
-                No events
+                {{ emptyLabel }}
               </span>
             </div>
           </div>

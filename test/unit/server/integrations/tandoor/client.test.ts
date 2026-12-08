@@ -6,130 +6,144 @@ vi.mock("consola", () => ({
   consola: { error: vi.fn() },
 }));
 
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
 describe("TandoorService", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve([]),
-    });
+    fetchMock = vi.fn().mockImplementation(async () => jsonResponse([]));
     vi.stubGlobal("fetch", fetchMock);
   });
 
-  it("should call fetch with URL containing /api/integrations/tandoor and integrationId for getShoppingListEntries", async () => {
+  function lastCall() {
+    return fetchMock.mock.calls.at(-1) as [string, RequestInit];
+  }
+
+  it("should call fetch with URL containing /api/integrations/tandoor and integrationId", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ results: [] }));
     const service = new TandoorService("int-456");
-    await service.getShoppingListEntries();
+    await service.getMealTypes();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url] = fetchMock.mock.calls[0] as [string];
+    const [url] = lastCall();
     expect(url).toContain("/api/integrations/tandoor");
     expect(url).toContain("integrationId=int-456");
-    expect(url).toContain("/shopping-list-entry/");
-  });
-
-  it("should call fetch with POST and body for createShoppingListEntry", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ id: 1, food: { name: "Apple" }, amount: "2" }),
-    });
-
-    const service = new TandoorService("int-789");
-    await service.createShoppingListEntry({
-      food: { name: "Apple" },
-      amount: "2",
-    });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(options?.method).toBe("POST");
-    expect(options?.body).toBe(
-      JSON.stringify({ food: { name: "Apple" }, amount: "2" }),
-    );
+    expect(url).toContain("/meal-type/");
   });
 
   it("should throw when response is not ok", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-      statusText: "Server Error",
-      text: () => Promise.resolve("Error"),
-    });
+    fetchMock.mockResolvedValueOnce(new Response("Error", { status: 500, statusText: "Server Error" }));
 
     const service = new TandoorService("int-1");
-    await expect(service.getShoppingListEntries()).rejects.toThrow(
+    await expect(service.getMealTypes()).rejects.toThrow(
       "Tandoor API error: 500 Server Error",
     );
   });
 
-  it("should call fetch with path for getShoppingListEntry", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ id: 1, food: { name: "Apple" }, amount: "1" }),
-    });
+  it("should join integrationId with & when the path already has a query", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ results: [{ id: 7, name: "Soup" }] }));
     const service = new TandoorService("int-1");
-    await service.getShoppingListEntry(1);
+    const result = await service.searchRecipes("apple");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url] = fetchMock.mock.calls[0] as [string];
-    expect(url).toContain("/shopping-list-entry/1/");
-    expect(url).toContain("integrationId=int-1");
+    const [url] = lastCall();
+    expect(url).toBe("/api/integrations/tandoor/recipe/?query=apple&page_size=20&integrationId=int-1");
+    expect(result).toEqual([{ id: 7, name: "Soup" }]);
   });
 
-  it("should call fetch with PATCH and body for updateShoppingListEntry", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ id: 1, amount: "2", checked: true }),
-    });
+  it("gets and creates meal types", async () => {
     const service = new TandoorService("int-1");
-    await service.updateShoppingListEntry(1, { amount: "2", checked: true });
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      results: [{ id: 3, name: "Dinner", order: 2 }],
+      next: null,
+    }));
+    await expect(service.getMealTypes()).resolves.toEqual([{ id: 3, name: "Dinner", order: 2 }]);
+    expect(lastCall()[0]).toBe("/api/integrations/tandoor/meal-type/?page_size=100&page=1&integrationId=int-1");
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/shopping-list-entry/1/");
-    expect(options?.method).toBe("PATCH");
-    expect(options?.body).toBe(JSON.stringify({ amount: "2", checked: true }));
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({
+        results: [{ id: 3, name: "Dinner", order: 2 }],
+        next: "https://tandoor.example.com/api/meal-type/?page=2",
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        results: [{ id: 9, name: "Brunch", order: 5, time: "10:30:00" }],
+        next: null,
+      }));
+    await expect(service.getMealTypes()).resolves.toEqual([
+      { id: 3, name: "Dinner", order: 2 },
+      { id: 9, name: "Brunch", order: 5, time: "10:30:00" },
+    ]);
+    expect(fetchMock.mock.calls.at(-2)?.[0]).toBe("/api/integrations/tandoor/meal-type/?page_size=100&page=1&integrationId=int-1");
+    expect(lastCall()[0]).toBe("/api/integrations/tandoor/meal-type/?page_size=100&page=2&integrationId=int-1");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 9, name: "Brunch", order: 5, time: "10:30:00" }));
+    await expect(service.getMealType(9)).resolves.toMatchObject({ id: 9, name: "Brunch" });
+    expect(lastCall()[0]).toBe("/api/integrations/tandoor/meal-type/9/?integrationId=int-1");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 4, name: "Lunch", order: 1, time: "12:00:00" }));
+    await service.createMealType({ name: "Lunch", order: 1, time: "12:00" });
+    expect(lastCall()[1]).toMatchObject({ method: "POST", body: JSON.stringify({ name: "Lunch", order: 1, time: "12:00" }) });
   });
 
-  it("should call fetch with DELETE for deleteShoppingListEntry", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(undefined) });
+  it("creates, updates and deletes meal plans", async () => {
     const service = new TandoorService("int-1");
-    await service.deleteShoppingListEntry(1);
+    const input = {
+      title: "",
+      recipe: { id: 7, name: "Soup" },
+      servings: 4,
+      note: "",
+      from_date: "2026-11-05",
+      to_date: "2026-11-05",
+      meal_type: { id: 3, name: "Dinner" },
+    };
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/shopping-list-entry/1/");
-    expect(options?.method).toBe("DELETE");
+    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 10 }));
+    await service.createMealPlan(input);
+    expect(lastCall()[0]).toBe("/api/integrations/tandoor/meal-plan/?integrationId=int-1");
+    expect(lastCall()[1]).toMatchObject({ method: "POST", body: JSON.stringify(input) });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 10 }));
+    await service.updateMealPlan(10, { note: "Leftovers" });
+    expect(lastCall()[0]).toBe("/api/integrations/tandoor/meal-plan/10/?integrationId=int-1");
+    expect(lastCall()[1]).toMatchObject({ method: "PATCH", body: JSON.stringify({ note: "Leftovers" }) });
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(service.deleteMealPlan(10)).resolves.toBeUndefined();
+    expect(lastCall()[1]).toMatchObject({ method: "DELETE" });
   });
 
-  it("should call fetch with search query for searchFoods and return results", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ results: [{ id: 1, name: "Apple" }] }),
-    });
+  it("searches recipes, picks a random recipe and loads a recipe", async () => {
     const service = new TandoorService("int-1");
-    const result = await service.searchFoods("apple");
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url] = fetchMock.mock.calls[0] as [string];
-    expect(url).toContain("/food/");
-    expect(url).toContain("search=apple");
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual({ id: 1, name: "Apple" });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ results: [{ id: 7, name: "Soup" }] }));
+    await expect(service.searchRecipes("soup pot")).resolves.toEqual([{ id: 7, name: "Soup" }]);
+    expect(lastCall()[0]).toBe("/api/integrations/tandoor/recipe/?query=soup+pot&page_size=20&integrationId=int-1");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ results: [{ id: 8, name: "Stew" }] }));
+    await expect(service.getRandomRecipe()).resolves.toEqual({ id: 8, name: "Stew" });
+    expect(lastCall()[0]).toBe("/api/integrations/tandoor/recipe/?random=true&page_size=1&integrationId=int-1");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ results: [] }));
+    await expect(service.getRandomRecipe()).resolves.toBeNull();
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 7, name: "Soup", steps: [] }));
+    await service.getRecipe(7);
+    expect(lastCall()[0]).toBe("/api/integrations/tandoor/recipe/7/?integrationId=int-1");
   });
 
-  it("should call fetch for getUnits and return results", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ results: [{ id: 1, name: "kg" }] }),
-    });
+  it("adds a recipe to the shopping list with selected ingredients", async () => {
     const service = new TandoorService("int-1");
-    const result = await service.getUnits();
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url] = fetchMock.mock.calls[0] as [string];
-    expect(url).toContain("/unit/");
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual({ id: 1, name: "kg" });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ msg: "added" }));
+    await service.addRecipeToShopping(7, [1, 2]);
+    expect(lastCall()[0]).toBe("/api/integrations/tandoor/recipe/7/shopping/?integrationId=int-1");
+    expect(lastCall()[1]).toMatchObject({ method: "PUT", body: JSON.stringify({ ingredients: [1, 2] }) });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ msg: "added" }));
+    await service.addRecipeToShopping(7);
+    expect(lastCall()[1]).toMatchObject({ body: JSON.stringify({}) });
   });
 });

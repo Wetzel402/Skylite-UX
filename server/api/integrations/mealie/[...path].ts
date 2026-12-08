@@ -1,8 +1,9 @@
-import { PrismaClient } from "@prisma/client";
 import { consola } from "consola";
 import { createError, defineEventHandler, getQuery, readBody } from "h3";
 
-const prisma = new PrismaClient();
+import prisma from "~/lib/prisma";
+
+import { assertSafeProxyPath, readProxyJson, sendProxyBinary, toProxyQueryString, toPublicError } from "../../../utils/errors";
 
 export default defineEventHandler(async (event) => {
   const pathParts = event.context.params?.path;
@@ -12,6 +13,9 @@ export default defineEventHandler(async (event) => {
       message: "Invalid path",
     });
   }
+
+  const path = Array.isArray(pathParts) ? pathParts.join("/") : pathParts;
+  assertSafeProxyPath(path);
 
   const method = event.method;
   const query = getQuery(event);
@@ -24,8 +28,8 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const integrationId = query.integrationId as string;
-  if (!integrationId) {
+  const integrationId = query.integrationId;
+  if (typeof integrationId !== "string" || !integrationId) {
     throw createError({
       statusCode: 400,
       message: "integrationId query parameter is required",
@@ -35,43 +39,22 @@ export default defineEventHandler(async (event) => {
   const integration = await prisma.integration.findFirst({
     where: {
       id: integrationId,
-      type: "shopping",
+      service: "mealie",
       enabled: true,
     },
   });
 
-  if (!integration || !integration.apiKey || !integration.baseUrl) {
+  if (!integration?.apiKey || !integration.baseUrl) {
     throw createError({
       statusCode: 404,
       message: "Mealie integration not found or not configured",
     });
   }
 
-  if (integration.type !== "shopping") {
-    throw createError({
-      statusCode: 400,
-      message: "Invalid integration type for Mealie API",
-    });
-  }
-
   const baseUrl = integration.baseUrl.endsWith("/") ? integration.baseUrl : `${integration.baseUrl}/`;
-  const path = Array.isArray(pathParts) ? pathParts.join("/") : pathParts;
 
   const { integrationId: _, ...restQuery } = query;
-  const queryString = new URLSearchParams();
-
-  Object.entries(restQuery).forEach(([key, value]) => {
-    if (key === "integrationId")
-      return;
-    if (Array.isArray(value)) {
-      value.forEach(v => queryString.append(key, v as string));
-    }
-    else {
-      queryString.append(key, value as string);
-    }
-  });
-
-  const url = `${baseUrl}${path}${queryString.toString() ? `?${queryString.toString()}` : ""}`;
+  const url = `${baseUrl}${path}${toProxyQueryString(restQuery)}`;
 
   try {
     const response = await fetch(url, {
@@ -90,16 +73,13 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    const data = await response.json();
-    return data;
+    if (path.startsWith("api/media/"))
+      return await sendProxyBinary(event, response);
+
+    return await readProxyJson(event, response, "Mealie");
   }
   catch (error: unknown) {
     consola.error("Integrations Mealie: Error proxying to Mealie:", error);
-    const statusCode = error && typeof error === "object" && "statusCode" in error ? Number(error.statusCode) : 500;
-    const message = error && typeof error === "object" && "message" in error ? String(error.message) : "Failed to proxy request to Mealie";
-    throw createError({
-      statusCode,
-      message,
-    });
+    throw toPublicError(error, "Failed to proxy request to Mealie");
   }
 });

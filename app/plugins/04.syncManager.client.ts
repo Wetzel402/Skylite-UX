@@ -1,10 +1,6 @@
 import { consola } from "consola";
 
-import type { CalendarEvent } from "~/types/calendar";
-import type {
-  ShoppingListWithItemsAndCount,
-  TodoWithUser,
-} from "~/types/database";
+import type { Integration } from "~/types/database";
 import type {
   EventSourceStatus,
   IntegrationSyncData,
@@ -12,7 +8,35 @@ import type {
   SyncEvent,
 } from "~/types/sync";
 
+import { integrationNeedsReauth } from "~/types/integrations";
+import { getSyncIntervalKey } from "~/types/sync";
+
+const STARTING_TOAST_DELAY_MS = 400;
+
+export function isInitialCatchUpComplete(
+  integrations: Integration[] | null | undefined,
+  syncData: IntegrationSyncData,
+) {
+  if (!integrations)
+    return false;
+
+  const waiting = integrations.filter(integration => integration.enabled && !integrationNeedsReauth(integration));
+  if (waiting.length === 0)
+    return true;
+
+  return waiting.every(integration =>
+    integration.types.every(type => syncData[getSyncIntervalKey(integration.id, type)] != null),
+  );
+}
+
 export default defineNuxtPlugin(() => {
+  const { setCachedIntegrationData } = useSyncManager();
+  const { getIntegrationLabel } = useIntegrations();
+
+  const maxReconnectAttempts = 3;
+  const reconnectDelay = 1000;
+  const maxBackoffDelay = 60000;
+
   const syncData = useState<IntegrationSyncData>("sync-data", () => ({}));
   const connectionStatus = useState<SyncConnectionStatus>(
     "sync-connection-status",
@@ -22,11 +46,12 @@ export default defineNuxtPlugin(() => {
     "sync-last-heartbeat",
     () => null,
   );
-
   let eventSource: EventSource | null = null;
   const eventSourceData = ref<string | null>(null);
   const eventSourceStatus = ref<EventSourceStatus>("CLOSED");
   const eventSourceError = ref<Event | null>(null);
+  let reconnectAttempts = 0;
+  let reconnectTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
   function connectEventSource() {
     if (
@@ -45,10 +70,10 @@ export default defineNuxtPlugin(() => {
 
     try {
       const syncTimestamps: Record<string, string> = {};
-      Object.keys(syncData.value).forEach((integrationId) => {
-        const syncInfo = syncData.value[integrationId];
+      Object.keys(syncData.value).forEach((syncKey) => {
+        const syncInfo = syncData.value[syncKey];
         if (syncInfo?.lastSync) {
-          syncTimestamps[integrationId] = syncInfo.lastSync.toISOString();
+          syncTimestamps[syncKey] = syncInfo.lastSync.toISOString();
         }
       });
 
@@ -125,12 +150,6 @@ export default defineNuxtPlugin(() => {
     }
   }
 
-  let reconnectAttempts = 0;
-  const maxReconnectAttempts = 3;
-  const reconnectDelay = 1000;
-  const maxBackoffDelay = 60000;
-  let reconnectTimeoutId: ReturnType<typeof setTimeout> | null = null;
-
   function attemptReconnect() {
     if (reconnectTimeoutId) {
       clearTimeout(reconnectTimeoutId);
@@ -169,6 +188,59 @@ export default defineNuxtPlugin(() => {
   }
 
   if (import.meta.client) {
+    const toast = useToast();
+    const { isLoading } = useGlobalLoading();
+    const { data: integrations } = useNuxtData<Integration[]>("integrations");
+    let startingToastId: string | number | undefined;
+    let startingTimer: ReturnType<typeof setTimeout> | null = null;
+    let startingSettled = false;
+
+    function dismissStartingToast() {
+      if (startingTimer) {
+        clearTimeout(startingTimer);
+        startingTimer = null;
+      }
+      if (!startingToastId)
+        return;
+      toast.remove(startingToastId);
+      startingToastId = undefined;
+    }
+
+    function syncStartingToast() {
+      if (startingSettled)
+        return;
+
+      const list = integrations.value;
+      if (!list)
+        return;
+
+      if (isInitialCatchUpComplete(list, syncData.value)) {
+        startingSettled = true;
+        dismissStartingToast();
+        return;
+      }
+
+      if (isLoading.value || startingToastId || startingTimer)
+        return;
+
+      startingTimer = setTimeout(() => {
+        startingTimer = null;
+        if (startingSettled || isLoading.value)
+          return;
+        const current = integrations.value;
+        if (!current || isInitialCatchUpComplete(current, syncData.value)) {
+          startingSettled = true;
+          return;
+        }
+        startingToastId = toast.add({
+          title: "Skylite is starting...",
+          icon: "i-lucide-info",
+          color: "info",
+          duration: 0,
+        }).id;
+      }, STARTING_TOAST_DELAY_MS);
+    }
+
     setTimeout(() => {
       watch(eventSourceStatus, (newStatus) => {
         switch (newStatus) {
@@ -217,16 +289,22 @@ export default defineNuxtPlugin(() => {
               break;
 
             case "integration_sync":
-              if (event.integrationId) {
-                syncData.value[event.integrationId] = {
-                  data: event.data || [],
-                  lastSync: new Date(event.timestamp),
-                  success: event.success || false,
+              if (event.integrationId && event.integrationType) {
+                const syncKey = getSyncIntervalKey(event.integrationId, event.integrationType);
+                const previous = syncData.value[syncKey];
+                const appliedSuccessfully = Boolean(event.success);
+
+                syncData.value[syncKey] = {
+                  data: appliedSuccessfully ? (event.data || []) : (previous?.data || []),
+                  lastSync: appliedSuccessfully
+                    ? new Date(event.timestamp)
+                    : previous?.lastSync,
+                  success: appliedSuccessfully,
                   error: event.error,
                 };
 
-                if (event.integrationType && event.success) {
-                  updateIntegrationCache(
+                if (appliedSuccessfully) {
+                  setCachedIntegrationData(
                     event.integrationType,
                     event.integrationId,
                     event.data || [],
@@ -234,7 +312,7 @@ export default defineNuxtPlugin(() => {
                 }
 
                 consola.debug(
-                  `Sync Manager: Updated sync data for integration ${event.integrationId}:`,
+                  `Sync Manager: Updated sync data for integration ${getIntegrationLabel(event.integrationId)}:`,
                   {
                     success: event.success,
                     hasData: !!event.data,
@@ -261,60 +339,10 @@ export default defineNuxtPlugin(() => {
         }
       });
 
+      watch([isLoading, syncData, integrations], syncStartingToast, { deep: true });
+      syncStartingToast();
       connectEventSource();
     }, 0);
-  }
-
-  function updateIntegrationCache(
-    integrationType: string,
-    integrationId: string,
-    data: CalendarEvent[] | ShoppingListWithItemsAndCount[] | TodoWithUser[],
-  ) {
-    const nuxtApp = useNuxtApp();
-
-    switch (integrationType) {
-      case "calendar": {
-        const cacheKey = `calendar-events-${integrationId}`;
-        nuxtApp.payload.data = {
-          ...nuxtApp.payload.data,
-          [cacheKey]: data,
-        };
-        const { data: integrationEventsData }
-          = useNuxtData<CalendarEvent[]>(cacheKey);
-        if (integrationEventsData) {
-          integrationEventsData.value = data as CalendarEvent[];
-        }
-        break;
-      }
-
-      case "shopping": {
-        const cacheKey = `shopping-lists-${integrationId}`;
-        nuxtApp.payload.data = {
-          ...nuxtApp.payload.data,
-          [cacheKey]: data,
-        };
-        const { data: integrationListsData }
-          = useNuxtData<ShoppingListWithItemsAndCount[]>(cacheKey);
-        if (integrationListsData) {
-          integrationListsData.value = data as ShoppingListWithItemsAndCount[];
-        }
-        break;
-      }
-
-      case "todo": {
-        const cacheKey = `todos-${integrationId}`;
-        nuxtApp.payload.data = {
-          ...nuxtApp.payload.data,
-          [cacheKey]: data,
-        };
-        const { data: integrationTodosData }
-          = useNuxtData<TodoWithUser[]>(cacheKey);
-        if (integrationTodosData) {
-          integrationTodosData.value = data as TodoWithUser[];
-        }
-        break;
-      }
-    }
   }
 
   function cleanup() {
@@ -353,135 +381,4 @@ export default defineNuxtPlugin(() => {
       }
     });
   }
-
-  return {
-    provide: {
-      getSyncData: (integrationId: string) => {
-        return syncData.value[integrationId];
-      },
-
-      getAllSyncData: () => {
-        return syncData.value;
-      },
-
-      getSyncConnectionStatus: () => {
-        return connectionStatus.value;
-      },
-
-      getLastHeartbeat: () => {
-        return lastHeartbeat.value;
-      },
-
-      isSyncConnected: () => {
-        return connectionStatus.value === "connected";
-      },
-
-      getCachedIntegrationData: (
-        integrationType: string,
-        integrationId: string,
-      ) => {
-        const nuxtApp = useNuxtApp();
-        let cacheKey: string;
-        if (integrationType === "calendar") {
-          cacheKey = `${integrationType}-events-${integrationId}`;
-        }
-        else if (integrationType === "shopping") {
-          cacheKey = `${integrationType}-lists-${integrationId}`;
-        }
-        else if (integrationType === "todo") {
-          cacheKey = `${integrationType}s-${integrationId}`;
-        }
-        else {
-          cacheKey = `${integrationType}-${integrationId}`;
-        }
-        return nuxtApp.payload.data[cacheKey];
-      },
-
-      checkIntegrationCache: (
-        integrationType: string,
-        integrationId: string,
-      ) => {
-        const nuxtApp = useNuxtApp();
-        let cacheKey: string;
-        if (integrationType === "calendar") {
-          cacheKey = `${integrationType}-events-${integrationId}`;
-        }
-        else if (integrationType === "shopping") {
-          cacheKey = `${integrationType}-lists-${integrationId}`;
-        }
-        else if (integrationType === "todo") {
-          cacheKey = `${integrationType}s-${integrationId}`;
-        }
-        else {
-          cacheKey = `${integrationType}-${integrationId}`;
-        }
-        return nuxtApp.payload.data[cacheKey] !== undefined;
-      },
-
-      purgeIntegrationCache: (
-        integrationType: string,
-        integrationId: string,
-      ) => {
-        const nuxtApp = useNuxtApp();
-        let cacheKey: string;
-        if (integrationType === "calendar") {
-          cacheKey = `${integrationType}-events-${integrationId}`;
-        }
-        else if (integrationType === "shopping") {
-          cacheKey = `${integrationType}-lists-${integrationId}`;
-        }
-        else if (integrationType === "todo") {
-          cacheKey = `${integrationType}s-${integrationId}`;
-        }
-        else {
-          cacheKey = `${integrationType}-${integrationId}`;
-        }
-
-        if (nuxtApp.payload.data[cacheKey] !== undefined) {
-          delete nuxtApp.payload.data[cacheKey];
-          consola.debug(
-            `Sync Manager: Purged cache for ${integrationType} integration ${integrationId}`,
-          );
-        }
-      },
-
-      triggerImmediateSync: async (
-        integrationType: string,
-        integrationId: string,
-      ) => {
-        try {
-          consola.debug(
-            `Sync Manager: Triggering immediate sync for ${integrationType} integration ${integrationId}`,
-          );
-
-          const response = await $fetch("/api/sync/trigger", {
-            method: "POST",
-            body: {
-              integrationId,
-              integrationType,
-              force: true,
-            },
-          });
-
-          consola.debug(
-            `Sync Manager: Immediate sync triggered successfully for ${integrationType} integration ${integrationId}`,
-          );
-          return response;
-        }
-        catch (error) {
-          consola.error(
-            `Sync Manager: Failed to trigger immediate sync for ${integrationType} integration ${integrationId}:`,
-            error,
-          );
-          throw error;
-        }
-      },
-
-      reconnectSync: () => {
-        cleanup();
-        reconnectAttempts = 0;
-        connectEventSource();
-      },
-    },
-  };
 });

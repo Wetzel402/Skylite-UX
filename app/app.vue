@@ -14,9 +14,17 @@ const navOffset = computed(() =>
 
 setLoading(true);
 
-onNuxtReady(() => {
-  setLoading(false);
-});
+if (import.meta.client) {
+  const nuxtApp = useNuxtApp();
+  if (nuxtApp.isHydrating) {
+    nuxtApp.hooks.hookOnce("app:suspense:resolve", () => {
+      setLoading(false);
+    });
+  }
+  else {
+    setLoading(false);
+  }
+}
 </script>
 
 <template>

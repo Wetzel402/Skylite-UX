@@ -1,10 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import type { CalendarEvent } from "~/types/calendar";
-import {
-  getBaseCalendarEventId,
-  useCalendar,
-} from "../../../../app/composables/useCalendar";
+import { getBaseCalendarEventId } from "~/types/calendar";
+import { useCalendar } from "../../../../app/composables/useCalendar";
 import {
   getBrowserTimezone,
   isTimezoneRegistered,
@@ -176,57 +174,11 @@ describe("useCalendar", () => {
       });
     });
 
-    it("should get local time string with timezone conversion", () => {
-      const calendar = useCalendar();
-      const utcDate = new Date("2025-01-15T12:00:00Z");
-      const timeString = calendar.getLocalTimeString(utcDate);
-
-      expect(typeof timeString).toBe("string");
-      expect(timeString.length).toBeGreaterThan(0);
-    });
-
-    it("should get local date string with timezone conversion", () => {
-      const calendar = useCalendar();
-      const utcDate = new Date("2025-01-15T12:00:00Z");
-      const dateString = calendar.getLocalDateString(utcDate);
-
-      expect(typeof dateString).toBe("string");
-      expect(dateString.length).toBeGreaterThan(0);
-    });
-  });
-
-  describe("date helpers", () => {
-    it("should create local date with correct UTC midnight", () => {
-      const { createLocalDate } = useCalendar();
-      const d = createLocalDate(2025, 0, 15);
-
-      expect(d).toBeInstanceOf(Date);
-      expect(d.getUTCFullYear()).toBe(2025);
-      expect(d.getUTCMonth()).toBe(0);
-      expect(d.getUTCDate()).toBe(15);
-      expect(d.getUTCHours()).toBe(0);
-      expect(d.getUTCMinutes()).toBe(0);
-    });
-
-    it("should convert local date to UTC", () => {
-      const { convertLocalToUTC } = useCalendar();
-      const local = new Date(2025, 0, 15, 14, 30, 0);
-
-      const utc = convertLocalToUTC(local);
-
-      expect(utc).toBeInstanceOf(Date);
-      expect(utc.getUTCFullYear()).toBe(local.getFullYear());
-      expect(utc.getUTCMonth()).toBe(local.getMonth());
-      expect(utc.getUTCDate()).toBe(local.getDate());
-      expect(utc.getUTCHours()).toBe(local.getHours());
-      expect(utc.getUTCMinutes()).toBe(local.getMinutes());
-    });
   });
 
   describe("color helpers", () => {
     it("should lighten hex color with default amount", () => {
       const { lightenColor } = useCalendar();
-
       const result = lightenColor("#000000");
 
       expect(result).toMatch(/^#[0-9a-f]{6}$/i);
@@ -235,7 +187,6 @@ describe("useCalendar", () => {
 
     it("should lighten hex color with explicit amount", () => {
       const { lightenColor } = useCalendar();
-
       const result = lightenColor("#000000", 0.5);
 
       expect(result).toMatch(/^#[0-9a-f]{6}$/i);
@@ -276,35 +227,6 @@ describe("useCalendar", () => {
   });
 
   describe("event helpers", () => {
-    it("should identify placeholder event by id prefix", () => {
-      const { isPlaceholderEvent } = useCalendar();
-      const normal: CalendarEvent = { id: "evt-1", title: "X", start: new Date(), end: new Date() };
-      const placeholder: CalendarEvent = { id: "__placeholder_0", title: "", start: new Date(0), end: new Date(0) };
-
-      expect(isPlaceholderEvent(normal)).toBe(false);
-      expect(isPlaceholderEvent(placeholder)).toBe(true);
-    });
-
-    it("should identify placeholder event by isPlaceholder flag", () => {
-      const { isPlaceholderEvent } = useCalendar();
-      const event = { id: "other", title: "", start: new Date(0), end: new Date(0), isPlaceholder: true } as CalendarEvent & { isPlaceholder: true };
-
-      expect(isPlaceholderEvent(event)).toBe(true);
-    });
-
-    it("should create placeholder event with expected shape", () => {
-      const { createPlaceholderEvent } = useCalendar();
-
-      const result = createPlaceholderEvent(3);
-
-      expect(result.id).toBe("__placeholder_3");
-      expect(result.isPlaceholder).toBe(true);
-      expect(result.position).toBe(3);
-      expect(result.title).toBe("");
-      expect(result.start).toEqual(new Date(0));
-      expect(result.end).toEqual(new Date(0));
-    });
-
     it("should return eventColor when event has no users or color in getEventUserColors", () => {
       const { getEventUserColors } = useCalendar();
       const event: CalendarEvent = { id: "e1", title: "E", start: new Date(), end: new Date() };
@@ -357,8 +279,8 @@ describe("useCalendar", () => {
       wasTimezoneRegistered = isTimezoneRegistered();
       setTimezoneRegistered(false);
       useNuxtData("integrations").data.value = [
-        { id: "int-shifts", type: "calendar", service: "shifts" },
-        { id: "int-ical", type: "calendar", service: "iCal" },
+        { id: "int-shifts", types: ["calendar"], service: "shifts" },
+        { id: "int-ical", types: ["calendar"], service: "iCal" },
       ];
     });
 
@@ -393,6 +315,34 @@ describe("useCalendar", () => {
 
       expect(getAllEventsForDay(events, startDay)).toHaveLength(1);
       expect(getAllEventsForDay(events, nextDay)).toHaveLength(1);
+    });
+  });
+
+  describe("invalid event bounds", () => {
+    it("does not place events with null or invalid start/end on today", () => {
+      const { getAllEventsForDay, getEventsForDateRange } = useCalendar();
+      const today = new Date("2026-12-07T19:00:00Z");
+      const ghosts = [
+        {
+          id: "null-start",
+          title: "",
+          start: null,
+          end: null,
+        },
+        {
+          id: "invalid-start",
+          title: "",
+          start: "not-a-date",
+          end: "not-a-date",
+        },
+      ] as unknown as CalendarEvent[];
+
+      expect(getAllEventsForDay(ghosts, today)).toHaveLength(0);
+      expect(getEventsForDateRange(
+        ghosts,
+        new Date("2026-12-01T00:00:00Z"),
+        new Date("2026-12-31T23:59:59Z"),
+      )).toHaveLength(0);
     });
   });
 
@@ -572,7 +522,7 @@ describe("useCalendar", () => {
 
     it("keeps a single-source shift event's own color", () => {
       useNuxtData("integrations").data.value = [
-        { id: "int-shifts", type: "calendar", service: "shifts" },
+        { id: "int-shifts", types: ["calendar"], service: "shifts" },
       ];
       try {
         const { combineEvents } = useCalendar();
@@ -627,6 +577,42 @@ describe("useCalendar", () => {
       ]);
 
       expect(result).toHaveLength(2);
+    });
+
+    it("merges events using mergeDescription when display descriptions differ", () => {
+      const { combineEvents } = useCalendar();
+      const start = new Date("2026-12-12T00:15:00.000Z");
+      const end = new Date("2026-12-12T01:15:00.000Z");
+      const location = "La Vita Nuova, 2620 North Main St, Omaha, NE 68022";
+      const result = combineEvents([
+        {
+          id: "cody",
+          title: "Reservation at La Vita Nuova",
+          start,
+          end,
+          location,
+          description: "Visible footer A",
+          mergeDescription: "",
+          sourceCalendars: [{ integrationId: "i1", calendarId: "cody", accessRole: "read", canEdit: false, eventColor: "#aaa" }],
+          users: [{ id: "u1", name: "Cody", color: "#111" }],
+        },
+        {
+          id: "erin",
+          title: "Reservation at La Vita Nuova",
+          start,
+          end,
+          location,
+          description: "Visible footer B",
+          mergeDescription: "",
+          sourceCalendars: [{ integrationId: "i1", calendarId: "erin", accessRole: "read", canEdit: false, eventColor: "#bbb" }],
+          users: [{ id: "u2", name: "Erin", color: "#222" }],
+        },
+      ]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0]!.users).toHaveLength(2);
+      expect(result[0]!.sourceCalendars).toHaveLength(2);
+      expect(result[0]!.description).toBe("Visible footer A");
     });
   });
 });

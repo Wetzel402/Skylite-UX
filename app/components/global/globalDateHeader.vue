@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
 
-import { addDays, endOfWeek, isSameMonth, startOfWeek } from "date-fns";
+import { isSameMonth, startOfWeek } from "date-fns";
 
 import type { CalendarView } from "~/types/calendar";
 import type { TodoDueRange, TodoSortMode } from "~/types/ui";
@@ -33,52 +33,7 @@ const emit = defineEmits<{
 
 const { getStableDate } = useStableDate();
 const { isShortScreen, isPhone } = useAppLayout();
-const compact = computed(() => isShortScreen.value || isPhone.value);
-
-const currentDate = computed(() => props.currentDate || getStableDate());
-const view = computed(() => props.view || "week");
-
-const now = ref(new Date());
-
-onMounted(() => {
-  const interval = setInterval(() => {
-    now.value = new Date();
-  }, 30000);
-
-  onBeforeUnmount(() => {
-    clearInterval(interval);
-  });
-});
-
-const viewTitle = computed(() => {
-  if (view.value === "month") {
-    return "month";
-  }
-  else if (view.value === "week") {
-    const start = startOfWeek(currentDate.value, { weekStartsOn: 0 });
-    const end = endOfWeek(currentDate.value, { weekStartsOn: 0 });
-    if (isSameMonth(start, end)) {
-      return "week-same-month";
-    }
-    else {
-      return "week-different-months";
-    }
-  }
-  else if (view.value === "day") {
-    return "day";
-  }
-  else if (view.value === "agenda") {
-    const start = currentDate.value;
-    const end = addDays(currentDate.value, 30 - 1);
-    if (isSameMonth(start, end)) {
-      return "agenda-same-month";
-    }
-    else {
-      return "agenda-different-months";
-    }
-  }
-  return "month";
-});
+const { getLocalAgendaDays } = useCalendar();
 
 const items: DropdownMenuItem[][] = [
   [
@@ -115,10 +70,6 @@ const todoSortItems: DropdownMenuItem[][] = [
   })),
 ];
 
-const todoSortLabel = computed(() =>
-  TODO_SORT_OPTIONS.find(o => o.value === (props.todoSortBy ?? "date"))?.label ?? "Date",
-);
-
 const todoDueRangeItems: DropdownMenuItem[][] = [
   TODO_DUE_RANGE_OPTIONS.map(opt => ({
     label: opt.label,
@@ -126,13 +77,53 @@ const todoDueRangeItems: DropdownMenuItem[][] = [
   })),
 ];
 
+const now = ref(new Date());
+
+const compact = computed(() => isShortScreen.value || isPhone.value);
+const currentDate = computed(() => props.currentDate || getStableDate());
+const view = computed(() => props.view || "week");
+const agendaRange = computed(() => {
+  const days = getLocalAgendaDays(currentDate.value);
+  return { start: days[0] ?? currentDate.value, end: days.at(-1) ?? currentDate.value };
+});
+const viewTitle = computed(() => {
+  if (view.value === "month") {
+    return "month";
+  }
+  else if (view.value === "week") {
+    return "week";
+  }
+  else if (view.value === "day") {
+    return "day";
+  }
+  else if (view.value === "agenda") {
+    if (isSameMonth(agendaRange.value.start, agendaRange.value.end)) {
+      return "agenda-same-month";
+    }
+    else {
+      return "agenda-different-months";
+    }
+  }
+  return "month";
+});
+const todoSortLabel = computed(() =>
+  TODO_SORT_OPTIONS.find(o => o.value === (props.todoSortBy ?? "date"))?.label ?? "Date",
+);
 const todoDueRangeLabel = computed(() =>
   TODO_DUE_RANGE_OPTIONS.find(o => o.value === (props.todoDueRange ?? "all"))?.label ?? "All",
 );
-
 const isTodoDueFiltered = computed(() => (props.todoDueRange ?? "all") !== "all");
-
 const controlSize = computed(() => compact.value ? "md" : "xl");
+
+onMounted(() => {
+  const interval = setInterval(() => {
+    now.value = new Date();
+  }, 30000);
+
+  onBeforeUnmount(() => {
+    clearInterval(interval);
+  });
+});
 
 function handlePrevious() {
   emit("previous");
@@ -204,23 +195,11 @@ function handleToday() {
           year="numeric"
         />
         <NuxtTime
-          v-else-if="viewTitle === 'week-same-month'"
+          v-else-if="viewTitle === 'week'"
           :datetime="startOfWeek(currentDate, { weekStartsOn: 0 })"
           month="long"
           year="numeric"
         />
-        <span v-else-if="viewTitle === 'week-different-months'">
-          <NuxtTime
-            :datetime="startOfWeek(currentDate, { weekStartsOn: 0 })"
-            month="short"
-          />
-          -
-          <NuxtTime
-            :datetime="endOfWeek(currentDate, { weekStartsOn: 0 })"
-            month="short"
-            year="numeric"
-          />
-        </span>
         <NuxtTime
           v-else-if="viewTitle === 'day'"
           :datetime="currentDate"
@@ -230,14 +209,14 @@ function handleToday() {
         />
         <NuxtTime
           v-else-if="viewTitle === 'agenda-same-month'"
-          :datetime="currentDate"
+          :datetime="agendaRange.start"
           month="long"
           year="numeric"
         />
         <span v-else-if="viewTitle === 'agenda-different-months'">
-          <NuxtTime :datetime="currentDate" month="short" /> -
+          <NuxtTime :datetime="agendaRange.start" month="short" /> -
           <NuxtTime
-            :datetime="addDays(currentDate, 30 - 1)"
+            :datetime="agendaRange.end"
             month="short"
             year="numeric"
           />

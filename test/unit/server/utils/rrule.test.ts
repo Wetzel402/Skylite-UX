@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ICalEvent } from "../../../../server/integrations/iCal/types";
+import type { ICalEvent } from "~/types/calendar";
 
 const icalThrowRecurExpansion = vi.hoisted(() => ({ current: false }));
 
@@ -25,9 +25,18 @@ vi.mock("ical.js", async (importOriginal) => {
 import {
   calculateNextDueDate,
   expandRecurringEvents,
+  getCalendarSyncWindow,
   parseRRuleString,
   rruleObjectToString,
 } from "../../../../server/utils/rrule";
+
+describe("getCalendarSyncWindow", () => {
+  it("spans one year back to two years ahead from the given day", () => {
+    const { start, end } = getCalendarSyncWindow(new Date(2026, 10, 9, 15, 30));
+    expect(start).toEqual(new Date(2025, 10, 9));
+    expect(end).toEqual(new Date(2028, 10, 9));
+  });
+});
 
 describe("calculateNextDueDate", () => {
   beforeEach(() => {
@@ -632,6 +641,81 @@ describe("calculateNextDueDate", () => {
     });
   });
 
+  describe("count", () => {
+    it("returns next occurrence when count has remaining instances", () => {
+      const rrule: ICalEvent["rrule"] = {
+        freq: "WEEKLY",
+        interval: 1,
+        count: 3,
+      };
+      const originalDTSTART = new Date("2025-12-12T00:00:00");
+      const previousDueDate = new Date("2025-12-12T23:59:59.999");
+      const referenceDate = new Date("2025-12-12T00:00:00");
+
+      const result = calculateNextDueDate(
+        rrule,
+        originalDTSTART,
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).not.toBeNull();
+      expect(result?.toISOString().split("T")[0]).toBe("2025-12-19");
+    });
+
+    it("returns null after the last counted occurrence", () => {
+      const rrule: ICalEvent["rrule"] = {
+        freq: "WEEKLY",
+        interval: 1,
+        count: 3,
+      };
+      const originalDTSTART = new Date("2025-12-12T00:00:00");
+      const previousDueDate = new Date("2025-12-26T23:59:59.999");
+      const referenceDate = new Date("2025-12-26T00:00:00");
+
+      const result = calculateNextDueDate(
+        rrule,
+        originalDTSTART,
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toBeNull();
+    });
+
+    it("does not reset count when DTSTART stays stable across advances", () => {
+      const rrule: ICalEvent["rrule"] = {
+        freq: "WEEKLY",
+        interval: 1,
+        count: 3,
+      };
+      const originalDTSTART = new Date("2025-12-12T00:00:00");
+
+      const afterFirst = calculateNextDueDate(
+        rrule,
+        originalDTSTART,
+        new Date("2025-12-12T23:59:59.999"),
+        new Date("2025-12-12T00:00:00"),
+      );
+      const afterSecond = calculateNextDueDate(
+        rrule,
+        originalDTSTART,
+        afterFirst,
+        afterFirst,
+      );
+      const afterThird = calculateNextDueDate(
+        rrule,
+        originalDTSTART,
+        afterSecond,
+        afterSecond,
+      );
+
+      expect(afterFirst?.toISOString().split("T")[0]).toBe("2025-12-19");
+      expect(afterSecond?.toISOString().split("T")[0]).toBe("2025-12-26");
+      expect(afterThird).toBeNull();
+    });
+  });
+
   describe("until", () => {
     it("returns next occurrence when it is on or before until", () => {
       const rrule: ICalEvent["rrule"] = {
@@ -1003,6 +1087,59 @@ describe("expandRecurringEvents", () => {
       "2026-10-25T00:00:00.000Z",
       "2026-11-01T00:00:00.000Z",
     ]);
+  });
+
+  it("expands an old daily event inside the window after skipping pre-window instances", () => {
+    const windowStart = new Date(Date.UTC(2025, 0, 1));
+    const windowEnd = new Date(Date.UTC(2025, 1, 1));
+    const events = [
+      {
+        id: "ev-old-daily",
+        start: new Date(Date.UTC(2020, 0, 1, 10, 0, 0)),
+        end: new Date(Date.UTC(2020, 0, 1, 11, 0, 0)),
+        ical_event: {
+          type: "VEVENT" as const,
+          uid: "u-old-daily",
+          summary: "Old Daily",
+          dtstart: "2020-01-01T10:00:00Z",
+          dtend: "2020-01-01T11:00:00Z",
+          rrule: { freq: "DAILY", interval: 1 },
+        },
+      },
+    ];
+
+    const result = expandRecurringEvents(events, windowStart, windowEnd);
+
+    expect(result.length).toBeGreaterThan(0);
+    expect(result[0]?.start.toISOString()).toBe("2025-01-01T10:00:00.000Z");
+    expect(result.at(-1)?.start.toISOString()).toBe("2025-01-31T10:00:00.000Z");
+    expect(result).toHaveLength(31);
+  });
+
+  it("covers the full calendar sync window for a daily event", () => {
+    const now = new Date(2026, 10, 9, 15, 30);
+    const { start, end } = getCalendarSyncWindow(now);
+    const events = [
+      {
+        id: "ev-window-daily",
+        start: new Date(Date.UTC(2018, 0, 1, 10, 0, 0)),
+        end: new Date(Date.UTC(2018, 0, 1, 11, 0, 0)),
+        ical_event: {
+          type: "VEVENT" as const,
+          uid: "u-window-daily",
+          summary: "Window Daily",
+          dtstart: "2018-01-01T10:00:00Z",
+          dtend: "2018-01-01T11:00:00Z",
+          rrule: { freq: "DAILY", interval: 1 },
+        },
+      },
+    ];
+
+    const result = expandRecurringEvents(events, start, end);
+
+    expect(result.length).toBeGreaterThan(1000);
+    expect(result.length).toBeLessThanOrEqual(2000);
+    expect(result.every(e => e.start >= start && e.start <= end)).toBe(true);
   });
 });
 

@@ -2,10 +2,13 @@ import { describe, it, expect } from "vitest";
 
 import type { ShoppingListItem } from "~/types/database";
 
+import { getIntegrationCapabilities, registerIntegration } from "~/types/integrations";
+
 import {
   getIntegrationFields,
   getFieldsForItem,
   getServiceFactories,
+  integrationConfigs,
 } from "../../../../app/integrations/integrationConfig";
 
 describe("integrationConfig", () => {
@@ -18,6 +21,10 @@ describe("integrationConfig", () => {
     it("returns empty array for unknown service", () => {
       const fields = getIntegrationFields("unknown");
       expect(fields).toEqual([]);
+    });
+
+    it("returns the shared dialogFields for a multi-type service", () => {
+      expect(getIntegrationFields("mealie").length).toBeGreaterThan(0);
     });
   });
 
@@ -94,13 +101,28 @@ describe("integrationConfig", () => {
       }
     });
 
-    it("includes calendar and shopping keys", () => {
+    it("keys factories by service with one entry per service", () => {
       const keys = getServiceFactories().map(f => f.key);
-      expect(keys).toContain("calendar:iCal");
-      expect(keys).toContain("calendar:google");
-      expect(keys).toContain("calendar:shifts");
-      expect(keys).toContain("shopping:mealie");
-      expect(keys).toContain("shopping:tandoor");
+      expect(keys).toEqual(expect.arrayContaining(["iCal", "google", "shifts", "mealie", "tandoor"]));
+      expect(new Set(keys).size).toBe(keys.length);
+    });
+
+    it("passes the integration types to the Tandoor service", async () => {
+      registerIntegration(integrationConfigs.find(item => item.service === "tandoor")!);
+      const factory = getServiceFactories().find(f => f.key === "tandoor")!.factory;
+      const service = factory("int-1", "key", "http://tandoor", undefined, ["meal"]);
+      const capabilities = await (service as { getCapabilities: () => Promise<string[]> }).getCapabilities();
+      expect(capabilities).toContain("random_recipes");
+      expect(capabilities).not.toContain("add_items");
+    });
+  });
+
+  describe("meal capabilities", () => {
+    const mealCapabilities = ["get_meals", "add_meals", "edit_meals", "delete_meals", "search_recipes", "random_recipes", "view_recipes", "add_to_shopping"];
+
+    it.each(["mealie", "tandoor"])("declares every meal capability for %s", (service) => {
+      const config = integrationConfigs.find(item => item.service === service);
+      expect(getIntegrationCapabilities(config, ["meal"])).toEqual(mealCapabilities);
     });
   });
 });

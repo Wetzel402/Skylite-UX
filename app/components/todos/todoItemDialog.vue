@@ -7,6 +7,7 @@ import {
   parseDate,
 } from "@internationalized/date";
 
+import type { ICalEvent } from "~/types/calendar";
 import type { Priority, TodoColumnBasic, TodoListItem } from "~/types/database";
 import type { RecurrenceState } from "~/types/recurrence";
 
@@ -16,8 +17,6 @@ import {
   useRecurrence,
 } from "~/composables/useRecurrence";
 import { useStableDate } from "~/composables/useStableDate";
-
-import type { ICalEvent } from "../../../server/integrations/iCal/types";
 
 const props = defineProps<{
   todo: TodoListItem | null;

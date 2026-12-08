@@ -1,54 +1,45 @@
+const STABLE_DATE_STEP_MS = 5 * 60 * 1000;
+
+let updatesScheduled = false;
+
+export function msUntilNextStep(now: Date, stepMs = STABLE_DATE_STEP_MS): number {
+  return stepMs - (now.getTime() % stepMs);
+}
+
 export function useStableDate() {
   const stableDate = useState<Date>("global-stable-date", () => new Date());
 
   const getStableDate = () => stableDate.value;
 
   const parseStableDate = (
-    dateInput: string | Date | undefined,
+    dateInput: string | Date | null | undefined,
     fallback?: Date,
   ): Date => {
-    if (!dateInput) {
+    if (dateInput == null || dateInput === "")
       return fallback || stableDate.value;
-    }
-    if (dateInput instanceof Date) {
-      return dateInput;
-    }
-
-    if (
-      typeof dateInput === "string"
-      && dateInput.includes("T")
-      && dateInput.endsWith("Z")
-    ) {
-      return new Date(dateInput);
-    }
-
-    return new Date(dateInput);
+    const parsed = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (Number.isNaN(parsed.getTime()))
+      return fallback || stableDate.value;
+    return parsed;
   };
 
-  const scheduleNextUpdate = () => {
-    const now = new Date();
-    const nextUpdate = new Date(now);
-
-    const minutes = now.getMinutes();
-    const nextMinutes = Math.ceil((minutes + 1) / 5) * 5;
-
-    if (nextMinutes >= 60) {
-      nextUpdate.setHours(nextUpdate.getHours() + 1);
-      nextUpdate.setMinutes(0, 0, 0);
-    }
-    else {
-      nextUpdate.setMinutes(nextMinutes, 0, 0);
-    }
-
-    const msUntilNextUpdate = nextUpdate.getTime() - now.getTime();
-
-    setTimeout(() => {
-      stableDate.value = new Date();
-      scheduleNextUpdate();
-    }, msUntilNextUpdate);
+  const tryParseStableDate = (
+    dateInput: string | Date | null | undefined,
+  ): Date | null => {
+    if (dateInput == null || dateInput === "")
+      return null;
+    const parsed = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
   };
 
-  if (import.meta.client) {
+  if (import.meta.client && !updatesScheduled) {
+    updatesScheduled = true;
+    const scheduleNextUpdate = () => {
+      setTimeout(() => {
+        stableDate.value = new Date();
+        scheduleNextUpdate();
+      }, msUntilNextStep(new Date()));
+    };
     scheduleNextUpdate();
   }
 
@@ -56,5 +47,6 @@ export function useStableDate() {
     stableDate,
     getStableDate,
     parseStableDate,
+    tryParseStableDate,
   };
 }

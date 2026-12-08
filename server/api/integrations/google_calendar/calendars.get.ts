@@ -1,12 +1,8 @@
-import { PrismaClient } from "@prisma/client";
 import { consola } from "consola";
 import { createError, defineEventHandler, getQuery } from "h3";
 
-import { isGoogleApiError } from "~/types/errors";
-
-import { GoogleCalendarServerService } from "../../../integrations/google_calendar/client";
-
-const prisma = new PrismaClient();
+import { createGoogleCalendarService, findGoogleCalendarIntegration, getUsedGoogleAuthCredentials, throwIfGoogleReauthRequired } from "../../../integrations/google_calendar";
+import { toLoggableError, toPublicError } from "../../../utils/errors";
 
 export default defineEventHandler(async (event) => {
   const integrationId = getQuery(event).integrationId as string;
@@ -25,110 +21,18 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const integration = await prisma.integration.findFirst({
-    where: {
-      id: integrationId,
-      type: "calendar",
-      service: "google",
-      enabled: true,
-    },
-  });
-
-  if (!integration) {
-    throw createError({
-      statusCode: 404,
-      message: "Google Calendar integration not found",
-    });
-  }
-
-  if (!integration.apiKey) {
-    throw createError({
-      statusCode: 400,
-      message: "Google Calendar integration is not authenticated. Please complete OAuth flow.",
-    });
-  }
-
-  const settings = integration.settings as Record<string, unknown> || {};
-  const clientId = settings.clientId as string;
-  const clientSecret = settings.clientSecret as string || "";
-  const accessToken = settings.accessToken as string;
-  const tokenExpiry = settings.tokenExpiry as number;
-
-  if (!clientId) {
-    throw createError({
-      statusCode: 400,
-      message: "Client ID not found in integration settings",
-    });
-  }
-
-  const onTokenRefresh = async (id: string, newAccessToken: string, newExpiry: number) => {
-    try {
-      const existingIntegration = await prisma.integration.findUnique({ where: { id } });
-      if (!existingIntegration)
-        return;
-
-      const currentSettings = (existingIntegration.settings as Record<string, unknown>) || {};
-      await prisma.integration.update({
-        where: { id },
-        data: {
-          settings: {
-            ...currentSettings,
-            accessToken: newAccessToken,
-            tokenExpiry: newExpiry,
-          },
-        },
-      });
-    }
-    catch (error) {
-      consola.error(`Failed to save refreshed token for integration ${id}:`, error);
-    }
-  };
-
-  const service = new GoogleCalendarServerService(
-    clientId,
-    clientSecret,
-    integration.apiKey,
-    accessToken,
-    tokenExpiry,
-    integrationId,
-    onTokenRefresh,
-  );
+  const integration = await findGoogleCalendarIntegration(integrationId);
+  const service = createGoogleCalendarService(integration);
 
   try {
     const calendars = await service.listCalendars();
     return { calendars };
   }
   catch (error: unknown) {
-    const err = isGoogleApiError(error) ? error : { message: String(error) };
+    consola.error("Integrations Google Calendar Calendars: Failed to list calendars:", toLoggableError(error));
 
-    consola.error("Integrations Google Calendar Calendars: Error details:", {
-      code: err?.code,
-      message: err?.message,
-      response: err?.response?.data,
-    });
+    await throwIfGoogleReauthRequired(integrationId, error, getUsedGoogleAuthCredentials(integration, service));
 
-    if (err?.code === 401 || err?.message?.includes("invalid_grant") || err?.message?.includes("Invalid Credentials")) {
-      await prisma.integration.update({
-        where: { id: integrationId },
-        data: {
-          apiKey: null,
-          settings: {
-            ...(integration.settings as object),
-            needsReauth: true,
-          },
-        },
-      });
-
-      throw createError({
-        statusCode: 401,
-        message: "Google Calendar authentication expired. Please re-authorize in Settings.",
-      });
-    }
-
-    consola.error("Integrations Google Calendar Calendars: Failed to list calendars:", error);
-    throw createError({
-      statusCode: 400,
-      message: error instanceof Error ? error.message : "Failed to list Google calendars",
-    });
+    throw toPublicError(error, "Failed to list Google calendars", 400);
   }
 });

@@ -15,10 +15,6 @@ const emit = defineEmits<{
   (e: "update:state", state: RecurrenceState): void;
 }>();
 
-const recurrenceUntilModel = computed(
-  () => props.state.recurrenceUntil.value as DateValue | null,
-);
-
 const recurrenceTypeOptions = [
   { value: "daily", label: "Daily" },
   { value: "weekly", label: "Weekly" },
@@ -74,6 +70,10 @@ const monthOptions = [
   { value: 10, label: "November" },
   { value: 11, label: "December" },
 ];
+
+const recurrenceUntilModel = computed(
+  () => props.state.recurrenceUntil.value as DateValue | null,
+);
 
 function updateState<K extends keyof RecurrenceState>(
   key: K,

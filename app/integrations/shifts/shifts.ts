@@ -62,10 +62,6 @@ export class ShiftsService implements CalendarIntegrationService {
     return true;
   }
 
-  async getCapabilities(): Promise<string[]> {
-    return ["get_events"];
-  }
-
   async getEvents(): Promise<CalendarEvent[]> {
     const result = await $fetch<{ events: CalendarEvent[] }>(
       "/api/integrations/shifts",

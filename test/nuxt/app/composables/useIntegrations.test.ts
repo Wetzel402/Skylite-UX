@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
-import { createError } from "h3";
+import { createError, readBody, setResponseStatus } from "h3";
 
 import type { Integration } from "~/types/database";
 
@@ -59,15 +59,19 @@ vi.mock("consola", () => ({
   consola: consolaMock,
 }));
 
-vi.mock("../../../../app/plugins/02.appInit", () => ({
+vi.mock("../../../../app/plugins/03.appInit", () => ({
   integrationServices: integrationServicesMap,
   default: vi.fn(),
 }));
 
-vi.mock("../../../../app/types/integrations", () => ({
-  createIntegrationService: (...args: unknown[]) =>
-    mockCreateIntegrationService(...args),
-}));
+vi.mock("../../../../app/types/integrations", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../../app/types/integrations")>();
+  return {
+    ...actual,
+    createIntegrationService: (...args: unknown[]) =>
+      mockCreateIntegrationService(...args),
+  };
+});
 
 mockNuxtImport("useNuxtData", () => mockUseNuxtData);
 mockNuxtImport("refreshNuxtData", () => mockRefreshNuxtData);
@@ -82,7 +86,7 @@ describe("useIntegrations", () => {
     {
       id: "int-1",
       name: "Test Integration",
-      type: "calendar",
+      types: ["calendar"],
       service: "ical",
       apiKey: null,
       baseUrl: null,
@@ -120,16 +124,6 @@ describe("useIntegrations", () => {
     integrationsDataRef.value = many;
     const { integrations } = useIntegrations();
     expect(integrations.value).toHaveLength(3);
-  });
-
-  it("should have loading state", () => {
-    const { loading } = useIntegrations();
-    expect(loading.value).toBe(false);
-  });
-
-  it("should have error state", () => {
-    const { error } = useIntegrations();
-    expect(error.value).toBeNull();
   });
 
   describe("fetchIntegrations", () => {
@@ -177,6 +171,17 @@ describe("useIntegrations", () => {
       const { initialized } = useIntegrations();
       expect(initialized.value).toBe(false);
     });
+
+    it("ignores enabled integrations awaiting re-authorization", () => {
+      integrationsDataRef.value = [
+        ...mockIntegrations,
+        { ...mockIntegrations[0]!, id: "int-reauth", settings: { needsReauth: true } },
+      ];
+      integrationServicesMap.set("int-1", {});
+      const { initialized, servicesInitializing } = useIntegrations();
+      expect(initialized.value).toBe(true);
+      expect(servicesInitializing.value).toBe(false);
+    });
   });
 
   describe("servicesInitializing", () => {
@@ -198,56 +203,17 @@ describe("useIntegrations", () => {
     });
   });
 
-  describe("getEnabledIntegrations", () => {
-    it("should return empty array when not initialized", () => {
-      const { getEnabledIntegrations } = useIntegrations();
-      expect(getEnabledIntegrations.value).toEqual([]);
-    });
-
-    it("should return enabled integrations when initialized", () => {
-      integrationServicesMap.set("int-1", {});
-      const { getEnabledIntegrations } = useIntegrations();
-      expect(getEnabledIntegrations.value).toHaveLength(1);
-      expect(getEnabledIntegrations.value[0]?.id).toBe("int-1");
-    });
-
-    it("should exclude disabled integrations when initialized", () => {
-      integrationsDataRef.value = [
-        { ...mockIntegrations[0]!, id: "int-1", enabled: true },
-        { ...mockIntegrations[0]!, id: "int-2", enabled: false },
-      ];
-      integrationServicesMap.set("int-1", {});
-      const { getEnabledIntegrations } = useIntegrations();
-      expect(getEnabledIntegrations.value).toHaveLength(1);
-      expect(getEnabledIntegrations.value[0]?.id).toBe("int-1");
-    });
-  });
-
   describe("getIntegrationsByType", () => {
-    it("should return empty array when not initialized", () => {
+    it("should return enabled integrations matching the type", () => {
+      integrationsDataRef.value = [
+        ...mockIntegrations,
+        { ...mockIntegrations[0]!, id: "int-2", enabled: false },
+        { ...mockIntegrations[0]!, id: "int-3", types: ["calendar", "meal"] },
+      ];
       const { getIntegrationsByType } = useIntegrations();
-      expect(getIntegrationsByType("calendar")).toEqual([]);
-    });
-
-    it("should return integrations matching type when initialized", () => {
-      integrationServicesMap.set("int-1", {});
-      const { getIntegrationsByType } = useIntegrations();
-      expect(getIntegrationsByType("calendar")).toHaveLength(1);
+      expect(getIntegrationsByType("calendar").map(i => i.id)).toEqual(["int-1", "int-3"]);
+      expect(getIntegrationsByType("meal").map(i => i.id)).toEqual(["int-3"]);
       expect(getIntegrationsByType("shopping")).toHaveLength(0);
-    });
-  });
-
-  describe("getIntegrationByType", () => {
-    it("should return undefined when not initialized", () => {
-      const { getIntegrationByType } = useIntegrations();
-      expect(getIntegrationByType("calendar")).toBeUndefined();
-    });
-
-    it("should return first matching integration when initialized", () => {
-      integrationServicesMap.set("int-1", {});
-      const { getIntegrationByType } = useIntegrations();
-      expect(getIntegrationByType("calendar")?.id).toBe("int-1");
-      expect(getIntegrationByType("shopping")).toBeUndefined();
     });
   });
 
@@ -261,32 +227,89 @@ describe("useIntegrations", () => {
     });
   });
 
-  describe("reinitializeIntegration", () => {
-    it("should set service when integration is enabled", async () => {
-      const stub = { initialize: vi.fn().mockResolvedValue(undefined) };
-      mockCreateIntegrationService.mockResolvedValue(stub);
-      const { reinitializeIntegration } = useIntegrations();
-      await reinitializeIntegration("int-1");
-      expect(mockCreateIntegrationService).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "int-1" }),
+  describe("save errors", () => {
+    const cleanups: (() => void)[] = [];
+
+    afterEach(() => {
+      cleanups.splice(0).forEach(cleanup => cleanup());
+    });
+
+    function failingEndpoint(path: string, method: "POST" | "PUT" | "DELETE", statusCode: number, message?: string) {
+      cleanups.push(registerEndpoint(path, {
+        method,
+        handler: (event) => {
+          setResponseStatus(event, statusCode);
+          return message ? { statusCode, message } : { statusCode };
+        },
+      }));
+    }
+
+    it("rethrows the server message when creating fails", async () => {
+      failingEndpoint("/api/integrations", "POST", 400, "Connection test failed: Failed to fetch iCal events");
+      const { createIntegration } = useIntegrations();
+      const { id: _, ...input } = mockIntegrations[0]!;
+      await expect(createIntegration(input)).rejects.toThrow(/^Connection test failed: Failed to fetch iCal events$/);
+    });
+
+    it("rethrows the server message when updating fails", async () => {
+      failingEndpoint("/api/integrations/int-1", "PUT", 400, "Name is required");
+      const { updateIntegration } = useIntegrations();
+      await expect(updateIntegration("int-1", { name: "" })).rejects.toThrow(/^Name is required$/);
+    });
+
+    it("rethrows the server message when deleting fails", async () => {
+      failingEndpoint("/api/integrations/int-1", "DELETE", 404, "Integration not found");
+      const { deleteIntegration } = useIntegrations();
+      await expect(deleteIntegration("int-1")).rejects.toThrow(/^Integration not found$/);
+    });
+
+    it("uses the fallback instead of the request URL when the server sends no message", async () => {
+      failingEndpoint("/api/integrations/int-1", "PUT", 500);
+      const { updateIntegration } = useIntegrations();
+      await expect(updateIntegration("int-1", { name: "x" })).rejects.toThrow(/^Failed to update integration$/);
+    });
+  });
+
+  describe("integrations awaiting re-authorization", () => {
+    const cleanups: (() => void)[] = [];
+
+    afterEach(() => {
+      cleanups.splice(0).forEach(cleanup => cleanup());
+    });
+
+    it("creates no browser service on update but still registers the sync", async () => {
+      const flagged = { ...mockIntegrations[0]!, settings: { needsReauth: true } };
+      const registered: unknown[] = [];
+      cleanups.push(
+        registerEndpoint("/api/integrations/int-1", { method: "PUT", handler: () => flagged }),
+        registerEndpoint("/api/sync/register", {
+          method: "POST",
+          handler: async (event) => {
+            registered.push((await readBody<Integration>(event)).id);
+            return { success: true };
+          },
+        }),
       );
-      expect(integrationServicesMap.get("int-1")).toBe(stub);
-    });
-
-    it("should delete service when integration is disabled", async () => {
-      integrationsDataRef.value = [
-        { ...mockIntegrations[0]!, id: "int-1", enabled: false },
-      ];
       integrationServicesMap.set("int-1", {});
-      const { reinitializeIntegration } = useIntegrations();
-      await reinitializeIntegration("int-1");
+
+      const { updateIntegration } = useIntegrations();
+      await updateIntegration("int-1", { name: "Renamed" });
+
+      expect(mockCreateIntegrationService).not.toHaveBeenCalled();
       expect(integrationServicesMap.has("int-1")).toBe(false);
+      expect(registered).toEqual(["int-1"]);
+    });
+  });
+
+  describe("getIntegrationLabel", () => {
+    it("returns the name and id for a known integration", () => {
+      const { getIntegrationLabel } = useIntegrations();
+      expect(getIntegrationLabel("int-1")).toBe("Test Integration (int-1)");
     });
 
-    it("should do nothing when integration id not found", async () => {
-      const { reinitializeIntegration } = useIntegrations();
-      await reinitializeIntegration("non-existent");
-      expect(mockCreateIntegrationService).not.toHaveBeenCalled();
+    it("falls back to the id for an unknown integration", () => {
+      const { getIntegrationLabel } = useIntegrations();
+      expect(getIntegrationLabel("missing")).toBe("missing");
     });
   });
 });

@@ -3,11 +3,13 @@ import type {
   ShoppingListWithItemsAndCount,
   TodoWithUser,
 } from "~/types/database";
+import type { MealPlanEntry } from "~/types/integrations";
 
 export type SyncData
   = | CalendarEvent[]
     | ShoppingListWithItemsAndCount[]
-    | TodoWithUser[];
+    | TodoWithUser[]
+    | MealPlanEntry[];
 
 export type SyncEvent = {
   type:
@@ -28,9 +30,9 @@ export type SyncEvent = {
 };
 
 export type IntegrationSyncData = {
-  [integrationId: string]: {
+  [syncIntervalKey: string]: {
     data: SyncData;
-    lastSync: Date;
+    lastSync?: Date;
     success: boolean;
     error?: string;
   };
@@ -44,32 +46,13 @@ export type SyncConnectionStatus
 
 export type EventSourceStatus = "CONNECTING" | "OPEN" | "CLOSED";
 
-export type SyncStatus = {
-  totalIntegrations: number;
-  successfulSyncs: number;
-  failedSyncs: number;
-  lastSyncTime: Date | null;
-  integrations: Record<
-    string,
-    {
-      lastSync: Date;
-      success: boolean;
-      error?: string;
-      hasData: boolean;
-    }
-  >;
-};
-
 export type SyncInterval = {
   integrationId: string;
+  integrationName: string;
+  integrationType: string;
   interval: NodeJS.Timeout;
   lastSync: Date;
-  config: {
-    type: string;
-    service: string;
-    syncInterval: number;
-    capabilities: string[];
-  };
+  lastEvent?: ServerSyncEvent;
 };
 
 export type ConnectedClient = {
@@ -93,3 +76,22 @@ export type ServerSyncEvent = {
   success: boolean;
   error?: string;
 };
+
+export function getIntegrationCacheKey(integrationType: string, integrationId: string): string {
+  switch (integrationType) {
+    case "calendar":
+      return `calendar-events-${integrationId}`;
+    case "shopping":
+      return `shopping-lists-${integrationId}`;
+    case "todo":
+      return `todos-${integrationId}`;
+    case "meal":
+      return `meal-plans-${integrationId}`;
+    default:
+      return `${integrationType}-${integrationId}`;
+  }
+}
+
+export function getSyncIntervalKey(integrationId: string, integrationType: string) {
+  return `${integrationId}:${integrationType}`;
+}

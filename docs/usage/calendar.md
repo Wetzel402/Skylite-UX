@@ -14,6 +14,10 @@ The calendar shows events from the local calendar and your connected calendar in
 
 Switch between **month**, **week**, **day**, and **agenda** views using the header. Optional week numbers (for shift events) can be toggled in [Settings]({{ '/usage/settings/' | relative_url }}) under client preferences.
 
+## Meals
+
+With a meal planning integration connected, **Show meals on calendar** in [Settings]({{ '/usage/settings/' | relative_url }}) adds planned meals to the calendar, either as one all-day event per day or as an icon in the day header. Click either to open that day in the Meal Planner.
+
 ## Events
 
 - **Add:** Use the floating action button to create an event for the local calendar or integrations that support it.

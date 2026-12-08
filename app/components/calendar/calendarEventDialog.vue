@@ -11,7 +11,7 @@ import { consola } from "consola";
 import { isBefore } from "date-fns";
 import ical from "ical.js";
 
-import type { CalendarEvent, SourceCalendar } from "~/types/calendar";
+import type { CalendarEvent, ICalEvent, SourceCalendar } from "~/types/calendar";
 import type { Integration } from "~/types/database";
 import type { CalendarConfig } from "~/types/integrations";
 import type { RecurrenceState } from "~/types/recurrence";
@@ -23,12 +23,12 @@ import {
   getDefaultRecurrenceUntil,
   useRecurrence,
 } from "~/composables/useRecurrence";
+import { useStableDate } from "~/composables/useStableDate";
 import { useTimePicker } from "~/composables/useTimePicker";
 import { useUsers } from "~/composables/useUsers";
+import { getBaseCalendarEventId } from "~/types/calendar";
 import { DEFAULT_LOCAL_EVENT_COLOR, getBrowserTimezone, isTimezoneRegistered } from "~/types/global";
-import { integrationRegistry } from "~/types/integrations";
-
-import type { ICalEvent } from "../../../server/integrations/iCal/types";
+import { getIntegrationCapabilities } from "~/types/integrations";
 
 const props = defineProps<{
   event: CalendarEvent | null;
@@ -48,13 +48,13 @@ const { users, fetchUsers } = useUsers();
 
 const { isShortScreen, isWideLandscape, dialogPanelClass, dialogBarClass } = useAppLayout();
 
-const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
-
 const {
   getEventStartTimeForInput,
   getEventEndTimeForInput,
   getLocalTimeFromUTC,
 } = useCalendar();
+const { tryParseStableDate } = useStableDate();
+const { getCalendarEvent } = useCalendarIntegrations();
 const {
   convert12To24,
   convert24To12,
@@ -78,8 +78,8 @@ const DefaultEndHour = 10;
 
 const title = ref("");
 const description = ref("");
-const startDate = ref<DateValue>(getDefaultDateToday());
-const endDate = ref<DateValue>(getDefaultDateToday());
+const startDate = shallowRef<DateValue>(getDefaultDateToday());
+const endDate = shallowRef<DateValue>(getDefaultDateToday());
 
 const allDay = ref(false);
 const location = ref("");
@@ -108,6 +108,51 @@ const calendarEventUsers = ref<
     }>
   >
 >(new Map());
+
+const isRecurring = ref(false);
+const recurrenceType = ref<"daily" | "weekly" | "monthly" | "yearly">("weekly");
+const recurrenceInterval = ref(1);
+const recurrenceEndType = ref<"never" | "count" | "until">("never");
+const recurrenceCount = ref(10);
+const recurrenceUntil = ref<DateValue>(getDefaultDateToday());
+const recurrenceDays = ref<number[]>([]);
+const recurrenceMonthlyType = ref<"day" | "weekday">("day");
+const recurrenceMonthlyWeekday = ref<{ week: number; day: number }>({
+  week: 1,
+  day: 1,
+});
+const recurrenceYearlyType = ref<"day" | "weekday">("day");
+const recurrenceYearlyWeekday = ref<{
+  week: number;
+  day: number;
+  month: number;
+}>({ week: 1, day: 1, month: 0 });
+
+const recurrenceState: RecurrenceState = {
+  isRecurring,
+  recurrenceType,
+  recurrenceInterval,
+  recurrenceEndType,
+  recurrenceCount,
+  recurrenceUntil: recurrenceUntil as Ref<DateValue>,
+  recurrenceDays,
+  recurrenceMonthlyType,
+  recurrenceMonthlyWeekday,
+  recurrenceYearlyType,
+  recurrenceYearlyWeekday,
+};
+
+const startHour = ref(DefaultStartHour);
+const startMinute = ref(0);
+const startAmPm = ref("AM");
+const endHour = ref(DefaultEndHour);
+const endMinute = ref(0);
+const endAmPm = ref("AM");
+
+const prevRecurrenceEndType = ref<"never" | "count" | "until">("never");
+const prevRecurrenceType = ref<"daily" | "weekly" | "monthly" | "yearly">("weekly");
+
+const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 
 const eventSourceCalendars = computed(() => props.event?.sourceCalendars || []);
 const editableSourceCalendars = computed(() =>
@@ -183,68 +228,6 @@ const calendarAccordionItems = computed(() => {
   ];
 });
 
-const isRecurring = ref(false);
-const recurrenceType = ref<"daily" | "weekly" | "monthly" | "yearly">("weekly");
-const recurrenceInterval = ref(1);
-const recurrenceEndType = ref<"never" | "count" | "until">("never");
-const recurrenceCount = ref(10);
-const recurrenceUntil = ref<DateValue>(getDefaultDateToday());
-const recurrenceDays = ref<number[]>([]);
-const recurrenceMonthlyType = ref<"day" | "weekday">("day");
-const recurrenceMonthlyWeekday = ref<{ week: number; day: number }>({
-  week: 1,
-  day: 1,
-});
-const recurrenceYearlyType = ref<"day" | "weekday">("day");
-const recurrenceYearlyWeekday = ref<{
-  week: number;
-  day: number;
-  month: number;
-}>({ week: 1, day: 1, month: 0 });
-
-const recurrenceState: RecurrenceState = {
-  isRecurring,
-  recurrenceType,
-  recurrenceInterval,
-  recurrenceEndType,
-  recurrenceCount,
-  recurrenceUntil: recurrenceUntil as Ref<DateValue>,
-  recurrenceDays,
-  recurrenceMonthlyType,
-  recurrenceMonthlyWeekday,
-  recurrenceYearlyType,
-  recurrenceYearlyWeekday,
-};
-
-const hourOptions = computed(() => {
-  const options = [];
-  for (let hour = 1; hour <= 12; hour++) {
-    options.push({ value: hour, label: hour.toString() });
-  }
-  return options;
-});
-
-const minuteOptions = computed(() => {
-  const options = [];
-  for (let minute = 0; minute < 60; minute += 5) {
-    const formattedMinute = minute.toString().padStart(2, "0");
-    options.push({ value: minute, label: formattedMinute });
-  }
-  return options;
-});
-
-const amPmOptions = [
-  { value: "AM", label: "AM" },
-  { value: "PM", label: "PM" },
-];
-
-const startHour = ref(DefaultStartHour);
-const startMinute = ref(0);
-const startAmPm = ref("AM");
-const endHour = ref(DefaultEndHour);
-const endMinute = ref(0);
-const endAmPm = ref("AM");
-
 const canEdit = computed(() => {
   if (eventSourceCalendars.value.length > 0)
     return hasEditableSourceCalendars.value;
@@ -292,72 +275,6 @@ const selectedIntegrationConfig = computed(() => {
   );
 });
 
-function getCalendarUserIds(
-  calendar: SourceCalendar,
-  integration: Integration,
-): string[] {
-  if (!integration?.settings)
-    return [];
-
-  const hasSelectCalendars = hasCapability(integration, "select_calendars");
-
-  if (hasSelectCalendars) {
-    const calendars = integration.settings.calendars;
-    if (Array.isArray(calendars)) {
-      const calendarConfig = calendars.find((c): c is CalendarConfig => {
-        return (
-          typeof c === "object"
-          && c !== null
-          && "id" in c
-          && c.id === calendar.calendarId
-        );
-      });
-      if (calendarConfig?.user) {
-        return Array.isArray(calendarConfig.user)
-          ? calendarConfig.user.filter(
-              (id): id is string => typeof id === "string",
-            )
-          : [];
-      }
-    }
-    return [];
-  }
-
-  const integrationUserIds = integration.settings.user;
-  return Array.isArray(integrationUserIds)
-    ? integrationUserIds.filter((id): id is string => typeof id === "string")
-    : [];
-}
-
-function getUsersFromIds(userIds: string[]): Array<{
-  id: string;
-  name: string;
-  avatar?: string | null;
-  color?: string | null;
-}> {
-  if (!users.value || userIds.length === 0)
-    return [];
-
-  const result: Array<{
-    id: string;
-    name: string;
-    avatar?: string | null;
-    color?: string | null;
-  }> = [];
-  for (const userId of userIds) {
-    const user = users.value.find(u => u.id === userId);
-    if (user) {
-      result.push({
-        id: user.id,
-        name: user.name,
-        avatar: user.avatar ?? undefined,
-        color: user.color ?? undefined,
-      });
-    }
-  }
-  return result;
-}
-
 const integrationAssignedUserIds = computed(() => {
   const integration = currentIntegration.value;
   if (!integration)
@@ -388,77 +305,6 @@ const integrationAssignedUserIds = computed(() => {
     integration,
   );
 });
-
-function getCalendarUsers(calendar: SourceCalendar) {
-  if (!props.integrations)
-    return null;
-
-  const integration = props.integrations.find(
-    i => i.id === calendar.integrationId,
-  );
-  if (!integration)
-    return null;
-
-  const userIds = getCalendarUserIds(calendar, integration);
-  if (userIds.length === 0)
-    return null;
-
-  const user = users.value?.find(u => userIds.includes(u.id));
-  return user || null;
-}
-
-async function getCalendarEventUsers(calendar: SourceCalendar): Promise<
-  Array<{
-    id: string;
-    name: string;
-    avatar?: string | null;
-    color?: string | null;
-  }>
-> {
-  if (calendar.integrationId === "" || calendar.calendarId === "local") {
-    if (!calendar.eventId)
-      return [];
-
-    try {
-      const event = await $fetch<CalendarEvent>(
-        `/api/calendar-events/${calendar.eventId}`,
-      );
-      return event.users || [];
-    }
-    catch (error) {
-      consola.warn(
-        "CalendarEventDialog: Failed to fetch local event users:",
-        error,
-      );
-      return [];
-    }
-  }
-
-  if (!props.integrations)
-    return [];
-
-  const integration = props.integrations.find(
-    i => i.id === calendar.integrationId,
-  );
-  if (!integration)
-    return [];
-
-  const userIds = getCalendarUserIds(calendar, integration);
-  return getUsersFromIds(userIds);
-}
-
-function supportsUserSelection(calendar: SourceCalendar): boolean {
-  if (calendar.integrationId === "" || calendar.calendarId === "local")
-    return true;
-
-  if (!props.integrations)
-    return false;
-
-  const integration = props.integrations.find(
-    i => i.id === calendar.integrationId,
-  );
-  return hasCapability(integration, "select_users");
-}
 
 const allowsUserSelection = computed(() => {
   if (eventSourceCalendars.value.length > 0) {
@@ -522,8 +368,6 @@ const userSelectionState = computed(() => {
   const showMixed = support === "mixed" && canEdit.value;
 
   return {
-    support,
-    selectedIntegrationSupports,
     showLocked,
     showMixed,
   };
@@ -567,94 +411,6 @@ const integrationCalendarOptions = computed(() => {
     .filter(c => c.accessRole === "write" && c.enabled)
     .map(c => ({ value: c.id, label: c.name }));
 });
-
-async function loadCalendarEventUsers() {
-  calendarEventUsers.value.clear();
-  if (eventSourceCalendars.value.length > 0) {
-    await Promise.all(
-      eventSourceCalendars.value.map(async (calendar) => {
-        const calendarKey = `${calendar.integrationId}-${calendar.calendarId}`;
-        const users = await getCalendarEventUsers(calendar);
-        calendarEventUsers.value.set(calendarKey, users);
-      }),
-    );
-  }
-}
-
-function processIntegrationForPicker(integration: Integration): {
-  id: string;
-  name: string;
-  calendars: CalendarConfig[];
-  supportsSelectCalendars: boolean;
-} | null {
-  const config = integrationRegistry.get(`calendar:${integration.service}`);
-  if (!config)
-    return null;
-
-  const hasAddEvents = config.capabilities.includes("add_events");
-  const hasSelectCalendars = config.capabilities.includes("select_calendars");
-
-  if (!hasAddEvents)
-    return null;
-
-  const settingsCalendars = Array.isArray(integration.settings?.calendars)
-    ? (integration.settings.calendars as CalendarConfig[])
-    : [];
-  const integrationEnabled = integration.enabled ?? false;
-
-  const calendars = settingsCalendars.map(cal => ({
-    ...cal,
-    enabled: integrationEnabled && (cal.enabled ?? false),
-  }));
-
-  const hasEnabledCalendars = calendars.some(
-    cal => cal.accessRole === "write" && cal.enabled,
-  );
-
-  if (!hasSelectCalendars || hasEnabledCalendars) {
-    return {
-      id: integration.id,
-      name: integration.name || `${integration.service} Calendar`,
-      calendars,
-      supportsSelectCalendars: hasSelectCalendars,
-    };
-  }
-
-  return null;
-}
-
-async function setupEventDialog() {
-  if (eventSourceCalendars.value.length > 0) {
-    await loadCalendarEventUsers();
-  }
-
-  if ((!props.event || !props.event.id) && props.integrations) {
-    availableIntegrations.value = [];
-    const integrations = props.integrations as Integration[];
-
-    const processedIntegrations = await Promise.all(
-      integrations.map(integration =>
-        processIntegrationForPicker(integration),
-      ),
-    );
-
-    availableIntegrations.value = processedIntegrations.filter(
-      (
-        integration,
-      ): integration is {
-        id: string;
-        name: string;
-        calendars: CalendarConfig[];
-        supportsSelectCalendars: boolean;
-      } => integration !== null,
-    );
-
-    selectedIntegrationId.value = "local";
-    selectedCalendarId.value = null;
-  }
-
-  await fetchUsers();
-}
 
 watch(
   () => props.isOpen,
@@ -744,26 +500,6 @@ watch(selectedCalendarId, () => {
   }
 });
 
-function isDateSameOrAfter(a: DateValue, b: DateValue) {
-  if (a.year !== b.year)
-    return a.year > b.year;
-  if (a.month !== b.month)
-    return a.month > b.month;
-  return a.day >= b.day;
-}
-
-function isDateSameOrBefore(a: DateValue, b: DateValue) {
-  if (a.year !== b.year)
-    return a.year < b.year;
-  if (a.month !== b.month)
-    return a.month < b.month;
-  return a.day <= b.day;
-}
-
-function isSameCalendarDay(a: DateValue, b: DateValue) {
-  return a.year === b.year && a.month === b.month && a.day === b.day;
-}
-
 watch(startDate, (newStartDate) => {
   if (newStartDate && endDate.value) {
     const endVal = endDate.value as DateValue;
@@ -845,8 +581,6 @@ watch(recurrenceUntil, () => {
   }
 });
 
-const prevRecurrenceEndType = ref<"never" | "count" | "until">("never");
-const prevRecurrenceType = ref<"daily" | "weekly" | "monthly" | "yearly">("weekly");
 watch([recurrenceEndType, recurrenceType], () => {
   if (recurrenceEndType.value === "until") {
     const justSwitchedToUntil = prevRecurrenceEndType.value !== "until";
@@ -866,36 +600,16 @@ watch([recurrenceEndType, recurrenceType], () => {
   }
 });
 
-function handleAllDayToggle() {
-  if (!allDay.value) {
-    const currentTime = getCurrentTime12Hour();
-    startHour.value = currentTime.hour;
-    startMinute.value = currentTime.minute;
-    startAmPm.value = currentTime.amPm;
-
-    const endTime = addMinutes(
-      startHour.value,
-      startMinute.value,
-      startAmPm.value,
-      30,
-    );
-    endHour.value = endTime.hour;
-    endMinute.value = endTime.minute;
-    endAmPm.value = endTime.amPm;
-  }
-}
-
 watch(
   () => props.event,
   async (newEvent) => {
     if (newEvent && newEvent.id) {
       selectedEditableCalendars.value.clear();
-      const isExpandedEvent = newEvent.id.includes("-");
+      const originalId = getBaseCalendarEventId(newEvent.id);
+      const isExpandedEvent = originalId !== newEvent.id;
       let originalEvent = newEvent;
 
       if (isExpandedEvent && !newEvent.integrationId) {
-        const originalId = newEvent.id.split("-")[0];
-
         const fetchedEvent = await $fetch<CalendarEvent>(
           `/api/calendar-events/${originalId}`,
         );
@@ -919,9 +633,7 @@ watch(
       }
 
       if (isExpandedEvent && newEvent.integrationId) {
-        const originalId = newEvent.id.split("-")[0];
         try {
-          const { getCalendarEvent } = useCalendarIntegrations();
           const fetchedEvent = await getCalendarEvent(
             newEvent.integrationId,
             originalId || "",
@@ -948,10 +660,12 @@ watch(
 
       title.value = originalEvent.title || "";
       description.value = originalEvent.description || "";
-      const start
-        = originalEvent.start instanceof Date
-          ? originalEvent.start
-          : new Date(originalEvent.start);
+      const start = tryParseStableDate(originalEvent.start);
+      const end = tryParseStableDate(originalEvent.end) ?? start;
+      if (!start || !end) {
+        resetForm();
+        return;
+      }
 
       let startLocal, endLocal;
 
@@ -961,19 +675,15 @@ watch(
           start.getUTCMonth(),
           start.getUTCDate(),
         );
-        const endDate
-          = newEvent.end instanceof Date ? newEvent.end : new Date(newEvent.end);
         endLocal = new Date(
-          endDate.getUTCFullYear(),
-          endDate.getUTCMonth(),
-          endDate.getUTCDate() - 1,
+          end.getUTCFullYear(),
+          end.getUTCMonth(),
+          end.getUTCDate() - 1,
         );
       }
       else {
         startLocal = getLocalTimeFromUTC(start);
-        endLocal = getLocalTimeFromUTC(
-          newEvent.end instanceof Date ? newEvent.end : new Date(newEvent.end),
-        );
+        endLocal = getLocalTimeFromUTC(end);
       }
 
       const startDateStr = startLocal.toLocaleDateString("en-CA");
@@ -1023,6 +733,267 @@ watch(
   },
   { immediate: true },
 );
+
+function getCalendarUserIds(
+  calendar: SourceCalendar,
+  integration: Integration,
+): string[] {
+  if (!integration?.settings)
+    return [];
+
+  const hasSelectCalendars = hasCapability(integration, "select_calendars");
+
+  if (hasSelectCalendars) {
+    const calendars = integration.settings.calendars;
+    if (Array.isArray(calendars)) {
+      const calendarConfig = calendars.find((c): c is CalendarConfig => {
+        return (
+          typeof c === "object"
+          && c !== null
+          && "id" in c
+          && c.id === calendar.calendarId
+        );
+      });
+      if (calendarConfig?.user) {
+        return Array.isArray(calendarConfig.user)
+          ? calendarConfig.user.filter(
+              (id): id is string => typeof id === "string",
+            )
+          : [];
+      }
+    }
+    return [];
+  }
+
+  const integrationUserIds = integration.settings.user;
+  return Array.isArray(integrationUserIds)
+    ? integrationUserIds.filter((id): id is string => typeof id === "string")
+    : [];
+}
+
+function getUsersFromIds(userIds: string[]): Array<{
+  id: string;
+  name: string;
+  avatar?: string | null;
+  color?: string | null;
+}> {
+  if (!users.value || userIds.length === 0)
+    return [];
+
+  const result: Array<{
+    id: string;
+    name: string;
+    avatar?: string | null;
+    color?: string | null;
+  }> = [];
+  for (const userId of userIds) {
+    const user = users.value.find(u => u.id === userId);
+    if (user) {
+      result.push({
+        id: user.id,
+        name: user.name,
+        avatar: user.avatar ?? undefined,
+        color: user.color ?? undefined,
+      });
+    }
+  }
+  return result;
+}
+
+function getCalendarUsers(calendar: SourceCalendar) {
+  if (!props.integrations)
+    return null;
+
+  const integration = props.integrations.find(
+    i => i.id === calendar.integrationId,
+  );
+  if (!integration)
+    return null;
+
+  const userIds = getCalendarUserIds(calendar, integration);
+  if (userIds.length === 0)
+    return null;
+
+  const user = users.value?.find(u => userIds.includes(u.id));
+  return user || null;
+}
+
+async function getCalendarEventUsers(calendar: SourceCalendar): Promise<
+  Array<{
+    id: string;
+    name: string;
+    avatar?: string | null;
+    color?: string | null;
+  }>
+> {
+  if (calendar.integrationId === "" || calendar.calendarId === "local") {
+    if (!calendar.eventId)
+      return [];
+
+    try {
+      const event = await $fetch<CalendarEvent>(
+        `/api/calendar-events/${calendar.eventId}`,
+      );
+      return event.users || [];
+    }
+    catch (error) {
+      consola.warn(
+        "CalendarEventDialog: Failed to fetch local event users:",
+        error,
+      );
+      return [];
+    }
+  }
+
+  if (!props.integrations)
+    return [];
+
+  const integration = props.integrations.find(
+    i => i.id === calendar.integrationId,
+  );
+  if (!integration)
+    return [];
+
+  const userIds = getCalendarUserIds(calendar, integration);
+  return getUsersFromIds(userIds);
+}
+
+function supportsUserSelection(calendar: SourceCalendar): boolean {
+  if (calendar.integrationId === "" || calendar.calendarId === "local")
+    return true;
+
+  if (!props.integrations)
+    return false;
+
+  const integration = props.integrations.find(
+    i => i.id === calendar.integrationId,
+  );
+  return hasCapability(integration, "select_users");
+}
+
+async function loadCalendarEventUsers() {
+  calendarEventUsers.value.clear();
+  if (eventSourceCalendars.value.length > 0) {
+    await Promise.all(
+      eventSourceCalendars.value.map(async (calendar) => {
+        const calendarKey = `${calendar.integrationId}-${calendar.calendarId}`;
+        const users = await getCalendarEventUsers(calendar);
+        calendarEventUsers.value.set(calendarKey, users);
+      }),
+    );
+  }
+}
+
+function processIntegrationForPicker(integration: Integration): {
+  id: string;
+  name: string;
+  calendars: CalendarConfig[];
+  supportsSelectCalendars: boolean;
+} | null {
+  const capabilities = getIntegrationCapabilities(integration.service, ["calendar"]);
+  const hasAddEvents = capabilities.includes("add_events");
+  const hasSelectCalendars = capabilities.includes("select_calendars");
+
+  if (!hasAddEvents)
+    return null;
+
+  const settingsCalendars = Array.isArray(integration.settings?.calendars)
+    ? (integration.settings.calendars as CalendarConfig[])
+    : [];
+  const integrationEnabled = integration.enabled ?? false;
+
+  const calendars = settingsCalendars.map(cal => ({
+    ...cal,
+    enabled: integrationEnabled && (cal.enabled ?? false),
+  }));
+
+  const hasEnabledCalendars = calendars.some(
+    cal => cal.accessRole === "write" && cal.enabled,
+  );
+
+  if (!hasSelectCalendars || hasEnabledCalendars) {
+    return {
+      id: integration.id,
+      name: integration.name || `${integration.service} Calendar`,
+      calendars,
+      supportsSelectCalendars: hasSelectCalendars,
+    };
+  }
+
+  return null;
+}
+
+async function setupEventDialog() {
+  if (eventSourceCalendars.value.length > 0) {
+    await loadCalendarEventUsers();
+  }
+
+  if ((!props.event || !props.event.id) && props.integrations) {
+    availableIntegrations.value = [];
+    const integrations = props.integrations as Integration[];
+
+    const processedIntegrations = await Promise.all(
+      integrations.map(integration =>
+        processIntegrationForPicker(integration),
+      ),
+    );
+
+    availableIntegrations.value = processedIntegrations.filter(
+      (
+        integration,
+      ): integration is {
+        id: string;
+        name: string;
+        calendars: CalendarConfig[];
+        supportsSelectCalendars: boolean;
+      } => integration !== null,
+    );
+
+    selectedIntegrationId.value = "local";
+    selectedCalendarId.value = null;
+  }
+
+  await fetchUsers();
+}
+
+function isDateSameOrAfter(a: DateValue, b: DateValue) {
+  if (a.year !== b.year)
+    return a.year > b.year;
+  if (a.month !== b.month)
+    return a.month > b.month;
+  return a.day >= b.day;
+}
+
+function isDateSameOrBefore(a: DateValue, b: DateValue) {
+  if (a.year !== b.year)
+    return a.year < b.year;
+  if (a.month !== b.month)
+    return a.month < b.month;
+  return a.day <= b.day;
+}
+
+function isSameCalendarDay(a: DateValue, b: DateValue) {
+  return a.year === b.year && a.month === b.month && a.day === b.day;
+}
+
+function handleAllDayToggle() {
+  if (!allDay.value) {
+    const currentTime = getCurrentTime12Hour();
+    startHour.value = currentTime.hour;
+    startMinute.value = currentTime.minute;
+    startAmPm.value = currentTime.amPm;
+
+    const endTime = addMinutes(
+      startHour.value,
+      startMinute.value,
+      startAmPm.value,
+      30,
+    );
+    endHour.value = endTime.hour;
+    endMinute.value = endTime.minute;
+    endAmPm.value = endTime.amPm;
+  }
+}
 
 function resetForm() {
   title.value = "";
@@ -1210,22 +1181,19 @@ function generateICalEvent(start: Date, end: Date): ICalEvent {
   return event;
 }
 
-function getIntegrationCapabilities(
+function getCalendarCapabilities(
   integration: Integration | null | undefined,
 ): string[] {
   if (!integration)
     return [];
-  const config = integrationRegistry.get(
-    `${integration.type}:${integration.service}`,
-  );
-  return config?.capabilities || [];
+  return getIntegrationCapabilities(integration.service, ["calendar"]);
 }
 
 function hasCapability(
   integration: Integration | null | undefined,
   capability: string,
 ): boolean {
-  const capabilities = getIntegrationCapabilities(integration);
+  const capabilities = getCalendarCapabilities(integration);
   return capabilities.includes(capability);
 }
 
@@ -1235,7 +1203,7 @@ function getIntegrationCapabilitiesById(
   if (!integrationId || !props.integrations)
     return [];
   const integration = props.integrations.find(i => i.id === integrationId);
-  return getIntegrationCapabilities(integration);
+  return getCalendarCapabilities(integration);
 }
 
 function getSelectedSourceCalendars(): SourceCalendar[] | undefined {
@@ -1454,10 +1422,9 @@ function buildEventData(start: Date, end: Date): CalendarEvent {
   const icalEvent = generateICalEvent(start, end);
   const sourceCalendars = getSelectedSourceCalendars();
 
-  const isExpandedEvent = props.event?.id?.includes("-");
-  const eventId = isExpandedEvent
-    ? props.event?.id.split("-")[0]
-    : props.event?.id || "";
+  const eventId = props.event?.id
+    ? getBaseCalendarEventId(props.event.id)
+    : "";
 
   return {
     id: eventId || "",
@@ -1545,10 +1512,7 @@ function handleDelete() {
     return;
   }
 
-  const isExpandedEvent = props.event.id.includes("-");
-  const eventId = isExpandedEvent
-    ? props.event.id.split("-")[0]
-    : props.event.id;
+  const eventId = getBaseCalendarEventId(props.event.id);
 
   if (!eventId) {
     error.value = "Invalid event ID";
@@ -1822,138 +1786,24 @@ function handleDelete() {
             class="space-y-6"
             :class="{ 'col-start-2 row-start-1 row-span-2': isWideLandscape }"
           >
-            <div class="flex gap-4">
-              <div class="w-1/2 space-y-2">
-                <label class="block text-sm font-medium text-highlighted">Start Date</label>
-                <UPopover>
-                  <UButton
-                    color="neutral"
-                    variant="subtle"
-                    icon="i-lucide-calendar"
-                    class="w-full justify-between"
-                    :disabled="isReadOnly"
-                  >
-                    <NuxtTime
-                      v-if="startDate"
-                      :datetime="startDate.toDate(getLocalTimeZone())"
-                      year="numeric"
-                      month="short"
-                      day="numeric"
-                    />
-                    <span v-else>Select a date</span>
-                  </UButton>
-                  <template #content>
-                    <GlobalDatePicker
-                      :model-value="(startDate as DateValue)"
-                      :disabled="isReadOnly"
-                      @update:model-value="
-                        (value) => {
-                          if (value) startDate = value as DateValue;
-                        }
-                      "
-                    />
-                  </template>
-                </UPopover>
-              </div>
-              <div v-if="!allDay" class="w-1/2 space-y-2">
-                <label class="block text-sm font-medium text-highlighted">Start Time</label>
-                <div class="flex gap-2">
-                  <USelect
-                    v-model="startHour"
-                    :items="hourOptions"
-                    option-attribute="label"
-                    value-attribute="value"
-                    class="flex-1"
-                    :ui="{ base: 'flex-1' }"
-                    :disabled="isReadOnly"
-                  />
-                  <USelect
-                    v-model="startMinute"
-                    :items="minuteOptions"
-                    option-attribute="label"
-                    value-attribute="value"
-                    class="flex-1"
-                    :ui="{ base: 'flex-1' }"
-                    :disabled="isReadOnly"
-                  />
-                  <USelect
-                    v-model="startAmPm"
-                    :items="amPmOptions"
-                    option-attribute="label"
-                    value-attribute="value"
-                    class="flex-1"
-                    :ui="{ base: 'flex-1' }"
-                    :disabled="isReadOnly"
-                  />
-                </div>
-              </div>
-            </div>
-            <div class="flex gap-4">
-              <div class="w-1/2 space-y-2">
-                <label class="block text-sm font-medium text-highlighted">End Date</label>
-                <UPopover>
-                  <UButton
-                    color="neutral"
-                    variant="subtle"
-                    icon="i-lucide-calendar"
-                    class="w-full justify-between"
-                    :disabled="isReadOnly"
-                  >
-                    <NuxtTime
-                      v-if="endDate"
-                      :datetime="endDate.toDate(getLocalTimeZone())"
-                      year="numeric"
-                      month="short"
-                      day="numeric"
-                    />
-                    <span v-else>Select a date</span>
-                  </UButton>
-                  <template #content>
-                    <GlobalDatePicker
-                      :model-value="(endDate as DateValue)"
-                      :disabled="isReadOnly"
-                      @update:model-value="
-                        (value) => {
-                          if (value) endDate = value as DateValue;
-                        }
-                      "
-                    />
-                  </template>
-                </UPopover>
-              </div>
-              <div v-if="!allDay" class="w-1/2 space-y-2">
-                <label class="block text-sm font-medium text-highlighted">End Time</label>
-                <div class="flex gap-2">
-                  <USelect
-                    v-model="endHour"
-                    :items="hourOptions"
-                    option-attribute="label"
-                    value-attribute="value"
-                    class="flex-1"
-                    :ui="{ base: 'flex-1' }"
-                    :disabled="isReadOnly"
-                  />
-                  <USelect
-                    v-model="endMinute"
-                    :items="minuteOptions"
-                    option-attribute="label"
-                    value-attribute="value"
-                    class="flex-1"
-                    :ui="{ base: 'flex-1' }"
-                    :disabled="isReadOnly"
-                  />
-                  <USelect
-                    v-model="endAmPm"
-                    :items="amPmOptions"
-                    option-attribute="label"
-                    value-attribute="value"
-                    class="flex-1"
-                    :ui="{ base: 'flex-1' }"
-                    :disabled="isReadOnly"
-                  />
-                </div>
-              </div>
-            </div>
+            <CalendarDateTimeField
+              v-model:date="startDate"
+              v-model:hour="startHour"
+              v-model:minute="startMinute"
+              v-model:period="startAmPm"
+              label="Start"
+              :show-time="!allDay"
+              :disabled="isReadOnly"
+            />
+            <CalendarDateTimeField
+              v-model:date="endDate"
+              v-model:hour="endHour"
+              v-model:minute="endMinute"
+              v-model:period="endAmPm"
+              label="End"
+              :show-time="!allDay"
+              :disabled="isReadOnly"
+            />
             <div class="flex items-center gap-2">
               <UCheckbox
                 v-model="allDay"

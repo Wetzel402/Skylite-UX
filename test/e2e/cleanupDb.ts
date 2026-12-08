@@ -55,11 +55,20 @@ const SHOPPING_LIST_NAMES = [
   "List to Delete",
 ] as const;
 
-export async function cleanupE2eDb(): Promise<void> {
-  if (!process.env.DATABASE_URL) {
+export function resolveE2eDatabaseUrl(options: {
+  env?: Record<string, unknown>;
+} = {}): string | undefined {
+  const fromOptions = options.env?.DATABASE_URL;
+  if (typeof fromOptions === "string" && fromOptions.length > 0)
+    return fromOptions;
+  return process.env.DATABASE_URL;
+}
+
+export async function cleanupE2eDb(databaseUrl = process.env.DATABASE_URL): Promise<void> {
+  if (!databaseUrl) {
     return;
   }
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
   try {
     const eventDeleted = await prisma.calendarEvent.deleteMany({
       where: {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { JsonObject, JsonValue } from "type-fest";
 
+import { createReusableTemplate } from "@vueuse/core";
+
 import type { CreateIntegrationInput, Integration } from "~/types/database";
 import type {
   ConnectionTestResult,
@@ -9,8 +11,18 @@ import type {
 
 import { generateUniqueName } from "~/composables/useIntegrations";
 import { useUsers } from "~/composables/useUsers";
-import { integrationRegistry } from "~/types/integrations";
-import "~/integrations/google_calendar/types";
+import { getErrorMessage } from "~/types/errors";
+import {
+  clearPendingOAuthIntegrationId,
+  getIntegrationCapabilities,
+  getIntegrationTypeIcon,
+  getIntegrationTypeLabel,
+  integrationNeedsReauth,
+  integrationRegistry,
+  isIconName,
+  readPendingOAuthIntegrationId,
+  writePendingOAuthIntegrationId,
+} from "~/types/integrations";
 
 const props = defineProps<{
   integration: Integration | null;
@@ -28,47 +40,56 @@ const emit = defineEmits<{
 }>();
 
 const { isWideLandscape, dialogPanelClass, dialogBarClass } = useAppLayout();
-const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
+const { users, fetchUsers } = useUsers();
 
+const [DefineServiceIcon, ReuseServiceIcon] = createReusableTemplate<{ icon: string; label: string; sizeClass: string }>();
 const INTEGRATION_COLUMN_FIELDS = ["apiKey", "baseUrl"];
 
 const show = ref(false);
-
 const name = ref("");
-const type = ref<string>("");
 const service = ref("");
+const types = ref<string[]>([]);
 const enabled = ref(true);
 const error = ref<string | null>(null);
 const isSaving = ref(false);
-
 const settingsData = ref<Record<string, string | string[] | boolean>>({});
+const pendingOAuthIntegrationId = ref<string | null>(null);
+const formSessionId = ref(0);
 
+const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 const isTestingConnection = computed(() => {
   return (
     props.connectionTestResult?.isLoading
     || (isSaving.value && !props.connectionTestResult)
   );
 });
-
-const integrationNeedsReauth = computed(() => {
-  const settings = props.integration?.settings as
-    | { needsReauth?: boolean }
-    | undefined;
-  return Boolean(settings?.needsReauth);
+const needsReauth = computed(() => integrationNeedsReauth(props.integration));
+const currentIntegrationConfig = computed(() =>
+  service.value ? integrationRegistry.get(service.value) : undefined,
+);
+const setupNeedsReauth = computed(() => {
+  const config = currentIntegrationConfig.value;
+  return Boolean(
+    needsReauth.value
+    && config?.startOAuth
+    && getIntegrationCapabilities(config).includes("oauth"),
+  );
 });
-
-const currentIntegrationConfig = computed(() => {
-  if (!type.value || !service.value)
-    return null;
-  return integrationRegistry.get(`${type.value}:${service.value}`);
-});
-
+const serviceOptions = computed(() => Array.from(integrationRegistry.values()));
+const typeItems = computed(() =>
+  (currentIntegrationConfig.value?.types ?? []).map(({ type }): { value: string; label: string; typeIcon: string; disabled: boolean } => ({
+    value: type,
+    label: getIntegrationTypeLabel(type),
+    typeIcon: getIntegrationTypeIcon(type),
+    disabled: types.value.length === 1 && types.value.includes(type),
+  })),
+);
 const settingsFields = computed((): IntegrationSettingsField[] => {
   const config = currentIntegrationConfig.value;
   if (!config)
     return [];
 
-  const hasCalendarSelect = config.capabilities.includes("select_calendars");
+  const hasCalendarSelect = getIntegrationCapabilities(config).includes("select_calendars");
 
   if (hasCalendarSelect) {
     return config.settingsFields.filter(
@@ -79,37 +100,6 @@ const settingsFields = computed((): IntegrationSettingsField[] => {
   return config.settingsFields;
 });
 
-const availableTypes = computed(() => {
-  const types = new Set<string>();
-  integrationRegistry.forEach((config) => {
-    types.add(config.type);
-  });
-
-  return Array.from(types).map(type => ({
-    label: type.charAt(0).toUpperCase() + type.slice(1),
-    value: type,
-  }));
-});
-
-const availableServices = computed(() => {
-  if (!type.value)
-    return [];
-
-  const services = new Set<string>();
-  integrationRegistry.forEach((config) => {
-    if (config.type === type.value) {
-      services.add(config.service);
-    }
-  });
-
-  return Array.from(services).map(service => ({
-    label: service.charAt(0).toUpperCase() + service.slice(1),
-    value: service,
-  }));
-});
-
-const { users, fetchUsers } = useUsers();
-
 onMounted(() => {
   fetchUsers();
 });
@@ -117,72 +107,22 @@ onMounted(() => {
 watch(
   () => props.isOpen,
   async (isOpen) => {
-    if (isOpen) {
-      await fetchUsers();
-    }
-  },
-);
-
-function initializeSettingsData() {
-  const initialData: Record<string, string | string[] | boolean> = {};
-  settingsFields.value.forEach((field: IntegrationSettingsField) => {
-    if (field.type === "color") {
-      initialData[field.key] = field.placeholder || "#06b6d4";
-    }
-    else if (field.type === "boolean") {
-      if (field.key === "useUserColors") {
-        initialData[field.key] = false;
-      }
-      else {
-        initialData[field.key] = false;
-      }
-    }
-    else if (field.key === "user") {
-      initialData[field.key] = [];
-    }
-    else {
-      initialData[field.key] = "";
-    }
-  });
-  settingsData.value = initialData;
-}
-
-watch(
-  () => props.isOpen,
-  (isOpen) => {
-    if (isOpen) {
-      if (availableTypes.value.length > 0) {
-        const firstType = availableTypes.value[0];
-        if (firstType) {
-          type.value = firstType.value;
-        }
-      }
-    }
-    else {
+    if (!isOpen) {
       resetForm();
+      return;
     }
+    await fetchUsers();
+    if (!props.integration?.id)
+      pendingOAuthIntegrationId.value = readPendingOAuthIntegrationId();
   },
 );
-
-watch(type, (_newType) => {
-  if (props.integration?.id) {
-    return;
-  }
-
-  service.value = "";
-
-  if (availableServices.value.length > 0) {
-    const firstService = availableServices.value[0];
-    if (firstService) {
-      service.value = firstService.value;
-    }
-  }
-});
 
 watch(service, () => {
   if (!props.integration?.id || Object.keys(settingsData.value).length === 0) {
     initializeSettingsData();
   }
+  if (!props.integration?.id)
+    types.value = (currentIntegrationConfig.value?.types ?? []).map(({ type }) => type);
 });
 
 watch(
@@ -191,8 +131,8 @@ watch(
     if (newIntegration) {
       nextTick(() => {
         name.value = newIntegration.name || "";
-        type.value = newIntegration.type || "";
         service.value = newIntegration.service || "";
+        types.value = [...newIntegration.types];
         enabled.value = newIntegration.enabled;
         error.value = null;
 
@@ -242,16 +182,55 @@ watch(
   { deep: true },
 );
 
+function initializeSettingsData() {
+  const initialData: Record<string, string | string[] | boolean> = {};
+  settingsFields.value.forEach((field: IntegrationSettingsField) => {
+    if (field.type === "color") {
+      initialData[field.key] = field.placeholder || "#06b6d4";
+    }
+    else if (field.type === "boolean") {
+      if (field.key === "useUserColors") {
+        initialData[field.key] = false;
+      }
+      else {
+        initialData[field.key] = false;
+      }
+    }
+    else if (field.key === "user") {
+      initialData[field.key] = [];
+    }
+    else {
+      initialData[field.key] = "";
+    }
+  });
+  settingsData.value = initialData;
+}
+
 function resetForm() {
+  formSessionId.value++;
   name.value = "";
-  const firstType = availableTypes.value[0];
-  type.value = firstType ? firstType.value : "";
   service.value = "";
+  types.value = [];
   enabled.value = true;
   error.value = null;
   isSaving.value = false;
   show.value = false;
+  pendingOAuthIntegrationId.value = null;
   initializeSettingsData();
+}
+
+function rememberPendingOAuthIntegrationId(id: string) {
+  pendingOAuthIntegrationId.value = id;
+  writePendingOAuthIntegrationId(id);
+}
+
+function retainPendingOAuthIntegrationId(id: string, sessionId: number) {
+  if (sessionId === formSessionId.value) {
+    rememberPendingOAuthIntegrationId(id);
+    return;
+  }
+  if (!readPendingOAuthIntegrationId())
+    writePendingOAuthIntegrationId(id);
 }
 
 function getFieldPlaceholder(field: IntegrationSettingsField): string {
@@ -268,14 +247,20 @@ function getFieldPlaceholder(field: IntegrationSettingsField): string {
 }
 
 async function handleSave() {
-  if (!type.value || !service.value) {
-    error.value = "Integration type and service are required";
+  if (isSaving.value)
     return;
-  }
 
   const config = currentIntegrationConfig.value;
   if (!config) {
-    error.value = "Invalid integration type or service";
+    error.value = "Choose a service to connect";
+    return;
+  }
+
+  const selectedTypes = config.types
+    .map(({ type }) => type)
+    .filter(type => types.value.includes(type));
+  if (selectedTypes.length === 0) {
+    error.value = "Select at least one feature";
     return;
   }
 
@@ -293,6 +278,7 @@ async function handleSave() {
     }
   }
 
+  const sessionId = formSessionId.value;
   isSaving.value = true;
   error.value = null;
 
@@ -300,7 +286,7 @@ async function handleSave() {
     const integrationName
       = name.value.trim()
         || generateUniqueName(
-          service.value.charAt(0).toUpperCase() + service.value.slice(1),
+          config.defaultName ?? config.label,
           props.existingIntegrations.map(integration => integration.name),
         );
 
@@ -309,7 +295,7 @@ async function handleSave() {
     };
     for (const key of INTEGRATION_COLUMN_FIELDS)
       delete settings[key];
-    for (const field of currentIntegrationConfig.value?.settingsFields ?? []) {
+    for (const field of config.settingsFields) {
       if (INTEGRATION_COLUMN_FIELDS.includes(field.key))
         continue;
       const v = settingsData.value[field.key];
@@ -322,10 +308,9 @@ async function handleSave() {
       else
         settings[field.key] = (typeof v === "string" ? v : (field.placeholder as string) ?? "") as string;
     }
-
     const integrationData: CreateIntegrationInput = {
       name: integrationName,
-      type: type.value,
+      types: selectedTypes,
       service: service.value,
       apiKey: null as string | null,
       baseUrl: null as string | null,
@@ -334,32 +319,59 @@ async function handleSave() {
       settings,
     };
 
-    const config = currentIntegrationConfig.value;
     const existingId = props.integration?.id;
 
     if (
-      config?.capabilities.includes("oauth")
-      && (!existingId || integrationNeedsReauth.value)
+      config.startOAuth
+      && getIntegrationCapabilities(config).includes("oauth")
+      && (!existingId || needsReauth.value)
     ) {
-      await startGoogleOAuth(
-        settingsData.value.clientId?.toString() || "",
-        existingId
-          ? { ...integrationData, id: existingId, integrationId: existingId }
-          : integrationData,
-      );
+      const oauthBody = { ...integrationData, settings: { ...settings, needsReauth: true } };
+      let integrationId = existingId
+        ?? pendingOAuthIntegrationId.value
+        ?? readPendingOAuthIntegrationId();
+      if (integrationId) {
+        try {
+          await $fetch(`/api/integrations/${integrationId}`, { method: "PUT", body: oauthBody });
+        }
+        catch (putError) {
+          const notFound = Boolean(
+            putError
+            && typeof putError === "object"
+            && "statusCode" in putError
+            && putError.statusCode === 404,
+          );
+          if (!notFound)
+            throw putError;
+          if (sessionId !== formSessionId.value)
+            return;
+          clearPendingOAuthIntegrationId();
+          pendingOAuthIntegrationId.value = null;
+          integrationId = null;
+        }
+      }
+      if (!integrationId) {
+        const created = await $fetch<Integration>("/api/integrations", { method: "POST", body: oauthBody });
+        integrationId = created.id;
+      }
+      retainPendingOAuthIntegrationId(integrationId, sessionId);
+      if (sessionId !== formSessionId.value)
+        return;
+      await refreshNuxtData("integrations");
+      if (sessionId !== formSessionId.value)
+        return;
+      await config.startOAuth(integrationId, settings);
       return;
     }
 
+    const apiKeyValue = settingsData.value.apiKey?.toString().trim();
+    const baseUrlValue = settingsData.value.baseUrl?.toString().trim();
+
     if (!props.integration?.id) {
-      integrationData.apiKey
-        = settingsData.value.apiKey?.toString().trim() || "";
-      integrationData.baseUrl
-        = settingsData.value.baseUrl?.toString().trim() || "";
+      integrationData.apiKey = apiKeyValue || "";
+      integrationData.baseUrl = baseUrlValue || "";
     }
     else {
-      const apiKeyValue = settingsData.value.apiKey?.toString().trim();
-      const baseUrlValue = settingsData.value.baseUrl?.toString().trim();
-
       if (apiKeyValue) {
         integrationData.apiKey = apiKeyValue;
       }
@@ -371,60 +383,13 @@ async function handleSave() {
     emit("save", integrationData);
   }
   catch (err) {
-    error.value
-      = err instanceof Error ? err.message : "Failed to save integration";
+    if (sessionId === formSessionId.value)
+      error.value = getErrorMessage(err, "Failed to save integration");
   }
   finally {
-    isSaving.value = false;
+    if (sessionId === formSessionId.value)
+      isSaving.value = false;
   }
-}
-
-const GOOGLE_IDENTITY_SCRIPT = "https://accounts.google.com/gsi/client";
-
-function loadGoogleIdentityScript(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (document.querySelector(`script[src="${GOOGLE_IDENTITY_SCRIPT}"]`)) {
-      resolve();
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = GOOGLE_IDENTITY_SCRIPT;
-    script.async = true;
-    script.defer = true;
-    script.onload = () => resolve();
-    script.onerror = () =>
-      reject(new Error(`Failed to load script: ${GOOGLE_IDENTITY_SCRIPT}`));
-    document.head.appendChild(script);
-  });
-}
-
-async function startGoogleOAuth(
-  clientId: string,
-  integrationData: Record<string, unknown>,
-) {
-  await loadGoogleIdentityScript();
-
-  if (!window.google) {
-    throw new Error("Google Identity Services not loaded");
-  }
-
-  const redirectUri = `${window.location.origin}/api/integrations/google_calendar/callback`;
-  const state = encodeURIComponent(
-    JSON.stringify({ ...integrationData, redirectUri }),
-  );
-
-  window.google.accounts.oauth2
-    .initCodeClient({
-      client_id: clientId,
-      scope: "https://www.googleapis.com/auth/calendar",
-      ux_mode: "redirect",
-      redirect_uri: redirectUri,
-      state,
-      access_type: "offline",
-      prompt: "consent",
-    })
-    .requestCode();
 }
 
 function handleDelete() {
@@ -432,9 +397,35 @@ function handleDelete() {
     emit("delete", props.integration.id);
   }
 }
+
+async function handleOpenSetup() {
+  if (!props.integration?.id)
+    return;
+  if (setupNeedsReauth.value) {
+    await handleSave();
+    return;
+  }
+  emit("openSetup", props.integration.id);
+  emit("close");
+}
 </script>
 
 <template>
+  <DefineServiceIcon v-slot="{ icon, label, sizeClass }">
+    <UIcon
+      v-if="isIconName(icon)"
+      :name="icon"
+      class="text-highlighted"
+      :class="sizeClass"
+    />
+    <img
+      v-else
+      :src="icon"
+      :alt="`${label} icon`"
+      :class="sizeClass"
+      style="object-fit: contain"
+    >
+  </DefineServiceIcon>
   <div
     v-if="isOpen"
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/50"
@@ -513,7 +504,7 @@ function handleDelete() {
         </div>
 
         <div
-          v-if="integration?.id && integrationNeedsReauth"
+          v-if="integration?.id && needsReauth"
           class="bg-warning/10 text-warning rounded-md px-3 py-2 text-sm"
           :class="{ 'col-span-2': isWideLandscape }"
         >
@@ -554,40 +545,78 @@ function handleDelete() {
           </div>
         </div>
 
-        <template v-if="!integration?.id">
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-highlighted">Integration Type *</label>
-            <USelect
-              v-model="type"
-              :items="availableTypes"
-              class="w-full"
-            />
+        <div
+          v-if="!currentIntegrationConfig"
+          class="space-y-2"
+          :class="{ 'col-span-2': isWideLandscape }"
+        >
+          <label class="block text-sm font-medium text-highlighted">Choose a service</label>
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-3">
+            <button
+              v-for="option in serviceOptions"
+              :key="option.service"
+              type="button"
+              class="flex flex-col items-center gap-2 p-4 rounded-lg border border-default bg-muted transition-colors hover:border-primary hover:bg-primary/10"
+              @click="service = option.service"
+            >
+              <ReuseServiceIcon
+                :icon="option.icon"
+                :label="option.label"
+                size-class="h-8 w-8"
+              />
+              <span class="text-sm font-medium text-highlighted text-center">
+                {{ option.label }}
+              </span>
+              <span class="flex gap-1 text-muted">
+                <UIcon
+                  v-for="typeConfig in option.types"
+                  :key="typeConfig.type"
+                  :name="getIntegrationTypeIcon(typeConfig.type)"
+                  class="size-4"
+                />
+              </span>
+            </button>
           </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-highlighted">Service *</label>
-            <USelect
-              v-model="service"
-              :items="availableServices"
-              class="w-full"
-            />
-          </div>
-        </template>
-
-        <div class="space-y-2">
-          <label class="block text-sm font-medium text-highlighted">Integration Name</label>
-          <UInput
-            v-model="name"
-            placeholder="Jane's Integration"
-            class="w-full"
-            :ui="{ base: 'w-full' }"
-          />
-          <p class="text-sm text-muted">
-            Optional: If not provided, a name will be generated.
-          </p>
         </div>
 
-        <template v-if="currentIntegrationConfig">
+        <template v-else>
+          <div
+            v-if="!integration?.id"
+            class="flex items-center gap-3 p-3 rounded-lg border border-default bg-muted"
+          >
+            <ReuseServiceIcon
+              :icon="currentIntegrationConfig.icon"
+              :label="currentIntegrationConfig.label"
+              size-class="h-6 w-6"
+            />
+            <span class="flex-1 font-medium text-highlighted">
+              {{ currentIntegrationConfig.label }}
+            </span>
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              icon="i-lucide-arrow-left"
+              :disabled="isSaving"
+              @click="service = ''"
+            >
+              Change
+            </UButton>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-sm font-medium text-highlighted">Integration Name</label>
+            <UInput
+              v-model="name"
+              placeholder="Jane's Integration"
+              class="w-full"
+              :ui="{ base: 'w-full' }"
+            />
+            <p class="text-sm text-muted">
+              Optional: If not provided, a name will be generated.
+            </p>
+          </div>
+
           <div
             v-for="field in settingsFields"
             :key="field.key"
@@ -674,27 +703,41 @@ function handleDelete() {
               {{ field.description }}
             </p>
           </div>
-        </template>
 
-        <UButton
-          v-if="integration?.id && currentIntegrationConfig?.setupDialog"
-          color="primary"
-          variant="outline"
-          icon="i-lucide-settings"
-          class="w-full"
-          @click="
-            emit('openSetup', integration.id);
-            emit('close');
-          "
-        >
-          {{ currentIntegrationConfig.setupDialogLabel ?? 'Configure' }}
-        </UButton>
-
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <UCheckbox v-model="enabled" label="Enable integration" />
+          <div v-if="typeItems.length > 1" class="space-y-2">
+            <label class="block text-sm font-medium text-highlighted">Use this integration for</label>
+            <UCheckboxGroup
+              v-model="types"
+              :items="typeItems"
+            >
+              <template #label="{ item }">
+                <span class="inline-flex items-center gap-1.5">
+                  <UIcon :name="item.typeIcon" class="size-4" />
+                  {{ item.label }}
+                </span>
+              </template>
+            </UCheckboxGroup>
           </div>
-        </div>
+
+          <UButton
+            v-if="integration?.id && currentIntegrationConfig.setupDialog"
+            color="primary"
+            variant="outline"
+            :icon="setupNeedsReauth ? 'i-lucide-key-round' : 'i-lucide-settings'"
+            class="w-full"
+            :loading="setupNeedsReauth && (isTestingConnection || isSaving)"
+            :disabled="isTestingConnection || isSaving"
+            @click="handleOpenSetup"
+          >
+            {{ setupNeedsReauth ? `Re-authorize to ${currentIntegrationConfig.setupDialogLabel ?? 'Configure'}` : (currentIntegrationConfig.setupDialogLabel ?? 'Configure') }}
+          </UButton>
+
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <UCheckbox v-model="enabled" label="Enable integration" />
+            </div>
+          </div>
+        </template>
       </form>
 
       <div
@@ -721,11 +764,11 @@ function handleDelete() {
           </UButton>
           <UButton
             color="primary"
-            :loading="isTestingConnection"
-            :disabled="isTestingConnection"
+            :loading="isTestingConnection || isSaving"
+            :disabled="isTestingConnection || isSaving || !currentIntegrationConfig"
             @click="handleSave"
           >
-            {{ isTestingConnection ? "Saving..." : "Save" }}
+            {{ isTestingConnection || isSaving ? "Saving..." : "Save" }}
           </UButton>
         </div>
       </div>

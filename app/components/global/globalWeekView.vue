@@ -4,28 +4,49 @@ import type { ComponentPublicInstance } from "vue";
 import { createReusableTemplate, useElementSize } from "@vueuse/core";
 import { addDays } from "date-fns";
 
-import type { CalendarEvent } from "~/types/calendar";
+import type { CalendarEvent, CalendarEventSlots } from "~/types/calendar";
 
 import { useCalendar } from "~/composables/useCalendar";
 import { useStableDate } from "~/composables/useStableDate";
+import { getBaseCalendarEventId } from "~/types/calendar";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   events: CalendarEvent[];
   startDate?: Date;
   eventHeight?: number;
-}>();
+  emptyLabel?: string;
+  itemNoun?: string;
+}>(), {
+  emptyLabel: "No events",
+  itemNoun: "event",
+});
 
 const emit = defineEmits<{
   (e: "eventCreate", date: Date): void;
   (e: "eventClick", event: CalendarEvent, mouseEvent: MouseEvent): void;
 }>();
 
+const slots = defineSlots<CalendarEventSlots<MouseEvent>>();
+
 const { getStableDate } = useStableDate();
 const { isPortrait, isPhone, isLargeScreen } = useAppLayout();
+const {
+  isToday,
+  getAllEventsForDay,
+  handleEventClick: _handleEventClick,
+  getLocalWeekDays,
+  computedEventHeight: getEventHeight,
+} = useCalendar();
 const [DefineDayContent, DayContent] = createReusableTemplate<{
   day: Date;
   isFirst: boolean;
 }>();
+
+const EVENT_GAP = 4;
+const MORE_BUTTON_HEIGHT = 24;
+
+const sampleList = ref<HTMLElement | null>(null);
+const { height: listHeight } = useElementSize(sampleList);
 
 const gridClass = computed(() => {
   if (isPhone.value)
@@ -36,7 +57,6 @@ const gridClass = computed(() => {
     return "h-full grid-cols-4 grid-rows-[repeat(2,minmax(150px,1fr))]";
   return "grid-cols-4 grid-rows-2";
 });
-
 const cellClass = computed(() => {
   if (isPhone.value)
     return "min-h-[140px]";
@@ -44,23 +64,45 @@ const cellClass = computed(() => {
     return "min-h-0";
   return "h-[300px]";
 });
-
-const {
-  isToday,
-  getAllEventsForDay,
-  handleEventClick: _handleEventClick,
-  getLocalWeekDays,
-  getEventsForDateRange,
-  computedEventHeight: getEventHeight,
-} = useCalendar();
-
-const EVENT_GAP = 4;
-const MORE_BUTTON_HEIGHT = 24;
-
 const itemHeight = computed(() => getEventHeight("week", props.eventHeight));
+const weekStart = computed(() => {
+  const start = props.startDate || getStableDate();
+  return addDays(start, -start.getDay());
+});
+const nextWeekStart = computed(() => addDays(weekStart.value, 7));
+const weekDays = computed(() => getLocalWeekDays(weekStart.value));
+const nextWeekDays = computed(() => getLocalWeekDays(nextWeekStart.value));
+const firstRow = computed(() => weekDays.value.slice(0, 4));
+const secondRow = computed(() => {
+  const currentWeekDays = weekDays.value.slice(4, 7);
+  const nextWeekFirstDay = nextWeekDays.value[0];
+  if (!nextWeekFirstDay) {
+    return currentWeekDays;
+  }
+  return [...currentWeekDays, nextWeekFirstDay];
+});
+const eventsByDay = computed(
+  () =>
+    new Map(
+      [...firstRow.value, ...secondRow.value].map(day => [
+        day.toISOString(),
+        getAllEventsForDay(props.events, day),
+      ]),
+    ),
+);
+const nextWeekEventCount = computed(() => {
+  const uniqueEvents = new Set<string>();
 
-const sampleList = ref<HTMLElement | null>(null);
-const { height: listHeight } = useElementSize(sampleList);
+  nextWeekDays.value.forEach((day) => {
+    const dayEvents = getAllEventsForDay(props.events, day);
+    dayEvents.forEach((event) => {
+      const baseId = getBaseCalendarEventId(event.id);
+      uniqueEvents.add(baseId);
+    });
+  });
+
+  return uniqueEvents.size;
+});
 
 function setSampleList(
   el: Element | ComponentPublicInstance | null,
@@ -80,41 +122,6 @@ function getVisibleEvents(dayEvents: CalendarEvent[]) {
   return dayEvents.slice(0, Math.max(0, count));
 }
 
-const weekStart = computed(() => {
-  const start = props.startDate || getStableDate();
-  return addDays(start, -start.getDay());
-});
-
-const nextWeekStart = computed(() => addDays(weekStart.value, 7));
-
-const weekDays = computed(() => getLocalWeekDays(weekStart.value));
-
-const nextWeekDays = computed(() => getLocalWeekDays(nextWeekStart.value));
-
-const nextWeekEvents = computed(() =>
-  getEventsForDateRange(nextWeekStart.value, addDays(nextWeekStart.value, 6)),
-);
-
-const firstRow = computed(() => weekDays.value.slice(0, 4));
-const secondRow = computed(() => {
-  const currentWeekDays = weekDays.value.slice(4, 7);
-  const nextWeekFirstDay = nextWeekDays.value[0];
-  if (!nextWeekFirstDay) {
-    return currentWeekDays;
-  }
-  return [...currentWeekDays, nextWeekFirstDay];
-});
-
-const eventsByDay = computed(
-  () =>
-    new Map(
-      [...firstRow.value, ...secondRow.value].map(day => [
-        day.toISOString(),
-        getAllEventsForDay(props.events, day),
-      ]),
-    ),
-);
-
 function getDayEvents(day: Date): CalendarEvent[] {
   return eventsByDay.value.get(day.toISOString()) ?? [];
 }
@@ -122,20 +129,6 @@ function getDayEvents(day: Date): CalendarEvent[] {
 function handleEventClick(event: CalendarEvent, e: MouseEvent) {
   _handleEventClick(event, e, emit);
 }
-
-const nextWeekEventCount = computed(() => {
-  const uniqueEvents = new Set<string>();
-
-  nextWeekDays.value.forEach((day) => {
-    const dayEvents = getAllEventsForDay(nextWeekEvents.value, day);
-    dayEvents.forEach((event) => {
-      const baseId = event.id.split("-")[0] || event.id;
-      uniqueEvents.add(baseId);
-    });
-  });
-
-  return uniqueEvents.size;
-});
 
 function isLastDay(day: Date) {
   return day.toISOString() === nextWeekDays.value[0]?.toISOString();
@@ -147,18 +140,21 @@ function isLastDay(day: Date) {
     <div
       class="flex items-center justify-between p-2 border-b border-default flex-shrink-0"
     >
-      <div class="text-sm font-medium text-muted">
-        <NuxtTime :datetime="day" weekday="short" />
+      <div class="flex items-center gap-1">
+        <div class="text-sm font-medium text-muted">
+          <NuxtTime :datetime="day" weekday="short" />
+        </div>
+        <div
+          class="inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold"
+          :class="{
+            'bg-primary text-white': isToday(day),
+            'text-muted': !isToday(day),
+          }"
+        >
+          <NuxtTime :datetime="day" day="numeric" />
+        </div>
       </div>
-      <div
-        class="inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold"
-        :class="{
-          'bg-primary text-white': isToday(day),
-          'text-muted': !isToday(day),
-        }"
-      >
-        <NuxtTime :datetime="day" day="numeric" />
-      </div>
+      <slot name="day-header" :day="day" />
     </div>
     <div
       :ref="(el) => setSampleList(el, isFirst)"
@@ -170,13 +166,22 @@ function isLastDay(day: Date) {
         class="rounded shrink-0"
         :style="{ height: `${itemHeight}px` }"
       >
-        <CalendarEventItem
+        <slot
+          name="event"
           :event="event"
           view="week"
+          :compact="false"
           :current-day="day"
-          class="rounded h-full justify-center"
-          @click="(e) => handleEventClick(event, e)"
-        />
+          :on-click="(e: MouseEvent) => handleEventClick(event, e)"
+        >
+          <CalendarEventItem
+            :event="event"
+            view="week"
+            :current-day="day"
+            class="rounded h-full justify-center"
+            @click="(e) => handleEventClick(event, e)"
+          />
+        </slot>
       </div>
       <CalendarMoreEventsPopover
         v-if="getVisibleEvents(getDayEvents(day)).length < getDayEvents(day).length"
@@ -186,14 +191,18 @@ function isLastDay(day: Date) {
         view="week"
         :button-height="MORE_BUTTON_HEIGHT"
         @event-click="handleEventClick"
-      />
+      >
+        <template v-if="slots.event" #event="slotProps">
+          <slot name="event" v-bind="slotProps" />
+        </template>
+      </CalendarMoreEventsPopover>
       <div
         v-show="getDayEvents(day).length === 0"
         class="flex flex-col items-center justify-center gap-1 text-muted flex-1"
       >
         <UIcon name="i-lucide-calendar-off" class="w-6 h-6" />
         <span class="text-md text-muted">
-          {{ isToday(day) ? "No events today" : "No events" }}
+          {{ isToday(day) ? `${emptyLabel} today` : emptyLabel }}
         </span>
       </div>
     </div>
@@ -258,7 +267,7 @@ function isLastDay(day: Date) {
                   {{ nextWeekEventCount }}
                 </div>
                 <div class="text-xs opacity-75">
-                  {{ nextWeekEventCount === 1 ? "event" : "events" }}
+                  {{ nextWeekEventCount === 1 ? itemNoun : `${itemNoun}s` }}
                 </div>
               </div>
               <div class="text-xs text-center opacity-75">

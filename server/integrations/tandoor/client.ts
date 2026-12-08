@@ -1,9 +1,12 @@
 import { consola } from "consola";
 
 import type {
-  TandoorFood,
-  TandoorShoppingListEntry,
-  TandoorUnit,
+  TandoorMealPlan,
+  TandoorMealPlanInput,
+  TandoorMealType,
+  TandoorPaginated,
+  TandoorRecipe,
+  TandoorRecipeOverview,
 } from "./types";
 
 export class TandoorService {
@@ -15,7 +18,8 @@ export class TandoorService {
 
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const formattedEndpoint = path.startsWith("/") ? path : `/${path}`;
-    const url = `/api/integrations/tandoor${formattedEndpoint}?integrationId=${this.integrationId}`;
+    const separator = formattedEndpoint.includes("?") ? "&" : "?";
+    const url = `/api/integrations/tandoor${formattedEndpoint}${separator}integrationId=${this.integrationId}`;
 
     const headers = {
       "Content-Type": "application/json",
@@ -33,58 +37,84 @@ export class TandoorService {
       throw new Error(`Tandoor API error: ${response.status} ${response.statusText}`);
     }
 
-    return response.json();
+    const text = await response.text();
+    return (text ? JSON.parse(text) : null) as T;
   }
 
-  async getShoppingListEntries(): Promise<TandoorShoppingListEntry[]> {
-    const response = await this.request<TandoorShoppingListEntry[]>("/shopping-list-entry/");
-    return response;
+  async getMealTypes(): Promise<TandoorMealType[]> {
+    const mealTypes: TandoorMealType[] = [];
+    let page = 1;
+    let hasNext = false;
+    do {
+      const response = await this.request<TandoorPaginated<TandoorMealType>>(
+        `/meal-type/?page_size=100&page=${page}`,
+      );
+      if (!response?.results)
+        break;
+      mealTypes.push(...response.results);
+      hasNext = Boolean(response.next);
+      page++;
+    } while (hasNext);
+    return mealTypes;
   }
 
-  async getShoppingListEntry(id: number): Promise<TandoorShoppingListEntry> {
-    return await this.request<TandoorShoppingListEntry>(`/shopping-list-entry/${id}/`);
+  async getMealType(id: number): Promise<TandoorMealType> {
+    return await this.request<TandoorMealType>(`/meal-type/${id}/`);
   }
 
-  async createShoppingListEntry(data: {
-    food: { name: string };
-    unit?: { name: string };
-    amount: string;
-    list_recipe?: number;
-  }): Promise<TandoorShoppingListEntry> {
-    const response = await this.request<TandoorShoppingListEntry>("/shopping-list-entry/", {
+  async createMealType(data: { name: string; order: number; time: string }): Promise<TandoorMealType> {
+    return await this.request<TandoorMealType>("/meal-type/", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
       body: JSON.stringify(data),
     });
-    return response;
   }
 
-  async updateShoppingListEntry(id: number, data: {
-    amount?: string;
-    checked?: boolean;
-    order?: number;
-  }): Promise<TandoorShoppingListEntry> {
-    return await this.request<TandoorShoppingListEntry>(`/shopping-list-entry/${id}/`, {
+  async createMealPlan(data: TandoorMealPlanInput): Promise<TandoorMealPlan> {
+    return await this.request<TandoorMealPlan>("/meal-plan/", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getMealPlan(id: number): Promise<TandoorMealPlan> {
+    return await this.request<TandoorMealPlan>(`/meal-plan/${id}/`);
+  }
+
+  async updateMealPlan(id: number, data: Partial<TandoorMealPlanInput>): Promise<TandoorMealPlan> {
+    return await this.request<TandoorMealPlan>(`/meal-plan/${id}/`, {
       method: "PATCH",
       body: JSON.stringify(data),
     });
   }
 
-  async deleteShoppingListEntry(id: number): Promise<void> {
-    await this.request(`/shopping-list-entry/${id}/`, {
+  async deleteMealPlan(id: number): Promise<void> {
+    await this.request(`/meal-plan/${id}/`, {
       method: "DELETE",
     });
   }
 
-  async searchFoods(query: string): Promise<TandoorFood[]> {
-    const response = await this.request<{ results: TandoorFood[] }>(`/food/?search=${encodeURIComponent(query)}`);
-    return response.results;
+  async searchRecipes(query: string): Promise<TandoorRecipeOverview[]> {
+    const params = new URLSearchParams({ query, page_size: "20" });
+    const response = await this.request<TandoorPaginated<TandoorRecipeOverview>>(`/recipe/?${params.toString()}`);
+    return response?.results ?? [];
   }
 
-  async getUnits(): Promise<TandoorUnit[]> {
-    const response = await this.request<{ results: TandoorUnit[] }>("/unit/");
-    return response.results;
+  async getRandomRecipe(): Promise<TandoorRecipeOverview | null> {
+    const response = await this.request<TandoorPaginated<TandoorRecipeOverview>>("/recipe/?random=true&page_size=1");
+    return response?.results?.[0] ?? null;
+  }
+
+  async getRecipe(id: number): Promise<TandoorRecipe> {
+    return await this.request<TandoorRecipe>(`/recipe/${id}/`);
+  }
+
+  async addRecipeToShopping(recipeId: number, ingredientIds?: number[], servings?: number): Promise<void> {
+    await this.request(`/recipe/${recipeId}/shopping/`, {
+      method: "PUT",
+      body: JSON.stringify({
+        ...(ingredientIds ? { ingredients: ingredientIds } : {}),
+        ...(servings ? { servings } : {}),
+      }),
+    });
   }
 }
