@@ -1,8 +1,6 @@
-import { Prisma } from "@prisma/client";
-
 import prisma from "~/lib/prisma";
 
-import type { ICalEvent } from "../../integrations/iCal/types";
+import type { ICalEvent } from "../../../app/types/calendar";
 
 import { calculateNextDueDate } from "../../utils/rrule";
 
@@ -34,24 +32,32 @@ export default defineEventHandler(async (event) => {
     if (todo.recurringGroupId && todo.rrule && !stopRecurrence) {
       const todoRrule = todo.rrule as ICalEvent["rrule"];
 
-      const firstTodo = await prisma.todo.findFirst({
-        where: {
-          recurringGroupId: todo.recurringGroupId,
-        },
-        orderBy: {
-          createdAt: "asc",
-        },
-      });
+      let seriesStart = todoRrule?.seriesDtstart
+        ? new Date(todoRrule.seriesDtstart)
+        : null;
 
-      if (!firstTodo || !firstTodo.dueDate) {
-        throw createError({
-          statusCode: 500,
-          message: "Failed to find original DTSTART for recurring todo",
+      if (!seriesStart || Number.isNaN(seriesStart.getTime())) {
+        const firstTodo = await prisma.todo.findFirst({
+          where: {
+            recurringGroupId: todo.recurringGroupId,
+          },
+          orderBy: {
+            createdAt: "asc",
+          },
         });
+
+        if (!firstTodo || !firstTodo.dueDate) {
+          throw createError({
+            statusCode: 500,
+            message: "Failed to find original DTSTART for recurring todo",
+          });
+        }
+
+        seriesStart = new Date(firstTodo.dueDate);
       }
 
-      const originalDTSTART = new Date(firstTodo.dueDate);
-      originalDTSTART.setHours(0, 0, 0, 0);
+      seriesStart.setHours(0, 0, 0, 0);
+      const seriesDtstart = seriesStart.toISOString();
 
       const referenceDate = clientDate ? new Date(clientDate) : null;
       if (referenceDate) {
@@ -60,7 +66,7 @@ export default defineEventHandler(async (event) => {
 
       const nextDueDate = calculateNextDueDate(
         todoRrule,
-        originalDTSTART,
+        seriesStart,
         todo.dueDate,
         referenceDate,
       );
@@ -86,7 +92,10 @@ export default defineEventHandler(async (event) => {
               todoColumnId: todo.todoColumnId,
               order: (maxOrder._max.order || 0) + 1,
               recurringGroupId: todo.recurringGroupId,
-              rrule: todo.rrule ?? Prisma.JsonNull,
+              rrule: {
+                ...(todoRrule || {}),
+                seriesDtstart,
+              },
               completed: false,
             },
           });

@@ -13,7 +13,7 @@ Shopping integrations allow you to sync your shopping lists with Skylite UX. Ite
 ## General Setup
 
 1. In Skylite UX, go to **Settings > Integrations > Add Integration**
-2. Select **Shopping** as the type and the service you are setting up
+2. Choose the service you are setting up. If it offers more than one feature (such as Mealie), make sure **Shopping Lists** is ticked under **Use this integration for**
 3. Configure:
    - **API Key**: Your authentication token from the service (required)
    - **Base URL**: The full URL of your service instance, including protocol and port if needed (required)

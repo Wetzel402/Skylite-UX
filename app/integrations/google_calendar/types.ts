@@ -1,30 +1,13 @@
-export type GoogleIdentityCodeClient = {
-  requestCode: () => void;
+export type GoogleOAuthState = {
+  integrationId: string;
+  redirectUri: string;
+  nonce: string;
 };
 
-export type GoogleIdentityOAuth2 = {
-  initCodeClient: (config: {
-    client_id: string;
-    scope: string;
-    ux_mode: string;
-    redirect_uri: string;
-    state: string;
-    access_type: string;
-    prompt: string;
-  }) => GoogleIdentityCodeClient;
-};
+export const GOOGLE_OAUTH_CALLBACK_PATH = "/api/integrations/google_calendar/callback";
 
-export type GoogleAccounts = {
-  oauth2: GoogleIdentityOAuth2;
-};
+const GOOGLE_OAUTH_STATE_COOKIE = "google_oauth_state";
 
-export type GoogleAPI = {
-  accounts: GoogleAccounts;
-};
-
-declare global {
-  // eslint-disable-next-line ts/consistent-type-definitions
-  interface Window {
-    google?: GoogleAPI;
-  }
+export function getGoogleOAuthStateCookieName(nonce: string) {
+  return `${GOOGLE_OAUTH_STATE_COOKIE}_${nonce}`;
 }

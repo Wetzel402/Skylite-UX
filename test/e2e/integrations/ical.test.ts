@@ -11,7 +11,7 @@ describe("iCal Integration E2E", () => {
       method: "POST",
       body: {
         name: `Test iCal Integration ${suffix}`,
-        type: "calendar",
+        types: ["calendar"],
         service: "iCal",
         baseUrl: "https://www.1823.gov.hk/common/ical/en.ics",
         enabled: true,
@@ -29,7 +29,7 @@ describe("iCal Integration E2E", () => {
       method: "POST",
       body: {
         name: `Test iCal Sync ${suffix}`,
-        type: "calendar",
+        types: ["calendar"],
         service: "iCal",
         baseUrl: "https://www.1823.gov.hk/common/ical/en.ics",
         enabled: true,
@@ -38,10 +38,7 @@ describe("iCal Integration E2E", () => {
 
     const syncResponse = await $fetch(url("/api/sync/trigger"), {
       method: "POST",
-      body: {
-        integrationId: integrationResponse.id,
-        integrationType: "calendar",
-      },
+      body: { integrationId: integrationResponse.id },
     });
 
     expect(syncResponse).toBeDefined();
@@ -53,7 +50,7 @@ describe("iCal Integration E2E", () => {
       method: "POST",
       body: {
         name: `Test iCal Read-Only ${suffix}`,
-        type: "calendar",
+        types: ["calendar"],
         service: "iCal",
         baseUrl: "https://www.1823.gov.hk/common/ical/en.ics",
         enabled: true,
@@ -70,7 +67,7 @@ describe("iCal Integration E2E", () => {
       method: "POST",
       body: {
         name: `Test iCal Colors ${suffix}`,
-        type: "calendar",
+        types: ["calendar"],
         service: "iCal",
         baseUrl: "https://www.1823.gov.hk/common/ical/en.ics",
         enabled: true,

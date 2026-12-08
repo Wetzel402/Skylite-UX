@@ -3,6 +3,8 @@ import ical from "ical.js";
 
 import type { ICalEvent } from "./types";
 
+import { getCalendarSyncWindow } from "../../utils/rrule";
+
 type ICalDesign = {
   design?: {
     strict?: boolean;
@@ -16,8 +18,6 @@ if (icalWithDesign.design) {
 }
 
 export class ICalServerService {
-  constructor(private integrationId: string, private url: string) {}
-
   async fetchEventsFromUrl(url: string): Promise<ICalEvent[]> {
     const response = await fetch(url);
     const icalData = await response.text();
@@ -27,9 +27,7 @@ export class ICalServerService {
 
     const events: ICalEvent[] = [];
 
-    const now = new Date();
-    const startDate = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
-    const endDate = new Date(now.getFullYear() + 2, now.getMonth(), now.getDate());
+    const { start: startDate, end: endDate } = getCalendarSyncWindow();
 
     for (const vevent of vevents) {
       try {
@@ -151,10 +149,9 @@ export class ICalServerService {
     const events: ICalEvent[] = [];
 
     try {
-      const recurrence = vevent.getFirstPropertyValue("rrule");
       const dtstart = vevent.getFirstPropertyValue("dtstart") as ical.Time;
 
-      if (!recurrence || !dtstart) {
+      if (!dtstart) {
         const parsed = this.parseICalEventOrNull(vevent);
         return parsed ? [parsed] : [];
       }
@@ -165,9 +162,11 @@ export class ICalServerService {
       });
 
       let count = 0;
-      const maxInstances = 1000;
+      let iterations = 0;
+      const maxInstances = 2000;
+      const maxIterations = 50000;
 
-      while (count < maxInstances) {
+      while (count < maxInstances && iterations++ < maxIterations) {
         const currentTime = expansion.next();
 
         if (!currentTime) {
@@ -185,8 +184,8 @@ export class ICalServerService {
           if (eventInstance) {
             events.push(eventInstance);
           }
+          count++;
         }
-        count++;
       }
     }
     catch (error) {
@@ -208,10 +207,6 @@ export class ICalServerService {
     try {
       const dtstart = vevent.getFirstPropertyValue("dtstart") as ical.Time;
       const dtend = vevent.getFirstPropertyValue("dtend") as ical.Time;
-
-      if (!dtstart) {
-        return null;
-      }
 
       const originalStart = dtstart.toJSDate();
       const originalEnd = dtend ? dtend.toJSDate() : originalStart;

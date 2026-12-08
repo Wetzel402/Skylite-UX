@@ -95,7 +95,7 @@ model ShoppingListItem {
 model Integration {
   id        String   @id @default(cuid())
   name      String
-  type      String
+  types     String[]
   service   String
   apiKey    String?
   baseUrl   String?

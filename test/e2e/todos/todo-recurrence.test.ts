@@ -1,5 +1,5 @@
 import type { Todo } from "~/types/database";
-import type { ICalEvent } from "~~/server/integrations/iCal/types";
+import type { ICalEvent } from "~/types/calendar";
 
 import { $fetch, url } from "@nuxt/test-utils/e2e";
 import { describe, it, expect } from "vitest";

@@ -12,10 +12,12 @@ const mockEventsInsert = vi.fn().mockResolvedValue({ data: {} });
 vi.mock("googleapis", () => {
   const OAuth2Mock = vi.fn().mockImplementation(function (this: {
     setCredentials: ReturnType<typeof vi.fn>;
+    on: ReturnType<typeof vi.fn>;
     credentials: { expiry_date: number; access_token?: string };
     refreshAccessToken: ReturnType<typeof vi.fn>;
   }) {
     this.setCredentials = vi.fn();
+    this.on = vi.fn();
     this.credentials = { expiry_date: Date.now() + 60000 };
     this.refreshAccessToken = vi.fn().mockResolvedValue(undefined);
     return this;
@@ -37,6 +39,8 @@ vi.mock("googleapis", () => {
   };
 });
 
+import { google } from "googleapis";
+
 import { GoogleCalendarServerService } from "../../../../../server/integrations/google_calendar/client";
 
 describe("GoogleCalendarServerService", () => {
@@ -57,6 +61,92 @@ describe("GoogleCalendarServerService", () => {
       "refreshToken",
     );
     expect(service).toBeDefined();
+  });
+
+  it("should construct OAuth2 with forceRefreshOnFailure", () => {
+    new GoogleCalendarServerService("clientId", "clientSecret", "refreshToken");
+
+    expect(google.auth.OAuth2).toHaveBeenCalledWith(expect.objectContaining({
+      clientId: "clientId",
+      clientSecret: "clientSecret",
+      forceRefreshOnFailure: true,
+    }));
+  });
+
+  it("should persist tokens emitted by the OAuth client", async () => {
+    const onTokenRefresh = vi.fn().mockResolvedValue(undefined);
+    new GoogleCalendarServerService(
+      "clientId",
+      "clientSecret",
+      "refreshToken",
+      "accessToken",
+      Date.now() + 60000,
+      "integration-1",
+      onTokenRefresh,
+    );
+
+    const oauth2Client = vi.mocked(google.auth.OAuth2).mock.instances.at(-1) as unknown as { on: ReturnType<typeof vi.fn> };
+    const [eventName, listener] = oauth2Client.on.mock.calls[0] as [string, (tokens: { access_token?: string; expiry_date?: number }) => void];
+    expect(eventName).toBe("tokens");
+
+    listener({ access_token: "new-access-token", expiry_date: 123 });
+    await vi.waitFor(() => expect(onTokenRefresh).toHaveBeenCalledWith("integration-1", "new-access-token", 123));
+  });
+
+  it("waits for the refreshed token save before returning success", async () => {
+    let resolveSave: (() => void) | undefined;
+    const saveStarted = Promise.withResolvers<void>();
+    const saveDeferred = new Promise<void>((resolve) => {
+      resolveSave = resolve;
+    });
+    const onTokenRefresh = vi.fn(async () => {
+      saveStarted.resolve();
+      await saveDeferred;
+    });
+
+    const service = new GoogleCalendarServerService(
+      "clientId",
+      "clientSecret",
+      "refreshToken",
+      "accessToken",
+      Date.now() - 1000,
+      "integration-1",
+      onTokenRefresh,
+    );
+
+    const oauth2Client = vi.mocked(google.auth.OAuth2).mock.instances.at(-1) as unknown as {
+      on: ReturnType<typeof vi.fn>;
+      refreshAccessToken: ReturnType<typeof vi.fn>;
+      credentials: { expiry_date: number };
+    };
+    oauth2Client.credentials = { expiry_date: Date.now() - 1000 };
+    oauth2Client.refreshAccessToken.mockImplementation(async () => {
+      const listener = oauth2Client.on.mock.calls[0]?.[1] as ((tokens: { access_token?: string; expiry_date?: number }) => void) | undefined;
+      listener?.({ access_token: "refreshed-access-token", expiry_date: Date.now() + 3600000 });
+    });
+
+    let listResolved = false;
+    const listing = service.listCalendars().then((result) => {
+      listResolved = true;
+      return result;
+    });
+
+    try {
+      await saveStarted.promise;
+      for (let i = 0; i < 20; i++)
+        await Promise.resolve();
+
+      expect(listResolved).toBe(false);
+      expect(mockCalendarListList).not.toHaveBeenCalled();
+      expect(onTokenRefresh).toHaveBeenCalledWith("integration-1", "refreshed-access-token", expect.any(Number));
+    }
+    finally {
+      resolveSave?.();
+    }
+
+    await expect(listing).resolves.toEqual([]);
+    expect(listResolved).toBe(true);
+    expect(mockCalendarListList).toHaveBeenCalledTimes(1);
   });
 
   it("should call calendar.calendarList.list when listCalendars is invoked", async () => {
@@ -245,7 +335,7 @@ describe("GoogleCalendarServerService", () => {
     expect(mockEventsInsert).toHaveBeenCalled();
   });
 
-  it("should use primary when fetchEvents is given empty calendarIds", async () => {
+  it("should fetch nothing when fetchEvents is given empty calendarIds", async () => {
     const service = new GoogleCalendarServerService(
       "clientId",
       "clientSecret",
@@ -254,11 +344,8 @@ describe("GoogleCalendarServerService", () => {
       Date.now() + 60000,
     );
 
-    await service.fetchEvents([]);
-
-    expect(mockEventsList).toHaveBeenCalled();
-    const [params] = mockEventsList.mock.calls[0] as [{ calendarId: string }];
-    expect(params.calendarId).toBe("primary");
+    expect(await service.fetchEvents([])).toEqual([]);
+    expect(mockEventsList).not.toHaveBeenCalled();
   });
 
   it("should throw auth error when fetchEvents gets Invalid Credentials", async () => {
@@ -287,5 +374,114 @@ describe("GoogleCalendarServerService", () => {
     );
 
     await expect(service.fetchEvents(["cal-1"])).rejects.toThrow();
+  });
+
+  it("propagates list-stage timeouts instead of returning an empty list", async () => {
+    mockEventsList.mockRejectedValueOnce(Object.assign(new Error("request timed out"), { code: "ETIMEDOUT" }));
+
+    const service = new GoogleCalendarServerService(
+      "clientId",
+      "clientSecret",
+      "refreshToken",
+      "accessToken",
+      Date.now() + 60000,
+    );
+
+    await expect(service.fetchEvents(["cal-1"])).rejects.toThrow("request timed out");
+    expect(mockEventsList).toHaveBeenCalledTimes(1);
+  });
+
+  it("propagates refresh-stage timeouts before listing events", async () => {
+    const service = new GoogleCalendarServerService(
+      "clientId",
+      "clientSecret",
+      "refreshToken",
+      "accessToken",
+      Date.now() - 1000,
+    );
+
+    const oauth2Client = vi.mocked(google.auth.OAuth2).mock.instances.at(-1) as unknown as {
+      refreshAccessToken: ReturnType<typeof vi.fn>;
+      credentials: { expiry_date: number };
+    };
+    oauth2Client.credentials = { expiry_date: Date.now() - 1000 };
+    oauth2Client.refreshAccessToken.mockRejectedValueOnce(
+      Object.assign(new Error("request timed out"), { code: "ETIMEDOUT" }),
+    );
+
+    await expect(service.fetchEvents(["cal-1"])).rejects.toThrow("request timed out");
+    expect(mockEventsList).not.toHaveBeenCalled();
+  });
+
+  it("skips only missing calendars when collecting partial results", async () => {
+    mockEventsList
+      .mockRejectedValueOnce(Object.assign(new Error("Not Found"), { code: 404 }))
+      .mockResolvedValueOnce({
+        data: {
+          items: [{
+            id: "evt-1",
+            summary: "Kept",
+            start: { dateTime: "2026-01-01T10:00:00Z" },
+            end: { dateTime: "2026-01-01T11:00:00Z" },
+            status: "confirmed",
+          }],
+        },
+      });
+
+    const service = new GoogleCalendarServerService(
+      "clientId",
+      "clientSecret",
+      "refreshToken",
+      "accessToken",
+      Date.now() + 60000,
+    );
+
+    const result = await service.fetchEvents(["missing-cal", "cal-2"]);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.id).toBe("evt-1");
+    expect(result[0]?.calendarId).toBe("cal-2");
+  });
+
+  it("keeps healthy calendars after a per-calendar quota failure", async () => {
+    mockEventsList
+      .mockResolvedValueOnce({
+        data: {
+          items: [{
+            id: "evt-a",
+            summary: "From A",
+            start: { dateTime: "2026-01-01T10:00:00Z" },
+            end: { dateTime: "2026-01-01T11:00:00Z" },
+            status: "confirmed",
+          }],
+        },
+      })
+      .mockRejectedValueOnce(Object.assign(new Error("Rate Limit Exceeded"), {
+        code: 403,
+        errors: [{ reason: "rateLimitExceeded", domain: "usageLimits" }],
+      }))
+      .mockResolvedValueOnce({
+        data: {
+          items: [{
+            id: "evt-c",
+            summary: "From C",
+            start: { dateTime: "2026-01-02T10:00:00Z" },
+            end: { dateTime: "2026-01-02T11:00:00Z" },
+            status: "confirmed",
+          }],
+        },
+      });
+
+    const service = new GoogleCalendarServerService(
+      "clientId",
+      "clientSecret",
+      "refreshToken",
+      "accessToken",
+      Date.now() + 60000,
+    );
+
+    const result = await service.fetchEvents(["cal-a", "cal-b", "cal-c"]);
+    expect(result.map(event => event.id)).toEqual(["evt-a", "evt-c"]);
+    expect(result.map(event => event.calendarId)).toEqual(["cal-a", "cal-c"]);
+    expect(mockEventsList).toHaveBeenCalledTimes(3);
   });
 });

@@ -13,9 +13,13 @@ export default defineEventHandler(async (event) => {
         where: { id },
         data: {
           name: body.name,
-          email: body.email && body.email.trim() ? body.email.trim() : null,
-          avatar: body.avatar || null,
-          color: body.color || null,
+          email: body.email === undefined
+            ? undefined
+            : body.email && body.email.trim()
+              ? body.email.trim()
+              : null,
+          avatar: body.avatar === undefined ? undefined : body.avatar || null,
+          color: body.color === undefined ? undefined : body.color || null,
           todoOrder: body.todoOrder ?? undefined,
         },
       }),

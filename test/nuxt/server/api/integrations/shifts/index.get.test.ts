@@ -10,14 +10,6 @@ const { defineEventHandler } = useH3TestUtils();
 
 const mockExpandShiftsToEvents = vi.hoisted(() => vi.fn());
 
-vi.mock("@prisma/client", async () => {
-  const actual = await vi.importActual<typeof import("@prisma/client")>("@prisma/client");
-  return {
-    ...actual,
-    PrismaClient: vi.fn(() => prisma),
-  };
-});
-
 vi.mock("h3", async () => {
   const actual = await vi.importActual("h3");
   return {
@@ -56,7 +48,7 @@ describe("GET /api/integrations/shifts", () => {
   const createShiftsIntegration = () => ({
     id: "int-shifts-1",
     name: "Shifts",
-    type: "calendar" as const,
+    types: ["calendar"],
     service: "shifts" as const,
     enabled: true,
     apiKey: null,
@@ -96,7 +88,7 @@ describe("GET /api/integrations/shifts", () => {
       expect(prisma.integration.findFirst).toHaveBeenCalledWith({
         where: {
           id: "int-shifts-1",
-          type: "calendar",
+          types: { has: "calendar" },
           service: "shifts",
           enabled: true,
         },
@@ -154,7 +146,7 @@ describe("GET /api/integrations/shifts", () => {
         query: { integrationId: "int-shifts-1" },
       });
 
-      await expect(handler(event)).rejects.toThrow();
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 500, message: "Failed to fetch shift events" });
     });
   });
 });

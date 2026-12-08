@@ -10,30 +10,50 @@ import type {
   User,
 } from "~/types/database";
 import type { IntegrationSetupDialog } from "~/types/integrations";
-import type { ConnectionTestResult, FontPreference } from "~/types/ui";
+import type {
+  CalendarMealsDisplay,
+  ConnectionTestResult,
+  FontPreference,
+  NavigationLayout,
+} from "~/types/ui";
 
 import SettingsIntegrationDialog from "~/components/settings/settingsIntegrationDialog.vue";
 import SettingsUserDialog from "~/components/settings/settingsUserDialog.vue";
-import { useClientPreferences } from "~/composables/useClientPreferences";
-import { integrationServices } from "~/plugins/02.appInit";
+import { useAlertToast } from "~/composables/useAlertToast";
+import { useAppLayout, useClientPreferences } from "~/composables/useClientPreferences";
+import { integrationServices } from "~/plugins/03.appInit";
+import { getErrorMessage } from "~/types/errors";
 import { getSlogan } from "~/types/global";
 import {
+  clearPendingOAuthIntegrationId,
   createIntegrationService,
+  getIntegrationIcon,
+  getIntegrationTypeIcon,
+  getIntegrationTypeLabel,
+  getOAuthErrorMessage,
+  integrationNeedsReauth,
   integrationRegistry,
+  isIconName,
+  readPendingOAuthIntegrationId,
 } from "~/types/integrations";
-import { FONT_OPTIONS, getFontStack, MAIN_VIEW_OPTIONS } from "~/types/ui";
+import {
+  CALENDAR_MEALS_OPTIONS,
+  FONT_OPTIONS,
+  getFontStack,
+  MAIN_VIEW_OPTIONS,
+  NAVIGATION_LAYOUT_OPTIONS,
+} from "~/types/ui";
 
 const { users, loading, error, createUser, deleteUser, updateUser }
   = useUsers();
-
-const logoLoaded = ref(true);
 const {
   integrations,
-  loading: integrationsLoading,
   servicesInitializing,
   createIntegration,
   updateIntegration,
   deleteIntegration,
+  getIntegrationLabel,
+  getIntegrationsByType,
 } = useIntegrations();
 const {
   checkIntegrationCache,
@@ -41,63 +61,12 @@ const {
   triggerImmediateSync,
   purgeCalendarEvents,
 } = useSyncManager();
-
 const { preferences, updatePreferences } = useClientPreferences();
-
-const isClient = ref(false);
-onMounted(() => {
-  isClient.value = true;
-});
-
+const { isWideLandscape, pageHeaderClass } = useAppLayout();
+const { showError } = useAlertToast();
+const { isLoading } = useGlobalLoading();
 const colorMode = useColorMode();
-const effectiveDark = computed(() => {
-  if (!isClient.value)
-    return false;
-  return colorMode.value === "dark";
-});
-
-const isDark = computed({
-  get: () => effectiveDark.value,
-  set(value: boolean) {
-    updatePreferences({ colorMode: value ? "dark" : "light" });
-  },
-});
-
-const notificationsEnabled = computed({
-  get: () => preferences.value?.notifications ?? false,
-  set(value: boolean) {
-    updatePreferences({ notifications: value });
-  },
-});
-
-const selectedFont = computed({
-  get: () => preferences.value?.font ?? "system",
-  set(value: FontPreference) {
-    updatePreferences({ font: value });
-  },
-});
-
-const selectedDefaultView = computed({
-  get: () => preferences.value?.defaultView ?? "/calendar",
-  set(value: string) {
-    updatePreferences({ defaultView: value });
-  },
-});
-
-const showWeekNumbers = computed({
-  get: () => preferences.value?.showWeekNumbers ?? false,
-  set(value: boolean) {
-    updatePreferences({ showWeekNumbers: value });
-  },
-});
-
-const selectedUser = ref<User | null>(null);
-const isUserDialogOpen = ref(false);
-const selectedIntegration = ref<Integration | null>(null);
-const isIntegrationDialogOpen = ref(false);
-const setupDialogIntegration = ref<Integration | null>(null);
-const setupDialogComponent = shallowRef<Component | null>(null);
-const isSetupDialogOpen = ref(false);
+const route = useRoute();
 
 const setupDialogComponents: Record<IntegrationSetupDialog, Component> = {
   calendarSelect: defineAsyncComponent(
@@ -108,23 +77,91 @@ const setupDialogComponents: Record<IntegrationSetupDialog, Component> = {
   ),
 };
 
+const logoLoaded = ref(true);
+const isClient = ref(false);
+const selectedUser = ref<User | null>(null);
+const isUserDialogOpen = ref(false);
+const selectedIntegration = ref<Integration | null>(null);
+const isIntegrationDialogOpen = ref(false);
+const setupDialogIntegration = ref<Integration | null>(null);
+const setupDialogComponent = shallowRef<Component | null>(null);
+const isSetupDialogOpen = ref(false);
 const connectionTestResult = ref<ConnectionTestResult>(null);
 
-const route = useRoute();
+const effectiveDark = computed(() => {
+  if (!isClient.value)
+    return false;
+  return colorMode.value === "dark";
+});
+const isDark = computed({
+  get: () => effectiveDark.value,
+  set(value: boolean) {
+    updatePreferences({ colorMode: value ? "dark" : "light" });
+  },
+});
+const notificationsEnabled = computed({
+  get: () => preferences.value?.notifications ?? false,
+  set(value: boolean) {
+    updatePreferences({ notifications: value });
+  },
+});
+const selectedFont = computed({
+  get: () => preferences.value?.font ?? "system",
+  set(value: FontPreference) {
+    updatePreferences({ font: value });
+  },
+});
+const selectedDefaultView = computed({
+  get: () => preferences.value?.defaultView ?? "/calendar",
+  set(value: string) {
+    updatePreferences({ defaultView: value });
+  },
+});
+const selectedNavigationLayout = computed({
+  get: () => preferences.value?.navigationLayout ?? "auto",
+  set(value: NavigationLayout) {
+    updatePreferences({ navigationLayout: value });
+  },
+});
+const showWeekNumbers = computed({
+  get: () => preferences.value?.showWeekNumbers ?? false,
+  set(value: boolean) {
+    updatePreferences({ showWeekNumbers: value });
+  },
+});
+const selectedCalendarMeals = computed({
+  get: () => preferences.value?.calendarMeals ?? "off",
+  set(value: CalendarMealsDisplay) {
+    updatePreferences({ calendarMeals: value });
+  },
+});
+const hasMealIntegration = computed(() => getIntegrationsByType("meal").length > 0);
+const integrationList = computed(() => integrations.value as Integration[]);
+const integrationIcons = computed(() => new Map(
+  integrationList.value.map(integration => [integration.id, getIntegrationIcon(integration) || "i-lucide-plug"]),
+));
 
-const activeIntegrationTab = ref<string>("");
-
-const availableIntegrationTypes = computed(() => {
-  const types = new Set<string>();
-  integrationRegistry.forEach(config => types.add(config.type));
-  return Array.from(types);
+onMounted(() => {
+  isClient.value = true;
 });
 
 onMounted(async () => {
-  if (availableIntegrationTypes.value.length > 0) {
-    activeIntegrationTab.value = availableIntegrationTypes.value[0] || "";
+  const oauthError = route.query.error;
+  if (oauthError) {
+    const message = getOAuthErrorMessage(oauthError);
+    if (isLoading.value) {
+      const stop = watch(isLoading, (loading) => {
+        if (loading)
+          return;
+        stop();
+        showError("Integration authorization failed", message);
+      });
+    }
+    else {
+      showError("Integration authorization failed", message);
+    }
+    removeQueryKeys("error");
   }
-
   await refreshNuxtData("integrations");
 });
 
@@ -134,6 +171,8 @@ watch(
     const integrationId = Array.isArray(openSetup) ? openSetup[0] : openSetup;
     if (!integrationId)
       return;
+    if (readPendingOAuthIntegrationId() === integrationId)
+      clearPendingOAuthIntegrationId();
     nextTick(() => {
       const allIntegrations = integrations.value as Integration[];
       const integration = allIntegrations.find(
@@ -141,9 +180,7 @@ watch(
       );
       if (!integration)
         return;
-      const config = integrationRegistry.get(
-        `${integration.type}:${integration.service}`,
-      );
+      const config = integrationRegistry.get(integration.service);
       if (config?.setupDialog) {
         setupDialogIntegration.value = integration;
         setupDialogComponent.value = setupDialogComponents[config.setupDialog];
@@ -154,19 +191,12 @@ watch(
   { immediate: true },
 );
 
-function clearSetupQuery() {
+function removeQueryKeys(...keys: string[]) {
   const q = { ...route.query };
-  delete q.openSetup;
-  delete q.success;
-  delete q.integrationId;
+  for (const key of keys)
+    delete q[key];
   navigateTo({ path: route.path, query: q }, { replace: true });
 }
-
-const filteredIntegrations = computed(() => {
-  return (integrations.value as Integration[]).filter(
-    integration => integration.type === activeIntegrationTab.value,
-  );
-});
 
 async function handleUserSave(userData: CreateUserInput) {
   try {
@@ -261,6 +291,9 @@ async function handleIntegrationSave(integrationData: CreateIntegrationInput) {
     };
 
     if (selectedIntegration.value?.id) {
+      const integrationId = selectedIntegration.value.id;
+      const previousTypes = selectedIntegration.value.types;
+      const createdAt = selectedIntegration.value.createdAt;
       const { data: cachedIntegrations } = useNuxtData("integrations");
       const previousIntegrations = cachedIntegrations.value
         ? [...cachedIntegrations.value]
@@ -268,7 +301,7 @@ async function handleIntegrationSave(integrationData: CreateIntegrationInput) {
 
       if (cachedIntegrations.value && Array.isArray(cachedIntegrations.value)) {
         const integrationIndex = cachedIntegrations.value.findIndex(
-          (i: Integration) => i.id === selectedIntegration.value!.id,
+          (i: Integration) => i.id === integrationId,
         );
         if (integrationIndex !== -1) {
           cachedIntegrations.value[integrationIndex] = {
@@ -286,11 +319,15 @@ async function handleIntegrationSave(integrationData: CreateIntegrationInput) {
           isLoading: true,
         };
 
-        await updateIntegration(selectedIntegration.value.id, {
+        await updateIntegration(integrationId, {
           ...integrationData,
-          createdAt: selectedIntegration.value.createdAt,
+          createdAt,
           updatedAt: new Date(),
         });
+
+        previousTypes
+          .filter(type => !integrationData.types.includes(type))
+          .forEach(type => purgeIntegrationCache(type, integrationId));
 
         connectionTestResult.value = {
           success: true,
@@ -307,6 +344,30 @@ async function handleIntegrationSave(integrationData: CreateIntegrationInput) {
           );
         }
         throw error;
+      }
+
+      if (
+        integrationData.enabled
+        && integrationData.types.some(type => !checkIntegrationCache(type, integrationId))
+      ) {
+        try {
+          await triggerImmediateSync(integrationId);
+        }
+        catch (syncError) {
+          consola.warn(
+            `Settings: Integration ${getIntegrationLabel(integrationId)} saved, but synchronization failed:`,
+            syncError,
+          );
+          connectionTestResult.value = {
+            success: true,
+            message: "Integration updated, but synchronization needs a retry.",
+            isLoading: false,
+          };
+          showError(
+            "Synchronization needs a retry",
+            getErrorMessage(syncError, "The integration was saved, but data sync failed."),
+          );
+        }
       }
     }
     else {
@@ -391,8 +452,7 @@ async function handleIntegrationSave(integrationData: CreateIntegrationInput) {
     consola.error("Settings: Failed to save integration:", error);
     connectionTestResult.value = {
       success: false,
-      error:
-        error instanceof Error ? error.message : "Failed to save integration",
+      error: getErrorMessage(error, "Failed to save integration"),
       isLoading: false,
     };
   }
@@ -407,7 +467,7 @@ function handleOpenSetup(integrationId: string) {
 }
 
 function handleSetupDialogClose() {
-  clearSetupQuery();
+  removeQueryKeys("openSetup", "success", "integrationId", "error");
   isSetupDialogOpen.value = false;
   setupDialogIntegration.value = null;
   setupDialogComponent.value = null;
@@ -415,10 +475,7 @@ function handleSetupDialogClose() {
 
 async function handleCalendarsSaved() {
   if (setupDialogIntegration.value) {
-    await triggerImmediateSync(
-      setupDialogIntegration.value.type,
-      setupDialogIntegration.value.id,
-    );
+    await triggerImmediateSync(setupDialogIntegration.value.id);
 
     await new Promise(resolve => setTimeout(resolve, 2500));
 
@@ -436,7 +493,7 @@ function handleCalendarsDisabled(calendarIds: string[]) {
   const integrationId = setupDialogIntegration.value.id;
 
   consola.debug(
-    `Settings: Purging events from ${calendarIds.length} disabled calendar(s) in integration ${integrationId}:`,
+    `Settings: Purging events from ${calendarIds.length} disabled calendar(s) in integration ${getIntegrationLabel(integrationId)}:`,
     calendarIds,
   );
 
@@ -462,6 +519,8 @@ async function handleIntegrationDelete(integrationId: string) {
 
     try {
       await deleteIntegration(integrationId);
+      if (readPendingOAuthIntegrationId() === integrationId)
+        clearPendingOAuthIntegrationId();
       consola.debug("Settings: Integration deleted successfully");
     }
     catch (error) {
@@ -489,13 +548,6 @@ async function handleIntegrationDelete(integrationId: string) {
 }
 
 function openIntegrationDialog(integration: Integration | null = null) {
-  if (
-    !activeIntegrationTab.value
-    && availableIntegrationTypes.value.length > 0
-  ) {
-    activeIntegrationTab.value = availableIntegrationTypes.value[0] || "";
-  }
-
   selectedIntegration.value = integration;
   isIntegrationDialogOpen.value = true;
 }
@@ -529,14 +581,14 @@ async function handleToggleIntegration(
       }
     }
 
-    if (enabled) {
+    if (enabled && !integrationNeedsReauth(integration)) {
       try {
         const service = await createIntegrationService(integration);
         if (service) {
           integrationServices.set(integrationId, service);
           service.initialize().catch((error) => {
             consola.warn(
-              `Background service initialization failed for ${integration.name}:`,
+              `Background service initialization failed for ${getIntegrationLabel(integration.id)}:`,
               error,
             );
           });
@@ -544,7 +596,7 @@ async function handleToggleIntegration(
       }
       catch (serviceError) {
         consola.warn(
-          `Failed to create integration service for ${integration.name}:`,
+          `Failed to create integration service for ${getIntegrationLabel(integration.id)}:`,
           serviceError,
         );
       }
@@ -555,32 +607,19 @@ async function handleToggleIntegration(
       }
       catch (serviceError) {
         consola.warn(
-          `Failed to remove integration service for ${integration.name}:`,
+          `Failed to remove integration service for ${getIntegrationLabel(integration.id)}:`,
           serviceError,
         );
       }
     }
 
     try {
-      if (enabled) {
-        await updateIntegration(integrationId, { enabled });
+      await updateIntegration(integrationId, { enabled });
 
-        const hasCache = checkIntegrationCache(integration.type, integrationId);
-
-        if (!hasCache) {
-          consola.debug(
-            `Settings: No cache found for ${integration.type} integration ${integrationId}, triggering immediate sync`,
-          );
-
-          await triggerImmediateSync(integration.type, integrationId);
-        }
-      }
-      else {
-        await updateIntegration(integrationId, { enabled });
-
-        purgeIntegrationCache(integration.type, integrationId);
+      if (!enabled) {
+        integration.types.forEach(type => purgeIntegrationCache(type, integrationId));
         consola.debug(
-          `Settings: Purged cache for disabled ${integration.type} integration ${integrationId}`,
+          `Settings: Purged cache for disabled integration ${getIntegrationLabel(integrationId)}`,
         );
       }
 
@@ -590,7 +629,7 @@ async function handleToggleIntegration(
     }
     catch (error) {
       consola.warn(
-        `Settings: Rolling back optimistic update for integration ${integrationId} due to error:`,
+        `Settings: Rolling back optimistic update for integration ${getIntegrationLabel(integrationId)} due to error:`,
         error,
       );
 
@@ -608,27 +647,27 @@ async function handleToggleIntegration(
         }
         catch (rollbackError) {
           consola.warn(
-            `Failed to rollback service creation for ${integration.name}:`,
+            `Failed to rollback service creation for ${getIntegrationLabel(integration.id)}:`,
             rollbackError,
           );
         }
       }
-      else {
+      else if (!integrationNeedsReauth(integration)) {
         try {
           const service = await createIntegrationService(integration);
           if (service) {
             integrationServices.set(integrationId, service);
-            service.initialize().catch((error) => {
+            service.initialize().catch((initError) => {
               consola.warn(
-                `Background service initialization failed for ${integration.name}:`,
-                error,
+                `Background service initialization failed for ${getIntegrationLabel(integration.id)}:`,
+                initError,
               );
             });
           }
         }
         catch (rollbackError) {
           consola.warn(
-            `Failed to rollback service removal for ${integration.name}:`,
+            `Failed to rollback service removal for ${getIntegrationLabel(integration.id)}:`,
             rollbackError,
           );
         }
@@ -636,66 +675,55 @@ async function handleToggleIntegration(
 
       throw error;
     }
+
+    if (enabled && !integration.types.every(type => checkIntegrationCache(type, integrationId))) {
+      consola.debug(
+        `Settings: No cache found for integration ${getIntegrationLabel(integrationId)}, triggering immediate sync`,
+      );
+
+      try {
+        await triggerImmediateSync(integrationId);
+      }
+      catch (syncError) {
+        consola.warn(
+          `Settings: Integration ${getIntegrationLabel(integrationId)} enabled, but synchronization failed:`,
+          syncError,
+        );
+        showError(
+          "Synchronization needs a retry",
+          getErrorMessage(syncError, "The integration was enabled, but data sync failed."),
+        );
+      }
+    }
   }
   catch (error) {
     consola.error("Settings: Failed to toggle integration:", error);
   }
 }
 
-function getIntegrationIcon(type: string) {
-  switch (type) {
-    case "calendar":
-      return "i-lucide-calendar-days";
-    case "todo":
-      return "i-lucide-list-todo";
-    case "shopping":
-      return "i-lucide-shopping-cart";
-    case "meal":
-      return "i-lucide-utensils";
-    default:
-      return "i-lucide-plug";
-  }
-}
-
-function getIntegrationTypeLabel(type: string) {
-  return type.charAt(0).toUpperCase() + type.slice(1);
-}
-
-function getIntegrationIconUrl(integration: Integration) {
-  if (integration.icon) {
-    return integration.icon;
-  }
-
-  const config = integrationRegistry.get(
-    `${integration.type}:${integration.service}`,
-  );
-  return config?.icon || null;
-}
-
-function integrationNeedsReauth(integration?: Integration | null): boolean {
-  if (!integration)
-    return false;
-  const settings = integration.settings as
-    | { needsReauth?: boolean }
-    | undefined;
-  return Boolean(settings?.needsReauth);
+function getServiceLabel(integration: Integration): string {
+  return integrationRegistry.get(integration.service)?.label ?? integration.service;
 }
 </script>
 
 <template>
   <div class="flex w-full flex-col rounded-lg">
     <div
-      class="py-5 sm:px-4 sticky top-0 z-40 bg-default border-b border-default"
+      class="sticky top-0 z-40 bg-default border-b border-default"
+      :class="pageHeaderClass"
     >
       <GlobalDateHeader />
     </div>
 
-    <div class="flex-1 bg-default p-6">
-      <div class="max-w-4xl mx-auto">
+    <div class="flex-1 bg-default p-3 sm:p-6">
+      <div
+        class="mx-auto"
+        :class="isWideLandscape ? 'max-w-[96rem] grid grid-cols-2 gap-6' : 'max-w-4xl space-y-6'"
+      >
         <div
-          class="bg-default rounded-lg shadow-sm border border-default p-6 mb-6"
+          class="min-w-0 bg-default rounded-lg shadow-sm border border-default p-4 sm:p-6"
         >
-          <div class="flex items-center justify-between mb-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-6">
             <div>
               <h2 class="text-lg font-semibold text-highlighted">
                 Users
@@ -735,7 +763,7 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
           </div>
 
           <div v-else>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
               <div
                 v-for="user in users"
                 :key="user.id"
@@ -775,9 +803,9 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
         </div>
 
         <div
-          class="bg-default rounded-lg shadow-sm border border-default p-6 mb-6"
+          class="min-w-0 bg-default rounded-lg shadow-sm border border-default p-4 sm:p-6"
         >
-          <div class="flex items-center justify-between mb-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-6">
             <div>
               <h2 class="text-lg font-semibold text-highlighted">
                 Integrations
@@ -788,36 +816,7 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
             </UButton>
           </div>
 
-          <div class="border-b border-default mb-6">
-            <nav class="-mb-px flex space-x-8">
-              <button
-                v-for="type in availableIntegrationTypes"
-                :key="type"
-                type="button"
-                class="whitespace-nowrap py-2 px-1 border-b-2 font-medium text-sm"
-                :class="[
-                  activeIntegrationTab === type
-                    ? 'border-primary text-primary'
-                    : 'border-transparent text-muted hover:text-toned hover:border-muted',
-                ]"
-                @click="activeIntegrationTab = type"
-              >
-                {{ getIntegrationTypeLabel(type) }}
-              </button>
-            </nav>
-          </div>
-
-          <div v-if="integrationsLoading" class="text-center py-8">
-            <UIcon
-              name="i-lucide-loader-2"
-              class="animate-spin h-8 w-8 mx-auto"
-            />
-            <p class="text-default mt-2">
-              Loading integrations...
-            </p>
-          </div>
-
-          <div v-else-if="servicesInitializing" class="text-center py-8">
+          <div v-if="servicesInitializing" class="text-center py-8">
             <UIcon
               name="i-lucide-loader-2"
               class="animate-spin h-8 w-8 mx-auto"
@@ -828,16 +827,14 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
           </div>
 
           <div
-            v-else-if="filteredIntegrations.length === 0"
+            v-else-if="integrationList.length === 0"
             class="text-center py-8"
           >
             <div class="flex items-center justify-center gap-2 text-default">
               <UIcon name="i-lucide-frown" class="h-10 w-10" />
               <div class="text-center">
                 <p class="text-lg">
-                  No
-                  {{ getIntegrationTypeLabel(activeIntegrationTab) }}
-                  integrations configured
+                  No integrations configured
                 </p>
                 <p class="text-dimmed">
                   Connect external services to enhance your experience
@@ -847,59 +844,64 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
           </div>
 
           <div v-else>
-            <div class="space-y-4">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
               <div
-                v-for="integration in filteredIntegrations"
+                v-for="integration in integrationList"
                 :key="integration.id"
-                class="flex items-center justify-between p-4 rounded-lg border"
+                class="flex items-center gap-3 p-4 rounded-lg border"
                 :class="[
                   integration.enabled
                     ? 'border-primary bg-primary/10'
                     : 'border-default bg-default',
                 ]"
               >
-                <div class="flex items-center gap-3">
-                  <div
-                    class="w-10 h-10 rounded-full flex items-center justify-center text-inverted"
-                    :class="[integration.enabled ? 'bg-accented' : 'bg-muted']"
+                <div
+                  class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-inverted"
+                  :class="[integration.enabled ? 'bg-accented' : 'bg-muted']"
+                >
+                  <UIcon
+                    v-if="isIconName(integrationIcons.get(integration.id))"
+                    :name="integrationIcons.get(integration.id)!"
+                    class="h-5 w-5"
+                  />
+                  <img
+                    v-else
+                    :src="integrationIcons.get(integration.id)"
+                    :alt="`${getServiceLabel(integration)} icon`"
+                    class="h-5 w-5"
+                    style="object-fit: contain"
                   >
-                    <img
-                      v-if="getIntegrationIconUrl(integration)"
-                      :src="getIntegrationIconUrl(integration) || undefined"
-                      :alt="`${integration.service} icon`"
-                      class="h-5 w-5"
-                      style="object-fit: contain"
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="font-medium text-highlighted truncate">
+                    {{ integration.name }}
+                  </p>
+                  <p class="text-sm text-muted truncate">
+                    {{ getServiceLabel(integration) }}
+                  </p>
+                  <div class="mt-1 flex flex-wrap gap-1">
+                    <UBadge
+                      v-for="type in integration.types"
+                      :key="type"
+                      :icon="getIntegrationTypeIcon(type)"
+                      color="neutral"
+                      variant="soft"
+                      size="sm"
                     >
-                    <UIcon
-                      v-else
-                      :name="getIntegrationIcon(integration.type)"
-                      class="h-5 w-5"
-                    />
-                  </div>
-                  <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-2">
-                      <p class="font-medium text-highlighted">
-                        {{ integration.name }}
-                      </p>
-                      <UBadge
-                        v-if="integrationNeedsReauth(integration)"
-                        color="warning"
-                        variant="soft"
-                        size="sm"
-                      >
-                        <UIcon
-                          name="i-lucide-alert-triangle"
-                          class="h-4 w-4 mr-1"
-                        />
-                        Re-auth Required!
-                      </UBadge>
-                    </div>
-                    <p class="text-sm text-muted capitalize">
-                      {{ integration.service }}
-                    </p>
+                      {{ getIntegrationTypeLabel(type) }}
+                    </UBadge>
+                    <UBadge
+                      v-if="integrationNeedsReauth(integration)"
+                      icon="i-lucide-alert-triangle"
+                      color="warning"
+                      variant="soft"
+                      size="sm"
+                    >
+                      Re-auth Required!
+                    </UBadge>
                   </div>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex shrink-0 items-center gap-2">
                   <USwitch
                     :model-value="integration.enabled"
                     color="primary"
@@ -925,14 +927,15 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
         </div>
 
         <div
-          class="bg-default rounded-lg shadow-sm border border-default p-6 mb-6"
+          class="min-w-0 bg-default rounded-lg shadow-sm border border-default p-4 sm:p-6"
+          :class="{ 'col-span-2': isWideLandscape }"
         >
           <h2 class="text-lg font-semibold text-highlighted mb-4">
             Application Settings
           </h2>
-          <div class="space-y-4">
-            <div class="flex items-center justify-between">
-              <div>
+          <div :class="isWideLandscape ? 'grid grid-cols-2 gap-x-8 gap-y-4' : 'space-y-4'">
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div class="min-w-0">
                 <p class="font-medium text-highlighted">
                   Dark Mode
                 </p>
@@ -949,8 +952,8 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
                 aria-label="Toggle dark mode"
               />
             </div>
-            <div class="flex items-center justify-between">
-              <div>
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div class="min-w-0">
                 <p class="font-medium text-highlighted">
                   Notifications
                 </p>
@@ -967,8 +970,8 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
                 aria-label="Toggle notifications"
               />
             </div>
-            <div class="flex items-center justify-between">
-              <div>
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div class="min-w-0">
                 <p class="font-medium text-highlighted">
                   Font
                 </p>
@@ -1000,8 +1003,8 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
                 </template>
               </USelect>
             </div>
-            <div class="flex items-center justify-between">
-              <div>
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div class="min-w-0">
                 <p class="font-medium text-highlighted">
                   Show week numbers
                 </p>
@@ -1016,8 +1019,27 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
                 aria-label="Toggle week numbers"
               />
             </div>
-            <div class="flex items-center justify-between">
-              <div>
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div class="min-w-0">
+                <p class="font-medium text-highlighted">
+                  Show meals on calendar
+                </p>
+                <p class="text-sm text-muted">
+                  {{ hasMealIntegration ? "Show planned meals on the calendar page" : "Add a meal planning integration to use this" }}
+                </p>
+              </div>
+              <USelect
+                v-model="selectedCalendarMeals"
+                :items="CALENDAR_MEALS_OPTIONS"
+                value-key="value"
+                label-key="label"
+                :disabled="!hasMealIntegration"
+                :ui="{ content: 'min-w-fit' }"
+                aria-label="Select how meals are shown on the calendar"
+              />
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div class="min-w-0">
                 <p class="font-medium text-highlighted">
                   Default view
                 </p>
@@ -1038,10 +1060,31 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
                 </template>
               </USelect>
             </div>
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div class="min-w-0">
+                <p class="font-medium text-highlighted">
+                  Navigation layout
+                </p>
+                <p class="text-sm text-muted">
+                  Auto uses a sidebar in landscape and a dock in portrait
+                </p>
+              </div>
+              <USelect
+                v-model="selectedNavigationLayout"
+                :items="NAVIGATION_LAYOUT_OPTIONS"
+                value-key="value"
+                label-key="label"
+                :ui="{ content: 'min-w-fit' }"
+                aria-label="Select navigation layout"
+              />
+            </div>
           </div>
         </div>
 
-        <div class="bg-default rounded-lg shadow-sm border border-default p-6">
+        <div
+          class="min-w-0 bg-default rounded-lg shadow-sm border border-default p-4 sm:p-6"
+          :class="{ 'col-span-2': isWideLandscape }"
+        >
           <h2 class="text-lg font-semibold text-highlighted mb-4">
             About
           </h2>
@@ -1103,7 +1146,6 @@ function integrationNeedsReauth(integration?: Integration | null): boolean {
     <SettingsIntegrationDialog
       :integration="selectedIntegration"
       :is-open="isIntegrationDialogOpen"
-      :active-type="activeIntegrationTab"
       :existing-integrations="integrations as Integration[]"
       :connection-test-result="connectionTestResult"
       @close="

@@ -13,7 +13,6 @@ export type MealieShoppingList = {
 };
 
 export type MealieShoppingListItem = {
-  createdItems: MealieShoppingListItem[];
   id: string | null;
   quantity: number;
   unit: MealieUnit | null;
@@ -35,6 +34,12 @@ export type MealieShoppingListItem = {
   recipeReferences: MealieRecipeReference[];
   createdAt: string;
   updatedAt: string;
+};
+
+export type MealieShoppingListItemsCollection = {
+  createdItems: MealieShoppingListItem[];
+  updatedItems: MealieShoppingListItem[];
+  deletedItems: MealieShoppingListItem[];
 };
 
 export type MealieUnit = {
@@ -72,11 +77,14 @@ export type MealieRecipeReference = {
   slug: string;
   description: string | null;
   image: string | null;
-  recipeYield: number;
+  recipeYield: number | string | null;
   totalTime: string | null;
   prepTime: string | null;
   cookTime: string | null;
   performTime: string | null;
+  totalTimeSeconds?: number | null;
+  prepTimeSeconds?: number | null;
+  performTimeSeconds?: number | null;
   rating: number | null;
   orgURL: string | null;
   dateAdded: string;
@@ -85,7 +93,7 @@ export type MealieRecipeReference = {
   updatedAt: string;
 };
 
-export type MealieHousehold = {
+type MealieHousehold = {
   id: string;
   name: string;
   slug: string;
@@ -94,14 +102,14 @@ export type MealieHousehold = {
   updatedAt: string;
 };
 
-export type MealieLabel = {
+type MealieLabel = {
   name: string;
   color: string;
   groupId: string;
   id: string;
 };
 
-export type MealieLabelSetting = {
+type MealieLabelSetting = {
   shoppingListId: string;
   labelId: string;
   position: number;
@@ -119,8 +127,50 @@ export type PaginatedResponse<T> = {
   previous: string | null;
 };
 
-export type MealieBulkUpdateResponse = {
-  createdItems: MealieShoppingListItem[];
-  updatedItems: MealieShoppingListItem[];
-  deletedItems: MealieShoppingListItem[];
+type MealieEntryType = "breakfast" | "lunch" | "dinner" | "side" | "snack" | "drink" | "dessert";
+
+export type MealieMealPlanEntry = {
+  id: number;
+  date: string;
+  entryType: MealieEntryType;
+  title: string;
+  text: string;
+  recipeId: string | null;
+  groupId: string;
+  userId: string;
+  householdId?: string;
+  recipe: MealieRecipeReference | null;
+};
+
+export type MealieMealPlanInput = {
+  date: string;
+  entryType: MealieEntryType;
+  title: string;
+  text: string;
+  recipeId: string | null;
+};
+
+export type MealieRecipeIngredient = {
+  quantity: number | null;
+  unit: MealieUnit | null;
+  food: MealieFood | null;
+  note: string | null;
+  display: string | null;
+  title: string | null;
+  originalText: string | null;
+  referenceId: string;
+};
+
+type MealieRecipeInstruction = {
+  id: string | null;
+  title: string | null;
+  summary?: string | null;
+  text: string;
+};
+
+export type MealieRecipe = MealieRecipeReference & {
+  recipeServings?: number | null;
+  recipeYieldQuantity?: number | null;
+  recipeIngredient: MealieRecipeIngredient[];
+  recipeInstructions: MealieRecipeInstruction[] | null;
 };

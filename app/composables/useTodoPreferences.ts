@@ -1,5 +1,6 @@
 import type { TodoDueRange, TodoSortMode } from "~/types/ui";
 
+import { PREFERENCE_COOKIE_OPTIONS, readStoredClientPreferences } from "~/composables/useClientPreferences";
 import {
   TODO_DUE_RANGE_OPTIONS,
   TODO_SORT_OPTIONS,
@@ -7,15 +8,6 @@ import {
 
 const DUE_RANGE_COOKIE = "skylite-todo-due-range";
 const SORT_BY_COOKIE = "skylite-todo-sort-by";
-
-// Matches STORAGE_KEY in useClientPreferences.ts — todoDueRange/todoSortBy used to live there.
-const LEGACY_STORAGE_KEY = "skylite-client-preferences";
-
-const cookieOptions = {
-  path: "/",
-  sameSite: "lax" as const,
-  maxAge: 60 * 60 * 24 * 365,
-};
 
 const VALID_DUE_RANGES = new Set(TODO_DUE_RANGE_OPTIONS.map(o => o.value));
 const VALID_SORT_MODES = new Set(TODO_SORT_OPTIONS.map(o => o.value));
@@ -31,11 +23,11 @@ function isValidSortMode(value: unknown): value is TodoSortMode {
 export function useTodoPreferences() {
   const dueRangeCookie = useCookie<TodoDueRange | undefined>(
     DUE_RANGE_COOKIE,
-    cookieOptions,
+    PREFERENCE_COOKIE_OPTIONS,
   );
   const sortByCookie = useCookie<TodoSortMode | undefined>(
     SORT_BY_COOKIE,
-    cookieOptions,
+    PREFERENCE_COOKIE_OPTIONS,
   );
 
   const todoDueRange = computed<TodoDueRange>(() =>
@@ -59,25 +51,15 @@ export function useTodoPreferences() {
         return;
       }
 
-      try {
-        const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
-        if (!raw)
-          return;
+      const saved = readStoredClientPreferences();
+      const savedDueRange = saved?.todoDueRange;
+      const savedSortBy = saved?.todoSortBy;
 
-        const saved = JSON.parse(raw) as {
-          todoDueRange?: unknown;
-          todoSortBy?: unknown;
-        };
-
-        if (dueRangeCookie.value === undefined && isValidDueRange(saved.todoDueRange)) {
-          dueRangeCookie.value = saved.todoDueRange;
-        }
-        if (sortByCookie.value === undefined && isValidSortMode(saved.todoSortBy)) {
-          sortByCookie.value = saved.todoSortBy;
-        }
+      if (dueRangeCookie.value === undefined && isValidDueRange(savedDueRange)) {
+        dueRangeCookie.value = savedDueRange;
       }
-      catch {
-        // Ignore malformed/inaccessible localStorage — defaults already apply.
+      if (sortByCookie.value === undefined && isValidSortMode(savedSortBy)) {
+        sortByCookie.value = savedSortBy;
       }
     });
   }

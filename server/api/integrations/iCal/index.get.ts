@@ -1,10 +1,9 @@
-import { PrismaClient } from "@prisma/client";
 import { consola } from "consola";
 import { createError, defineEventHandler, getQuery } from "h3";
 
-import { ICalServerService } from "../../../integrations/iCal/client";
+import prisma from "~/lib/prisma";
 
-const prisma = new PrismaClient();
+import { ICalServerService } from "../../../integrations/iCal/client";
 
 export default defineEventHandler(async (event) => {
   const integrationId = getQuery(event).integrationId as string;
@@ -17,7 +16,6 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  let integration;
   let icalUrl: string;
 
   if (integrationId === "temp" || integrationId.startsWith("temp-")) {
@@ -30,33 +28,26 @@ export default defineEventHandler(async (event) => {
     icalUrl = baseUrl;
   }
   else {
-    integration = await prisma.integration.findFirst({
+    const integration = await prisma.integration.findFirst({
       where: {
         id: integrationId,
-        type: "calendar",
+        types: { has: "calendar" },
         service: "iCal",
         enabled: true,
       },
     });
 
-    if (!integration || !integration.baseUrl) {
+    if (!integration?.baseUrl) {
       throw createError({
         statusCode: 404,
         message: "iCal integration not found or not configured",
       });
     }
 
-    if (integration.type !== "calendar" || integration.service !== "iCal") {
-      throw createError({
-        statusCode: 400,
-        message: "Invalid integration type for iCal API",
-      });
-    }
-
     icalUrl = integration.baseUrl;
   }
 
-  const service = new ICalServerService(integrationId, icalUrl);
+  const service = new ICalServerService();
   try {
     const events = await service.fetchEventsFromUrl(icalUrl);
     return { events };
@@ -65,7 +56,7 @@ export default defineEventHandler(async (event) => {
     consola.error("Integrations iCal Index: Failed to fetch iCal events:", error);
     throw createError({
       statusCode: 400,
-      message: error instanceof Error ? error.message : "Failed to fetch iCal events",
+      message: error instanceof Error && !error.message.includes(icalUrl) ? error.message : "Failed to fetch iCal events",
     });
   }
 });

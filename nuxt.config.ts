@@ -1,9 +1,11 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { useNuxt } from "nuxt/kit";
+
 import pkg from "./package.json";
 
 export default defineNuxtConfig({
   devtools: {
-    enabled: true,
+    enabled: false,
   },
 
   runtimeConfig: {
@@ -83,6 +85,12 @@ export default defineNuxtConfig({
         lang: "en",
       },
       title: "Skylite UX",
+      meta: [
+        {
+          name: "viewport",
+          content: "width=device-width, initial-scale=1, viewport-fit=cover",
+        },
+      ],
     },
   },
 
@@ -119,9 +127,27 @@ export default defineNuxtConfig({
     },
   },
 
+  // work around until nuxt/ui version 4.14 releases, see https://github.com/nuxt/ui/pull/7537
+  hooks: {
+    "modules:done": () => {
+      const nuxt = useNuxt();
+      const i = nuxt.options.build.transpile.indexOf("reka-ui");
+      if (i !== -1) {
+        nuxt.options.build.transpile.splice(i, 1);
+      }
+    },
+  },
+
   vite: {
     optimizeDeps: {
-      include: ["date-fns", "@internationalized/date"],
+      include: [
+        "date-fns",
+        "@internationalized/date",
+        "consola",
+        "ical.js",
+        "@vueuse/core",
+        "reka-ui",
+      ],
     },
   },
 
@@ -135,10 +161,11 @@ export default defineNuxtConfig({
   },
 
   plugins: [
-    "~/plugins/01.logging.ts",
-    "~/plugins/02.appInit.ts",
-    "~/plugins/03.syncManager.client.ts",
-    "~/plugins/04.clientPreferences.client.ts",
+    "~/plugins/01.loadingSafety.client.ts",
+    "~/plugins/02.logging.ts",
+    "~/plugins/03.appInit.ts",
+    "~/plugins/04.syncManager.client.ts",
+    "~/plugins/05.clientPreferences.client.ts",
   ],
 
   future: {

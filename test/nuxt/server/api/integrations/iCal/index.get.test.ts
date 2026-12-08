@@ -1,6 +1,7 @@
 import type { H3Event } from "h3";
 
 import { createMockH3Event } from "~~/test/nuxt/mocks/h3Event";
+import { createIntegration } from "~~/test/nuxt/mocks/integration";
 import { useH3TestUtils } from "~~/test/nuxt/setup";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,14 +9,6 @@ import prisma from "~/lib/__mocks__/prisma";
 import { ICalServerService } from "~~/server/integrations/iCal/client";
 
 const { defineEventHandler } = useH3TestUtils();
-
-vi.mock("@prisma/client", async () => {
-  const actual = await vi.importActual<typeof import("@prisma/client")>("@prisma/client");
-  return {
-    ...actual,
-    PrismaClient: vi.fn(function () { return prisma; }),
-  };
-});
 
 vi.mock("h3", async () => {
   const actual = await vi.importActual("h3");
@@ -40,18 +33,10 @@ describe("gET /api/integrations/iCal", () => {
     vi.clearAllMocks();
   });
 
-  const createBaseIntegration = () => ({
-    id: "integration-1",
+  const createBaseIntegration = () => createIntegration({
     name: "iCal Integration",
-    type: "calendar" as const,
     service: "iCal" as const,
-    enabled: true,
-    apiKey: null,
     baseUrl: "https://example.com/calendar.ics",
-    icon: null,
-    settings: {},
-    createdAt: new Date(),
-    updatedAt: new Date(),
   });
 
   describe("fetches events successfully", () => {
@@ -88,7 +73,7 @@ describe("gET /api/integrations/iCal", () => {
       expect(prisma.integration.findFirst).toHaveBeenCalledWith({
         where: {
           id: "integration-1",
-          type: "calendar",
+          types: { has: "calendar" },
           service: "iCal",
           enabled: true,
         },
@@ -175,22 +160,6 @@ describe("gET /api/integrations/iCal", () => {
       await expect(handler(event)).rejects.toThrow();
     });
 
-    it("throws 400 when integration type is invalid", async () => {
-      const mockIntegration = {
-        ...createBaseIntegration(),
-        type: "shopping" as const,
-      };
-
-      prisma.integration.findFirst.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.findFirst>>);
-
-      const event = createMockH3Event({
-        method: "GET",
-        query: { integrationId: "integration-1" },
-      });
-
-      await expect(handler(event)).rejects.toThrow();
-    });
-
     it("handles service fetch errors", async () => {
       const mockIntegration = createBaseIntegration();
 
@@ -207,6 +176,39 @@ describe("gET /api/integrations/iCal", () => {
       });
 
       await expect(handler(event)).rejects.toThrow();
+    });
+
+    it("passes through fetch error messages that do not contain the feed URL", async () => {
+      prisma.integration.findFirst.mockResolvedValue(createBaseIntegration() as Awaited<ReturnType<typeof prisma.integration.findFirst>>);
+      vi.mocked(ICalServerService).mockImplementation(function () {
+        return {
+          fetchEventsFromUrl: vi.fn().mockRejectedValue(new Error("fetch failed")),
+        } as unknown as ICalServerService;
+      });
+
+      const event = createMockH3Event({
+        method: "GET",
+        query: { integrationId: "integration-1" },
+      });
+
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 400, message: "fetch failed" });
+    });
+
+    it("hides fetch error messages that contain the feed URL", async () => {
+      const mockIntegration = createBaseIntegration();
+      prisma.integration.findFirst.mockResolvedValue(mockIntegration as Awaited<ReturnType<typeof prisma.integration.findFirst>>);
+      vi.mocked(ICalServerService).mockImplementation(function () {
+        return {
+          fetchEventsFromUrl: vi.fn().mockRejectedValue(new TypeError(`Failed to parse URL from ${mockIntegration.baseUrl}`)),
+        } as unknown as ICalServerService;
+      });
+
+      const event = createMockH3Event({
+        method: "GET",
+        query: { integrationId: "integration-1" },
+      });
+
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 400, message: "Failed to fetch iCal events" });
     });
   });
 });

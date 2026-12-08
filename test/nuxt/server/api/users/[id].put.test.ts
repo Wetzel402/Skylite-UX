@@ -66,6 +66,15 @@ describe("pUT /api/users/[id]", () => {
         }),
         expectTodoColumnUpdate: true,
       },
+      {
+        name: "clear email when an empty string is sent",
+        params: { id: "user-1" },
+        body: (base: ReturnType<typeof createBaseUpdateBody>) => ({
+          ...base,
+          email: "",
+        }),
+        expectTodoColumnUpdate: false,
+      },
     ])("$name", async ({ params, body, expectTodoColumnUpdate }) => {
       const requestBody = body(createBaseUpdateBody()) as {
         name: string;
@@ -118,9 +127,13 @@ describe("pUT /api/users/[id]", () => {
         where: { id: params.id },
         data: {
           name: requestBody.name,
-          email: requestBody.email?.trim() || null,
-          avatar: requestBody.avatar || null,
-          color: requestBody.color || null,
+          email: requestBody.email === undefined
+            ? undefined
+            : requestBody.email.trim()
+              ? requestBody.email.trim()
+              : null,
+          avatar: requestBody.avatar === undefined ? undefined : requestBody.avatar || null,
+          color: requestBody.color === undefined ? undefined : requestBody.color || null,
           todoOrder: requestBody.todoOrder ?? undefined,
         },
       });

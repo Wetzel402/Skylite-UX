@@ -1,6 +1,7 @@
 import type { H3Event } from "h3";
 
 import { createMockH3Event } from "~~/test/nuxt/mocks/h3Event";
+import { createIntegration } from "~~/test/nuxt/mocks/integration";
 import { useH3TestUtils } from "~~/test/nuxt/setup";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,14 +10,6 @@ import { GoogleCalendarServerService } from "~~/server/integrations/google_calen
 import { parseRRuleString } from "~~/server/utils/rrule";
 
 const { defineEventHandler, getRouterParam, getQuery } = useH3TestUtils();
-
-vi.mock("@prisma/client", async () => {
-  const actual = await vi.importActual<typeof import("@prisma/client")>("@prisma/client");
-  return {
-    ...actual,
-    PrismaClient: vi.fn(function () { return prisma; }),
-  };
-});
 
 vi.mock("h3", async () => {
   const actual = await vi.importActual("h3");
@@ -47,37 +40,34 @@ vi.mock("ical.js", () => ({
   },
 }));
 
-vi.mock("~~/server/utils/rrule", () => ({
+vi.mock("~~/server/utils/rrule", async importOriginal => ({
+  ...await importOriginal<typeof import("~~/server/utils/rrule")>(),
   parseRRuleString: vi.fn(),
 }));
 
 import handler from "~~/server/api/integrations/google_calendar/events/[eventId].get";
 
 vi.mock("~/lib/prisma");
-vi.mock("~~/server/integrations/google_calendar/client");
+vi.mock("~~/server/integrations/google_calendar/client", async importOriginal => ({
+  ...await importOriginal<typeof import("~~/server/integrations/google_calendar/client")>(),
+  GoogleCalendarServerService: vi.fn(),
+}));
 
 describe("GET /api/integrations/google_calendar/events/[eventId]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  const createBaseIntegration = () => ({
-    id: "integration-1",
+  const createBaseIntegration = () => createIntegration({
     name: "Google Calendar",
-    type: "calendar" as const,
     service: "google" as const,
-    enabled: true,
     apiKey: "refresh-token",
-    baseUrl: null,
-    icon: null,
     settings: {
       clientId: "client-id",
       clientSecret: "client-secret",
       accessToken: "access-token",
       tokenExpiry: Date.now() + 3600000,
     },
-    createdAt: new Date(),
-    updatedAt: new Date(),
   });
 
   describe("success with all fields", () => {

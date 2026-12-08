@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import prisma from "~/lib/prisma";
 
-import type { ICalEvent } from "../../integrations/iCal/types";
+import type { ICalEvent } from "../../../app/types/calendar";
 
 import { calculateNextDueDate } from "../../utils/rrule";
 

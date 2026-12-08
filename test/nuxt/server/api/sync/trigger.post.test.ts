@@ -1,6 +1,7 @@
 import { createMockH3Event } from "~~/test/nuxt/mocks/h3Event";
+import { createIntegration } from "~~/test/nuxt/mocks/integration";
 import { useH3TestUtils } from "~~/test/nuxt/setup";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import prisma from "~/lib/__mocks__/prisma";
 import { setupIntegrationSync } from "~~/server/plugins/02.syncManager";
@@ -15,45 +16,19 @@ vi.mock("~~/server/plugins/02.syncManager", () => ({
 }));
 
 describe("pOST /api/sync/trigger", () => {
-
-  const createBaseIntegration = () => ({
-    id: "integration-1",
-    name: "Test Integration",
-    type: "calendar" as const,
-    service: "ical" as const,
-    enabled: true,
-    apiKey: null,
-    baseUrl: null,
-    icon: null,
-    settings: {},
-    createdAt: new Date(),
-    updatedAt: new Date(),
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
+  const createBaseIntegration = () => createIntegration({ settings: {} });
+
   describe("triggers sync successfully", () => {
-    it.each([
-      {
-        name: "normal sync",
-        body: {
-          integrationId: "integration-1",
-          integrationType: "calendar",
-        },
-        force: false,
-      },
-      {
-        name: "force sync",
-        body: {
-          integrationId: "integration-1",
-          integrationType: "calendar",
-          force: true,
-        },
-        force: true,
-      },
-    ])("$name", async ({ body, force }) => {
+    it("sets up an immediate sync", async () => {
+      const body = { integrationId: "integration-1" };
       const mockIntegration = createBaseIntegration();
 
       prisma.integration.findUnique.mockResolvedValue(mockIntegration);
-      vi.mocked(setupIntegrationSync).mockResolvedValue(undefined);
+      vi.mocked(setupIntegrationSync).mockResolvedValue("ready");
 
       const event = createMockH3Event({
         method: "POST",
@@ -75,7 +50,53 @@ describe("pOST /api/sync/trigger", () => {
         success: true,
         message: "Integration sync triggered successfully",
         integrationId: body.integrationId,
-        integrationType: body.integrationType,
+      });
+    });
+
+    it("reports when another setup supersedes the manual trigger", async () => {
+      const body = { integrationId: "integration-1" };
+      const mockIntegration = createBaseIntegration();
+
+      prisma.integration.findUnique.mockResolvedValue(mockIntegration);
+      vi.mocked(setupIntegrationSync).mockResolvedValue("superseded");
+
+      const event = createMockH3Event({
+        method: "POST",
+        body,
+      });
+
+      const response = await handler(event);
+
+      expect(response).toEqual({
+        success: false,
+        superseded: true,
+        message: "A newer sync setup replaced this request",
+        integrationId: body.integrationId,
+      });
+    });
+
+    it("does not report a sync when the integration needs reauthorization", async () => {
+      const body = { integrationId: "integration-1" };
+      const mockIntegration = createIntegration({
+        settings: { needsReauth: true },
+      });
+
+      prisma.integration.findUnique.mockResolvedValue(mockIntegration);
+      vi.mocked(setupIntegrationSync).mockResolvedValue("skipped_reauth");
+
+      const event = createMockH3Event({
+        method: "POST",
+        body,
+      });
+
+      const response = await handler(event);
+
+      expect(setupIntegrationSync).toHaveBeenCalledWith(mockIntegration, true);
+      expect(response).toEqual({
+        success: false,
+        needsReauth: true,
+        message: "Integration requires re-authorization before syncing",
+        integrationId: body.integrationId,
       });
     });
   });
@@ -84,36 +105,56 @@ describe("pOST /api/sync/trigger", () => {
     it("throws 400 when integrationId is missing", async () => {
       const event = createMockH3Event({
         method: "POST",
-        body: {
-          integrationType: "calendar",
-        },
+        body: {},
       });
 
-      await expect(handler(event)).rejects.toThrow();
+      await expect(handler(event)).rejects.toMatchObject({
+        statusCode: 400,
+        message: "integrationId is required",
+      });
+      expect(prisma.integration.findUnique).not.toHaveBeenCalled();
     });
 
-    it("throws 400 when integrationType is missing", async () => {
+    it("throws 400 when integrationId is not a string", async () => {
       const event = createMockH3Event({
         method: "POST",
-        body: {
-          integrationId: "integration-1",
-        },
+        body: { integrationId: 42 },
       });
 
-      await expect(handler(event)).rejects.toThrow();
+      await expect(handler(event)).rejects.toMatchObject({
+        statusCode: 400,
+        message: "integrationId is required",
+      });
+      expect(prisma.integration.findUnique).not.toHaveBeenCalled();
+    });
+
+    it("throws 400 when integrationId is an empty string", async () => {
+      const event = createMockH3Event({
+        method: "POST",
+        body: { integrationId: "" },
+      });
+
+      await expect(handler(event)).rejects.toMatchObject({
+        statusCode: 400,
+        message: "integrationId is required",
+      });
+      expect(prisma.integration.findUnique).not.toHaveBeenCalled();
     });
 
     it("throws 404 when integration not found", async () => {
       prisma.integration.findUnique.mockResolvedValue(null);
 
       const event = createMockH3Event({
+        method: "POST",
         body: {
           integrationId: "nonexistent",
-          integrationType: "calendar",
         },
       });
 
-      await expect(handler(event)).rejects.toThrow();
+      await expect(handler(event)).rejects.toMatchObject({
+        statusCode: 404,
+        message: "Integration not found",
+      });
     });
 
     it("throws 400 when integration is not enabled", async () => {
@@ -128,11 +169,13 @@ describe("pOST /api/sync/trigger", () => {
         method: "POST",
         body: {
           integrationId: "integration-1",
-          integrationType: "calendar",
         },
       });
 
-      await expect(handler(event)).rejects.toThrow();
+      await expect(handler(event)).rejects.toMatchObject({
+        statusCode: 400,
+        message: "Integration is not enabled",
+      });
     });
 
     it("handles database errors", async () => {
@@ -144,11 +187,29 @@ describe("pOST /api/sync/trigger", () => {
         method: "POST",
         body: {
           integrationId: "integration-1",
-          integrationType: "calendar",
         },
       });
 
-      await expect(handler(event)).rejects.toThrow();
+      await expect(handler(event)).rejects.toMatchObject({
+        statusCode: 500,
+        message: "Failed to trigger integration sync",
+      });
+    });
+
+    it("returns an error when setupIntegrationSync fails", async () => {
+      const mockIntegration = createBaseIntegration();
+      prisma.integration.findUnique.mockResolvedValue(mockIntegration);
+      vi.mocked(setupIntegrationSync).mockRejectedValue(new Error("init failed"));
+
+      const event = createMockH3Event({
+        method: "POST",
+        body: { integrationId: "integration-1" },
+      });
+
+      await expect(handler(event)).rejects.toMatchObject({
+        statusCode: 500,
+        message: "Failed to trigger integration sync",
+      });
     });
   });
 });

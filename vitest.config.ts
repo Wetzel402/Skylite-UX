@@ -1,4 +1,5 @@
 import { defineVitestProject } from "@nuxt/test-utils/config";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -33,10 +34,14 @@ export default defineConfig({
     },
     projects: [
       {
+        resolve: {
+          alias: { "~": fileURLToPath(new URL("./app", import.meta.url)) },
+        },
         test: {
           name: "unit",
           include: ["test/unit/**/*.{test,spec}.ts"],
           environment: "node",
+          setupFiles: ["./test/unit/setup.ts"],
         },
       },
       await defineVitestProject({

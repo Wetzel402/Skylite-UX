@@ -1,28 +1,16 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 
-const globalKey = "__TIMEZONE_SERVICE_READY__" as const;
-const g = globalThis as { [K in typeof globalKey]?: boolean };
-
-import {
-  isTimezoneServiceReady,
-  setTimezoneServiceReady,
-} from "~/types/global";
+import { getSlogan, isTimezoneRegistered, setTimezoneRegistered } from "~/types/global";
 
 describe("global", () => {
-  afterEach(() => {
-    delete g[globalKey];
+  it("returns the slogan", () => {
+    expect(getSlogan()).toBe("Life, Organized.");
   });
 
-  describe("isTimezoneServiceReady", () => {
-    it("returns true after setTimezoneServiceReady(true)", () => {
-      delete g[globalKey];
-      setTimezoneServiceReady(true);
-      expect(isTimezoneServiceReady()).toBe(true);
-    });
-
-    it("returns false after setTimezoneServiceReady(false)", () => {
-      setTimezoneServiceReady(false);
-      expect(isTimezoneServiceReady()).toBe(false);
-    });
+  it("tracks timezone registration", () => {
+    setTimezoneRegistered(false);
+    expect(isTimezoneRegistered()).toBe(false);
+    setTimezoneRegistered(true);
+    expect(isTimezoneRegistered()).toBe(true);
   });
 });

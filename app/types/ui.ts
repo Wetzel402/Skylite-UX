@@ -1,8 +1,8 @@
 import { CalendarDateTime, fromDate } from "@internationalized/date";
 import { endOfDay, endOfMonth, endOfWeek } from "date-fns";
 
-import type { CalendarView } from "~/types/calendar";
 import type { Priority, ShoppingList, TodoList } from "~/types/database";
+import type { MealEntryType } from "~/types/integrations";
 
 export type ConnectionTestResult = {
   success: boolean;
@@ -34,12 +34,6 @@ export type AnyListWithIntegration
 export type ToggleEvent = {
   itemId: string;
   checked: boolean;
-};
-
-export type ReorderEvent = {
-  itemId: string;
-  newOrder: number;
-  direction?: "up" | "down";
 };
 
 export type ReorderDirectionEvent = {
@@ -120,20 +114,57 @@ export type TodoSortMode = "date" | "priority" | "alpha";
 
 export type TodoDueRange = "all" | "day" | "week" | "month";
 
+export type NavigationLayout = "auto" | "sidebar" | "dock";
+
+export type CalendarMealsDisplay = "off" | "event" | "icon";
+
+export type ResolvedNavigation = "sidebar" | "dock";
+
+type NavigationItem = {
+  path: string;
+  label: string;
+  icon: string;
+};
+
+type MealEntryTypeOption = {
+  label: string;
+  icon: string;
+  accentClass: string;
+  iconClass: string;
+};
+
 export type ClientPreferences = {
   colorMode?: "light" | "dark" | "system";
   notifications?: boolean;
   font?: FontPreference;
   defaultView?: string;
-  calendarView?: CalendarView;
   showWeekNumbers?: boolean;
+  navigationLayout?: NavigationLayout;
+  calendarMeals?: CalendarMealsDisplay;
 };
 
-export const MAIN_VIEW_OPTIONS: { path: string; label: string }[] = [
-  { path: "/calendar", label: "Calendar" },
-  { path: "/toDoLists", label: "Todo Lists" },
-  { path: "/shoppingLists", label: "Shopping Lists" },
-  { path: "/mealplanner", label: "Meal Planner" },
+export const MAIN_VIEW_OPTIONS: NavigationItem[] = [
+  { path: "/calendar", label: "Calendar", icon: "i-lucide-calendar-days" },
+  { path: "/toDoLists", label: "Todo Lists", icon: "i-lucide-list-todo" },
+  { path: "/shoppingLists", label: "Shopping Lists", icon: "i-lucide-shopping-cart" },
+  { path: "/mealPlanner", label: "Meal Planner", icon: "i-lucide-utensils" },
+];
+
+export const NAVIGATION_ITEMS: NavigationItem[] = [
+  ...MAIN_VIEW_OPTIONS,
+  { path: "/settings", label: "Settings", icon: "i-lucide-settings" },
+];
+
+export const NAVIGATION_LAYOUT_OPTIONS: { value: NavigationLayout; label: string }[] = [
+  { value: "auto", label: "Auto" },
+  { value: "sidebar", label: "Sidebar" },
+  { value: "dock", label: "Dock" },
+];
+
+export const CALENDAR_MEALS_OPTIONS: { value: CalendarMealsDisplay; label: string }[] = [
+  { value: "off", label: "Off" },
+  { value: "event", label: "All-day event" },
+  { value: "icon", label: "Day header icon" },
 ];
 
 export const defaultClientPreferences: ClientPreferences = {
@@ -141,8 +172,9 @@ export const defaultClientPreferences: ClientPreferences = {
   notifications: false,
   font: "system",
   defaultView: "/calendar",
-  calendarView: "week",
   showWeekNumbers: false,
+  navigationLayout: "auto",
+  calendarMeals: "off",
 };
 
 export const TODO_SORT_OPTIONS: { value: TodoSortMode; label: string }[] = [
@@ -157,6 +189,52 @@ export const TODO_DUE_RANGE_OPTIONS: { value: TodoDueRange; label: string }[] = 
   { value: "week", label: "This week" },
   { value: "month", label: "This month" },
 ];
+
+export const MEAL_ENTRY_TYPE_OPTIONS: Record<MealEntryType, MealEntryTypeOption> = {
+  breakfast: { label: "Breakfast", icon: "i-lucide-sunrise", accentClass: "border-l-warning bg-warning/10", iconClass: "text-warning" },
+  lunch: { label: "Lunch", icon: "i-lucide-salad", accentClass: "border-l-success bg-success/10", iconClass: "text-success" },
+  dinner: { label: "Dinner", icon: "i-lucide-utensils-crossed", accentClass: "border-l-primary bg-primary/10", iconClass: "text-primary" },
+  side: { label: "Side", icon: "i-lucide-carrot", accentClass: "border-l-inverted bg-elevated", iconClass: "text-muted" },
+  snack: { label: "Snack", icon: "i-lucide-cookie", accentClass: "border-l-secondary bg-secondary/10", iconClass: "text-secondary" },
+  drink: { label: "Drink", icon: "i-lucide-cup-soda", accentClass: "border-l-info bg-info/10", iconClass: "text-info" },
+  dessert: { label: "Dessert", icon: "i-lucide-cake-slice", accentClass: "border-l-error bg-error/10", iconClass: "text-error" },
+};
+
+const PRIORITY_COLORS: Record<Priority, string> = {
+  LOW: "text-green-600 bg-green-50 dark:bg-green-950",
+  MEDIUM: "text-yellow-600 bg-yellow-50 dark:bg-yellow-950",
+  HIGH: "text-orange-600 bg-orange-50 dark:bg-orange-950",
+  URGENT: "text-red-600 bg-red-50 dark:bg-red-950",
+};
+
+const FONT_STACKS: Record<FontPreference, string> = Object.fromEntries(
+  FONT_PREFERENCES.map(f => [f.value, f.stack]),
+) as Record<FontPreference, string>;
+
+export const FONT_OPTIONS: { label: string; value: FontPreference }[]
+  = FONT_PREFERENCES.map(({ value, label }) => ({ value, label }));
+
+export function resolveNavigation(
+  preference: NavigationLayout | undefined,
+  isPortrait: boolean,
+): ResolvedNavigation {
+  if (preference === "sidebar" || preference === "dock")
+    return preference;
+  return isPortrait ? "dock" : "sidebar";
+}
+
+export function isActivePath(currentPath: string, path: string) {
+  return currentPath.toLowerCase() === path.toLowerCase();
+}
+
+export function isValidTimezone(timezone: string): boolean {
+  try {
+    return Intl.DateTimeFormat("en-US", { timeZone: timezone }).resolvedOptions().timeZone.length > 0;
+  }
+  catch {
+    return false;
+  }
+}
 
 export function getDueRangeCutoff(
   range: TodoDueRange,
@@ -197,15 +275,6 @@ export function getDueRangeCutoff(
   ).toDate(zone);
 }
 
-export function isValidTimezone(timezone: string): boolean {
-  try {
-    return Intl.DateTimeFormat("en-US", { timeZone: timezone }).resolvedOptions().timeZone.length > 0;
-  }
-  catch {
-    return false;
-  }
-}
-
 export function isTodoWithinDueRange(
   dueDate: Date | null,
   completed: boolean,
@@ -220,23 +289,9 @@ export function isTodoWithinDueRange(
   return dueDate <= cutoff;
 }
 
-export const PRIORITY_COLORS: Record<Priority, string> = {
-  LOW: "text-green-600 bg-green-50 dark:bg-green-950",
-  MEDIUM: "text-yellow-600 bg-yellow-50 dark:bg-yellow-950",
-  HIGH: "text-orange-600 bg-orange-50 dark:bg-orange-950",
-  URGENT: "text-red-600 bg-red-50 dark:bg-red-950",
-};
-
 export function getPriorityColor(priority: Priority): string {
   return PRIORITY_COLORS[priority] ?? "text-muted bg-muted";
 }
-
-export const FONT_STACKS: Record<FontPreference, string> = Object.fromEntries(
-  FONT_PREFERENCES.map(f => [f.value, f.stack]),
-) as Record<FontPreference, string>;
-
-export const FONT_OPTIONS: { label: string; value: FontPreference }[]
-  = FONT_PREFERENCES.map(({ value, label }) => ({ value, label }));
 
 export function getFontStack(font: FontPreference | undefined): string {
   if (!font || font === "system")

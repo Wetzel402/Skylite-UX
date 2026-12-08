@@ -38,12 +38,6 @@ describe("ShiftsService", () => {
     expect(createShiftsService("int-1", "", "")).toBeInstanceOf(ShiftsService);
   });
 
-  it("reports get_events as its only capability", async () => {
-    const service = createShiftsService("int-1", "", "");
-
-    expect(await service.getCapabilities()).toEqual(["get_events"]);
-  });
-
   it("initialize and testConnection mark the service connected", async () => {
     const service = createShiftsService("int-1", "", "");
 

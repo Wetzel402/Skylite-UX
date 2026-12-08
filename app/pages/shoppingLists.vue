@@ -4,6 +4,7 @@ import type { JsonObject } from "type-fest";
 import { consola } from "consola";
 
 import type {
+  BaseListItem,
   CreateShoppingListInput,
   CreateShoppingListItemInput,
   Integration,
@@ -12,7 +13,11 @@ import type {
   ShoppingListItem,
   ShoppingListWithItemsAndCount,
 } from "~/types/database";
-import type { DialogField, ShoppingListWithIntegration } from "~/types/ui";
+import type {
+  AnyListWithIntegration,
+  DialogField,
+  ShoppingListWithIntegration,
+} from "~/types/ui";
 
 import GlobalFloatingActionButton from "~/components/global/globalFloatingActionButton.vue";
 import GlobalList from "~/components/global/globalList.vue";
@@ -20,38 +25,13 @@ import ShoppingListDialog from "~/components/shopping/shoppingListDialog.vue";
 import ShoppingListItemDialog from "~/components/shopping/shoppingListItemDialog.vue";
 import { useAlertToast } from "~/composables/useAlertToast";
 import { useStableDate } from "~/composables/useStableDate";
-import { useSyncManager } from "~/composables/useSyncManager";
 import {
   getFieldsForItem,
   getIntegrationFields,
 } from "~/integrations/integrationConfig";
-import { integrationRegistry } from "~/types/integrations";
+import { getIntegrationCapabilities, getIntegrationIcon } from "~/types/integrations";
 
 const { parseStableDate, getStableDate } = useStableDate();
-const { getCachedIntegrationData } = useSyncManager();
-const nuxtApp = useNuxtApp();
-
-function updateIntegrationCache(
-  integrationType: string,
-  integrationId: string,
-  data: ShoppingListWithItemsAndCount[],
-) {
-  const cacheKey
-    = integrationType === "shopping"
-      ? `shopping-lists-${integrationId}`
-      : `${integrationType}-${integrationId}`;
-  nuxtApp.payload.data = {
-    ...nuxtApp.payload.data,
-    [cacheKey]: data,
-  };
-}
-
-function getDateWithFallback(dateString: string | Date | null): Date {
-  if (!dateString)
-    return getStableDate();
-  return dateString instanceof Date ? dateString : parseStableDate(dateString);
-}
-
 const {
   shoppingLists: nativeShoppingLists,
   loading: nativeLoading,
@@ -64,24 +44,30 @@ const {
   reorderShoppingList,
   deleteCompletedItems,
 } = useShoppingLists();
-
 const {
   shoppingLists: integrationLists,
   shoppingIntegrations,
-  loading: integrationLoading,
-  addItemToList: _addItemToIntegrationList,
-  updateShoppingListItem: _updateIntegrationItem,
-  toggleItem: _toggleIntegrationItem,
-  clearCompletedItems: clearIntegrationCompletedItems,
+  updateItemOptimistically,
+  addItemOptimistically,
+  toggleItemOptimistically,
+  clearCompletedOptimistically,
 } = useShoppingIntegrations();
+const { showError, showWarning } = useAlertToast();
+const { pageHeaderClass } = useAppLayout();
 
 const listDialog = ref(false);
 const itemDialog = ref(false);
 const selectedListId = ref<string>("");
 const editingList = ref<ShoppingList | null>(null);
 const editingItem = ref<ShoppingListItem | null>(null);
+const reorderingItems = ref(new Set<string>());
+const reorderingLists = ref(new Set<string>());
 
-const { showError, showWarning } = useAlertToast();
+function getDateWithFallback(dateString: string | Date | null): Date {
+  if (!dateString)
+    return getStableDate();
+  return dateString instanceof Date ? dateString : parseStableDate(dateString);
+}
 
 function normalizeIntegrationItem(item: RawIntegrationItem): ShoppingListItem {
   return {
@@ -100,6 +86,20 @@ function normalizeIntegrationItem(item: RawIntegrationItem): ShoppingListItem {
   };
 }
 
+function getShoppingCapabilities(integrationId: string): string[] {
+  const integrations = shoppingIntegrations.value as Integration[];
+  const integration = integrations.find(i => i.id === integrationId);
+  if (!integration)
+    return [];
+
+  return getIntegrationCapabilities(integration.service, ["shopping"]);
+}
+
+function hasCapability(integrationId: string, capability: string): boolean {
+  const capabilities = getShoppingCapabilities(integrationId);
+  return capabilities.includes(capability);
+}
+
 const nativeListsWithSource = computed(() => {
   return nativeShoppingLists.value.map(list => ({
     ...list,
@@ -116,7 +116,7 @@ const integrationListsWithSource = computed(() => {
     ).find(i => i.id === list.integrationId);
     const hasClearCapability
       = integration
-        && getIntegrationCapabilities(integration.id).includes("clear_items");
+        && getShoppingCapabilities(integration.id).includes("clear_items");
     const filteredItems = Array.isArray(list.items)
       ? list.items
           .map(normalizeIntegrationItem)
@@ -135,7 +135,7 @@ const integrationListsWithSource = computed(() => {
       integrationName:
         integration?.name || list.integrationName || "Integration",
       integrationIcon: integration
-        ? getIntegrationIconUrl(integration)
+        ? getIntegrationIcon(integration)
         : (list.integrationIcon ?? null),
     });
   }
@@ -149,9 +149,7 @@ const allShoppingLists = computed(() => {
   ] as ShoppingList[];
 });
 
-const isLoading = computed(() => {
-  return nativeLoading.value || integrationLoading.value;
-});
+const isLoading = computed(() => nativeLoading.value);
 
 const transformedShoppingLists = computed(() => {
   return allShoppingLists.value.map(list => ({
@@ -322,7 +320,6 @@ async function handleListDelete() {
 async function handleItemSave(itemData: CreateShoppingListItemInput) {
   try {
     let targetList: ShoppingList | undefined;
-    let isIntegrationList = false;
 
     if (editingItem.value?.id) {
       targetList = allShoppingLists.value.find(list =>
@@ -330,85 +327,22 @@ async function handleItemSave(itemData: CreateShoppingListItemInput) {
           (item: ShoppingListItem) => item.id === editingItem.value!.id,
         ),
       );
-      isIntegrationList = targetList?.source === "integration";
     }
     else {
       targetList = allShoppingLists.value.find(
         list => list.id === selectedListId.value,
       );
-      isIntegrationList = targetList?.source === "integration";
     }
+
+    const isIntegrationList = targetList?.source === "integration";
 
     if (editingItem.value?.id) {
       if (isIntegrationList && targetList?.integrationId) {
-        const integrationLists = getCachedIntegrationData(
-          "shopping",
+        await updateItemOptimistically(
           targetList.integrationId,
-        ) as ShoppingList[];
-        const previousLists = integrationLists ? [...integrationLists] : [];
-
-        if (integrationLists && Array.isArray(integrationLists)) {
-          const listIndex = integrationLists.findIndex(
-            (l: ShoppingList) => l.id === targetList!.id,
-          );
-          if (listIndex !== -1) {
-            const list = integrationLists[listIndex];
-            if (list) {
-              const itemIndex = list.items?.findIndex(
-                (i: ShoppingListItem) => i.id === editingItem.value!.id,
-              );
-              if (itemIndex !== -1 && itemIndex >= 0 && list.items) {
-                const updatedItems = [...list.items];
-                const currentItem = updatedItems[itemIndex];
-                if (currentItem) {
-                  updatedItems[itemIndex] = {
-                    ...currentItem,
-                    name: itemData.name || currentItem.name,
-                    notes:
-                      itemData.notes !== undefined
-                        ? itemData.notes
-                        : currentItem.notes,
-                    quantity:
-                      itemData.quantity !== undefined
-                        ? itemData.quantity
-                        : currentItem.quantity,
-                    unit:
-                      itemData.unit !== undefined
-                        ? itemData.unit
-                        : currentItem.unit,
-                  };
-                }
-                const updatedList = { ...list, items: updatedItems };
-                const updatedLists = [...integrationLists];
-                updatedLists[listIndex] = updatedList;
-
-                updateIntegrationCache(
-                  "shopping",
-                  targetList.integrationId,
-                  updatedLists as unknown as ShoppingListWithItemsAndCount[],
-                );
-              }
-            }
-          }
-        }
-
-        try {
-          await _updateIntegrationItem(
-            targetList.integrationId,
-            editingItem.value.id,
-            itemData,
-          );
-        }
-        catch (error) {
-          if (integrationLists && previousLists.length > 0) {
-            updateIntegrationCache(
-              "shopping",
-              targetList.integrationId,
-              previousLists as unknown as ShoppingListWithItemsAndCount[],
-            );
-          }
-          throw error;
-        }
+          editingItem.value.id,
+          itemData,
+        );
       }
       else {
         const { data: cachedLists } = useNuxtData("native-shopping-lists");
@@ -469,125 +403,54 @@ async function handleItemSave(itemData: CreateShoppingListItemInput) {
         }
       }
     }
+    else if (isIntegrationList && targetList?.integrationId) {
+      await addItemOptimistically(
+        targetList.integrationId,
+        selectedListId.value,
+        itemData,
+      );
+    }
     else {
-      if (isIntegrationList && targetList?.integrationId) {
-        const integrationLists = getCachedIntegrationData(
-          "shopping",
-          targetList.integrationId,
-        ) as ShoppingList[];
-        const previousLists = integrationLists ? [...integrationLists] : [];
-        let tempItemId: string | null = null;
+      const { data: cachedLists } = useNuxtData("native-shopping-lists");
+      const previousLists = cachedLists.value ? [...cachedLists.value] : [];
+      const newItem: ShoppingListItem = {
+        id: `temp-${Date.now()}`,
+        name: itemData.name || "",
+        checked: false,
+        order: 0,
+        notes: itemData.notes || null,
+        quantity: itemData.quantity || 1,
+        unit: itemData.unit || null,
+        label: null,
+        food: null,
+        source: "native" as const,
+      };
 
-        if (integrationLists && Array.isArray(integrationLists)) {
-          const listIndex = integrationLists.findIndex(
-            (l: ShoppingList) => l.id === targetList!.id,
-          );
-          if (listIndex !== -1) {
-            const list = integrationLists[listIndex];
-            if (list) {
-              const newItem: ShoppingListItem = {
-                id: `temp-${Date.now()}`,
-                name: itemData.name || "",
-                checked: false,
-                order: 0,
-                notes: itemData.notes || null,
-                quantity: itemData.quantity || 1,
-                unit: itemData.unit || null,
-                label: null,
-                food: null,
-                source: "integration" as const,
-                integrationId: targetList.integrationId,
-              };
-
-              tempItemId = newItem.id;
-
-              const currentItems = list.items || [];
-              const updatedItems = [...currentItems, newItem];
-              const updatedList = {
-                ...list,
-                items: updatedItems,
-                _count: list._count
-                  ? { ...list._count, items: (list._count.items || 0) + 1 }
-                  : undefined,
-              };
-              const updatedLists = [...integrationLists];
-              updatedLists[listIndex] = updatedList;
-
-              updateIntegrationCache(
-                "shopping",
-                targetList.integrationId,
-                updatedLists as unknown as ShoppingListWithItemsAndCount[],
-              );
-            }
+      if (cachedLists.value && Array.isArray(cachedLists.value)) {
+        const listIndex = cachedLists.value.findIndex(
+          (l: ShoppingList) => l.id === targetList!.id,
+        );
+        if (listIndex !== -1) {
+          const list = cachedLists.value[listIndex];
+          if (list) {
+            const currentItems = list.items || [];
+            const updatedItems = [...currentItems, newItem];
+            const updatedList = {
+              ...list,
+              items: updatedItems,
+              _count: list._count
+                ? { ...list._count, items: (list._count.items || 0) + 1 }
+                : undefined,
+            };
+            const updatedLists = [...cachedLists.value];
+            updatedLists[listIndex] = updatedList;
+            cachedLists.value = updatedLists;
           }
-        }
-
-        try {
-          const createdItem = await _addItemToIntegrationList(
-            targetList.integrationId,
-            selectedListId.value,
-            itemData,
-          );
-
-          if (tempItemId) {
-            const freshIntegrationLists = getCachedIntegrationData(
-              "shopping",
-              targetList.integrationId,
-            ) as ShoppingList[];
-
-            if (freshIntegrationLists && Array.isArray(freshIntegrationLists)) {
-              const listIndex = freshIntegrationLists.findIndex(
-                (l: ShoppingList) => l.id === targetList!.id,
-              );
-              if (listIndex !== -1) {
-                const list = freshIntegrationLists[listIndex];
-                if (list && list.items) {
-                  const tempItemIndex = list.items.findIndex(
-                    (item: ShoppingListItem) => item.id === tempItemId,
-                  );
-                  if (tempItemIndex !== -1) {
-                    const updatedItems = [...list.items];
-                    updatedItems[tempItemIndex] = createdItem;
-                    const updatedList = { ...list, items: updatedItems };
-                    const updatedLists = [...freshIntegrationLists];
-                    updatedLists[listIndex] = updatedList;
-                    updateIntegrationCache(
-                      "shopping",
-                      targetList.integrationId,
-                      updatedLists as unknown as ShoppingListWithItemsAndCount[],
-                    );
-                  }
-                }
-              }
-            }
-          }
-        }
-        catch (error) {
-          if (integrationLists && previousLists.length > 0) {
-            updateIntegrationCache(
-              "shopping",
-              targetList.integrationId,
-              previousLists as unknown as ShoppingListWithItemsAndCount[],
-            );
-          }
-          throw error;
         }
       }
-      else {
-        const { data: cachedLists } = useNuxtData("native-shopping-lists");
-        const previousLists = cachedLists.value ? [...cachedLists.value] : [];
-        const newItem: ShoppingListItem = {
-          id: `temp-${Date.now()}`,
-          name: itemData.name || "",
-          checked: false,
-          order: 0,
-          notes: itemData.notes || null,
-          quantity: itemData.quantity || 1,
-          unit: itemData.unit || null,
-          label: null,
-          food: null,
-          source: "native" as const,
-        };
+
+      try {
+        const createdItem = await addItemToList(targetList!.id, itemData);
 
         if (cachedLists.value && Array.isArray(cachedLists.value)) {
           const listIndex = cachedLists.value.findIndex(
@@ -595,58 +458,31 @@ async function handleItemSave(itemData: CreateShoppingListItemInput) {
           );
           if (listIndex !== -1) {
             const list = cachedLists.value[listIndex];
-            if (list) {
-              const currentItems = list.items || [];
-              const updatedItems = [...currentItems, newItem];
-              const updatedList = {
-                ...list,
-                items: updatedItems,
-                _count: list._count
-                  ? { ...list._count, items: (list._count.items || 0) + 1 }
-                  : undefined,
-              };
-              const updatedLists = [...cachedLists.value];
-              updatedLists[listIndex] = updatedList;
-              cachedLists.value = updatedLists;
-            }
-          }
-        }
-
-        try {
-          const createdItem = await addItemToList(targetList!.id, itemData);
-
-          if (cachedLists.value && Array.isArray(cachedLists.value)) {
-            const listIndex = cachedLists.value.findIndex(
-              (l: ShoppingList) => l.id === targetList!.id,
-            );
-            if (listIndex !== -1) {
-              const list = cachedLists.value[listIndex];
-              if (list && list.items) {
-                const tempIndex = list.items.findIndex(
-                  (i: ShoppingListItem) => i.id === newItem.id,
-                );
-                if (tempIndex !== -1 && tempIndex >= 0) {
-                  const updatedItems = [...list.items];
-                  updatedItems[tempIndex] = createdItem;
-                  const updatedList = { ...list, items: updatedItems };
-                  const updatedLists = [...cachedLists.value];
-                  updatedLists[listIndex] = updatedList;
-                  cachedLists.value = updatedLists;
-                }
+            if (list && list.items) {
+              const tempIndex = list.items.findIndex(
+                (i: ShoppingListItem) => i.id === newItem.id,
+              );
+              if (tempIndex !== -1 && tempIndex >= 0) {
+                const updatedItems = [...list.items];
+                updatedItems[tempIndex] = createdItem;
+                const updatedList = { ...list, items: updatedItems };
+                const updatedLists = [...cachedLists.value];
+                updatedLists[listIndex] = updatedList;
+                cachedLists.value = updatedLists;
               }
             }
           }
         }
-        catch (error) {
-          if (cachedLists.value && previousLists.length > 0) {
-            cachedLists.value.splice(
-              0,
-              cachedLists.value.length,
-              ...previousLists,
-            );
-          }
-          throw error;
+      }
+      catch (error) {
+        if (cachedLists.value && previousLists.length > 0) {
+          cachedLists.value.splice(
+            0,
+            cachedLists.value.length,
+            ...previousLists,
+          );
         }
+        throw error;
       }
     }
 
@@ -692,61 +528,7 @@ async function handleToggleItem(itemId: string, checked: boolean) {
     const isIntegrationList = targetList?.source === "integration";
 
     if (isIntegrationList && targetList?.integrationId) {
-      const integrationLists = getCachedIntegrationData(
-        "shopping",
-        targetList.integrationId,
-      ) as ShoppingList[];
-      const previousLists = integrationLists ? [...integrationLists] : [];
-
-      if (integrationLists && Array.isArray(integrationLists)) {
-        for (const list of integrationLists) {
-          const item = list.items?.find(
-            (i: ShoppingListItem) => i.id === itemId,
-          );
-          if (item) {
-            const itemIndex = list.items?.findIndex(
-              (i: ShoppingListItem) => i.id === itemId,
-            );
-            if (itemIndex !== -1 && itemIndex >= 0 && list.items) {
-              const updatedItems = [...list.items];
-              const currentItem = updatedItems[itemIndex];
-              if (currentItem) {
-                updatedItems[itemIndex] = { ...currentItem, checked };
-              }
-
-              const listIndex = integrationLists.findIndex(
-                (l: ShoppingList) => l.id === list.id,
-              );
-              if (listIndex !== -1) {
-                const updatedList = { ...list, items: updatedItems };
-                const updatedLists = [...integrationLists];
-                updatedLists[listIndex] = updatedList;
-
-                updateIntegrationCache(
-                  "shopping",
-                  targetList.integrationId,
-                  updatedLists as unknown as ShoppingListWithItemsAndCount[],
-                );
-              }
-            }
-            break;
-          }
-        }
-      }
-
-      try {
-        await _toggleIntegrationItem(targetList.integrationId, itemId, checked);
-      }
-      catch (error) {
-        if (integrationLists && previousLists.length > 0) {
-          updateIntegrationCache(
-            "shopping",
-            targetList.integrationId,
-            previousLists as unknown as ShoppingListWithItemsAndCount[],
-          );
-        }
-        throw error;
-      }
+      await toggleItemOptimistically(targetList.integrationId, itemId, checked);
     }
     else {
       const { data: cachedLists } = useNuxtData("native-shopping-lists");
@@ -840,8 +622,6 @@ async function handleDeleteList(listId: string) {
   }
 }
 
-const reorderingItems = ref(new Set<string>());
-
 async function handleReorderItem(itemId: string, direction: "up" | "down") {
   if (reorderingItems.value.has(itemId))
     return;
@@ -920,8 +700,6 @@ async function handleReorderItem(itemId: string, direction: "up" | "down") {
     reorderingItems.value.delete(itemId);
   }
 }
-
-const reorderingLists = ref(new Set<string>());
 
 async function handleReorderList(listId: string, direction: "up" | "down") {
   if (reorderingLists.value.has(listId))
@@ -1012,68 +790,7 @@ async function handleClearCompleted(listId: string) {
         throw new Error("Integration ID is required");
       }
 
-      const integrationLists = getCachedIntegrationData(
-        "shopping",
-        list.integrationId,
-      ) as ShoppingList[];
-      const previousLists = integrationLists ? [...integrationLists] : [];
-      let completedItemIds: string[] = [];
-
-      if (integrationLists && Array.isArray(integrationLists)) {
-        const listIndex = integrationLists.findIndex(
-          (l: ShoppingList) => l.id === listId,
-        );
-        if (listIndex !== -1) {
-          const cachedList = integrationLists[listIndex];
-          if (cachedList && cachedList.items) {
-            completedItemIds = cachedList.items
-              .filter((item: ShoppingListItem) => item.checked)
-              .map((item: ShoppingListItem) => item.id);
-
-            const completedItems = cachedList.items.filter(
-              (item: ShoppingListItem) => item.checked,
-            );
-            const updatedItems = cachedList.items.filter(
-              (item: ShoppingListItem) => !item.checked,
-            );
-            const updatedList: ShoppingList = {
-              ...cachedList,
-              items: updatedItems,
-              _count: cachedList._count
-                ? {
-                    ...cachedList._count,
-                    items: Math.max(
-                      0,
-                      (cachedList._count.items || 0) - completedItems.length,
-                    ),
-                  }
-                : undefined,
-            };
-            const updatedLists = [...integrationLists];
-            updatedLists[listIndex] = updatedList;
-
-            updateIntegrationCache(
-              "shopping",
-              list.integrationId,
-              updatedLists as unknown as ShoppingListWithItemsAndCount[],
-            );
-          }
-        }
-      }
-
-      try {
-        await clearIntegrationCompletedItems(
-          list.integrationId,
-          listId,
-          completedItemIds,
-        );
-      }
-      catch (error) {
-        if (integrationLists && previousLists.length > 0) {
-          updateIntegrationCache("shopping", list.integrationId, previousLists as unknown as ShoppingListWithItemsAndCount[]);
-        }
-        throw error;
-      }
+      await clearCompletedOptimistically(list.integrationId, listId);
     }
     else {
       const { data: cachedLists } = useNuxtData("native-shopping-lists");
@@ -1147,38 +864,6 @@ function findItemList(itemId: string) {
   );
 }
 
-function getIntegrationIconUrl(integration: {
-  icon?: string | null;
-  type: string;
-  service: string;
-}) {
-  if (integration.icon) {
-    return integration.icon;
-  }
-
-  const config = integrationRegistry.get(
-    `${integration.type}:${integration.service}`,
-  );
-  return config?.icon || null;
-}
-
-function getIntegrationCapabilities(integrationId: string): string[] {
-  const integrations = shoppingIntegrations.value as Integration[];
-  const integration = integrations.find(i => i.id === integrationId);
-  if (!integration)
-    return [];
-
-  const config = integrationRegistry.get(
-    `${integration.type}:${integration.service}`,
-  );
-  return config?.capabilities || [];
-}
-
-function hasCapability(integrationId: string, capability: string): boolean {
-  const capabilities = getIntegrationCapabilities(integrationId);
-  return capabilities.includes(capability);
-}
-
 function getIntegrationType(): string | undefined {
   if (editingItem.value?.source === "integration") {
     const integrations: Integration[]
@@ -1211,7 +896,7 @@ function getItemIntegrationCapabilities(): string[] | undefined {
     if (!editingItem.value.integrationId) {
       return undefined;
     }
-    return getIntegrationCapabilities(editingItem.value.integrationId);
+    return getShoppingCapabilities(editingItem.value.integrationId);
   }
 
   if (selectedListId.value) {
@@ -1222,7 +907,7 @@ function getItemIntegrationCapabilities(): string[] | undefined {
       if (!selectedList.integrationId) {
         return undefined;
       }
-      return getIntegrationCapabilities(selectedList.integrationId);
+      return getShoppingCapabilities(selectedList.integrationId);
     }
   }
 
@@ -1272,14 +957,15 @@ function getFilteredFieldsForItem(
 </script>
 
 <template>
-  <div class="flex h-[calc(100vh-2rem)] w-full flex-col rounded-lg">
+  <div class="flex h-[calc(100dvh_-_2rem_-_var(--app-nav-offset))] w-full flex-col rounded-lg">
     <div
-      class="py-5 sm:px-4 sticky top-0 z-40 bg-default border-b border-default"
+      class="sticky top-0 z-40 bg-default border-b border-default"
+      :class="pageHeaderClass"
     >
       <GlobalDateHeader />
     </div>
 
-    <div class="flex-1 overflow-y-auto">
+    <div class="flex flex-1 flex-col min-h-0">
       <GlobalList
         :lists="transformedShoppingLists"
         :loading="isLoading"
@@ -1290,13 +976,13 @@ function getFilteredFieldsForItem(
         :show-notes="true"
         show-reorder
         :show-edit="
-          (list) => {
+          (list: AnyListWithIntegration) => {
             const shoppingList = list as ShoppingListWithIntegration;
             return shoppingList.source === 'native';
           }
         "
         :show-add="
-          (list) => {
+          (list: AnyListWithIntegration) => {
             const shoppingList = list as ShoppingListWithIntegration;
             return (
               shoppingList.source === 'native'
@@ -1307,7 +993,7 @@ function getFilteredFieldsForItem(
           }
         "
         :show-edit-item="
-          (list) => {
+          (list: AnyListWithIntegration) => {
             const shoppingList = list as ShoppingListWithIntegration;
             return (
               shoppingList.source === 'native'
@@ -1318,7 +1004,7 @@ function getFilteredFieldsForItem(
           }
         "
         :show-completed="
-          (list) => {
+          (list: AnyListWithIntegration) => {
             const shoppingList = list as ShoppingListWithIntegration;
             return (
               shoppingList.source === 'native'
@@ -1336,7 +1022,7 @@ function getFilteredFieldsForItem(
         "
         @delete="handleDeleteList"
         @add-item="openAddItem"
-        @edit-item="(item) => openEditItem(item as ShoppingListItem)"
+        @edit-item="(item: BaseListItem) => openEditItem(item as ShoppingListItem)"
         @toggle-item="handleToggleItem"
         @reorder-item="handleReorderItem"
         @reorder-list="handleReorderList"
@@ -1358,7 +1044,7 @@ function getFilteredFieldsForItem(
       :list="editingList"
       :integration-capabilities="
         editingList?.source === 'integration' && editingList.integrationId
-          ? getIntegrationCapabilities(editingList.integrationId)
+          ? getShoppingCapabilities(editingList.integrationId)
           : undefined
       "
       @close="

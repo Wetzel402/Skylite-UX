@@ -1,32 +1,46 @@
+/// <reference lib="dom" />
+import type { JsonObject } from "type-fest";
+
 import consola from "consola";
 
 import type { CalendarEvent } from "~/types/calendar";
 import type {
   CalendarConfig,
   CalendarIntegrationService,
+  CalendarListItem,
   IntegrationStatus,
   UserWithColor,
 } from "~/types/integrations";
 
+import { getBaseCalendarEventId } from "~/types/calendar";
 import { DEFAULT_LOCAL_EVENT_COLOR } from "~/types/global";
-import { integrationRegistry } from "~/types/integrations";
+import { getIntegrationCapabilities } from "~/types/integrations";
 
 import type { GoogleCalendarListItem } from "../../../server/integrations/google_calendar/types";
 
-export class GoogleCalendarService implements CalendarIntegrationService {
+const GOOGLE_AUTO_EVENT_FOOTER
+  = /To see detailed information for automatically created events like this one, use the official Google Calendar app\.\s*https:\/\/g\.co\/calendar/gi;
+const GOOGLE_GMAIL_EVENT_FOOTER
+  = /This event was created from an email you received in Gmail\.\s*https:\/\/mail\.google\.com\/mail\?extsrc=cal&plid=\S+/gi;
+
+export function toGoogleCalendarMergeDescription(value?: string | null) {
+  return (value ?? "")
+    .replace(GOOGLE_AUTO_EVENT_FOOTER, "")
+    .replace(GOOGLE_GMAIL_EVENT_FOOTER, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+class GoogleCalendarService implements CalendarIntegrationService {
   private integrationId: string;
-  private clientId: string;
-  private clientSecret: string;
 
   private status: IntegrationStatus = {
     isConnected: false,
     lastChecked: new Date(),
   };
 
-  constructor(integrationId: string, clientId: string, clientSecret: string) {
+  constructor(integrationId: string) {
     this.integrationId = integrationId;
-    this.clientId = clientId;
-    this.clientSecret = clientSecret;
 
     this.status.lastChecked = new Date();
   }
@@ -35,7 +49,7 @@ export class GoogleCalendarService implements CalendarIntegrationService {
     await this.validate();
   }
 
-  async getAvailableCalendars(): Promise<CalendarConfig[]> {
+  async getAvailableCalendars(): Promise<CalendarListItem[]> {
     try {
       const result = await $fetch<{ calendars: GoogleCalendarListItem[] }>(
         "/api/integrations/google_calendar/calendars",
@@ -43,9 +57,10 @@ export class GoogleCalendarService implements CalendarIntegrationService {
       );
       return result.calendars.map(cal => ({
         id: cal.id,
-        name: cal.summary,
-        enabled: true,
+        summary: cal.summary,
+        backgroundColor: cal.backgroundColor,
         accessRole: cal.accessRole,
+        primary: cal.primary,
       }));
     }
     catch (error) {
@@ -92,8 +107,7 @@ export class GoogleCalendarService implements CalendarIntegrationService {
   }
 
   async getCapabilities(): Promise<string[]> {
-    const config = integrationRegistry.get("calendar:google");
-    return config?.capabilities || [];
+    return getIntegrationCapabilities("google", ["calendar"]);
   }
 
   async getEvents(): Promise<CalendarEvent[]> {
@@ -154,6 +168,7 @@ export class GoogleCalendarService implements CalendarIntegrationService {
       return {
         ...event,
         color,
+        mergeDescription: toGoogleCalendarMergeDescription(event.description),
         users: useUserColors ? users : undefined,
       };
     });
@@ -164,9 +179,7 @@ export class GoogleCalendarService implements CalendarIntegrationService {
     eventData: Partial<CalendarEvent>,
   ): Promise<CalendarEvent> {
     try {
-      const baseEventId = eventId.includes("-")
-        ? eventId.split("-")[0]
-        : eventId;
+      const baseEventId = getBaseCalendarEventId(eventId);
 
       const response = await $fetch<CalendarEvent>(
         `/api/integrations/google_calendar/events/${baseEventId}`,
@@ -190,9 +203,7 @@ export class GoogleCalendarService implements CalendarIntegrationService {
 
   async getEvent(eventId: string, calendarId?: string): Promise<CalendarEvent> {
     try {
-      const baseEventId = eventId.includes("-")
-        ? eventId.split("-")[0]
-        : eventId;
+      const baseEventId = getBaseCalendarEventId(eventId);
 
       if (!calendarId) {
         consola.error("GoogleCalendarService: calendarId is required");
@@ -219,9 +230,7 @@ export class GoogleCalendarService implements CalendarIntegrationService {
 
   async deleteEvent(eventId: string, calendarId?: string): Promise<void> {
     try {
-      const baseEventId = eventId.includes("-")
-        ? eventId.split("-")[0]
-        : eventId;
+      const baseEventId = getBaseCalendarEventId(eventId);
 
       await $fetch(`/api/integrations/google_calendar/events/${baseEventId}`, {
         method: "DELETE",
@@ -263,10 +272,22 @@ export class GoogleCalendarService implements CalendarIntegrationService {
   }
 }
 
+export async function startGoogleCalendarOAuth(
+  integrationId: string,
+  settings: JsonObject,
+): Promise<void> {
+  if (typeof settings.clientId !== "string" || !settings.clientId)
+    throw new Error("Google client ID is required to start OAuth");
+
+  const { url } = await $fetch<{ url: string }>("/api/integrations/google_calendar/oauth", {
+    method: "POST",
+    body: { integrationId },
+  });
+  window.location.assign(url);
+}
+
 export function createGoogleCalendarService(
   integrationId: string,
-  clientId: string,
-  clientSecret: string,
 ): GoogleCalendarService {
-  return new GoogleCalendarService(integrationId, clientId, clientSecret);
+  return new GoogleCalendarService(integrationId);
 }

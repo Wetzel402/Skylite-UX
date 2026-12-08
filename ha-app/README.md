@@ -33,7 +33,7 @@ Built with AI-assisted development tools. See our [contributing guide](https://w
 - Family Calendar
 - Todo Lists
 - Shopping Lists
-- Meal Planning (Not yet implemented)
+- Meal Planning
 - User Management
 
 ## Installation
@@ -50,7 +50,7 @@ Check out the [contributor guide](https://wetzel402.github.io/Skylite-UX/contrib
 
 ## License
 
-Distributed under the MIT License. See `LICENSE` for more information.
+Distributed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only). See [`LICENSE.md`](https://github.com/Wetzel402/Skylite-UX/blob/main/LICENSE.md) for more information.
 
 ## Special Thanks
 

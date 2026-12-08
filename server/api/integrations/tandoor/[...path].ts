@@ -1,17 +1,21 @@
-import { PrismaClient } from "@prisma/client";
 import { consola } from "consola";
 import { createError, defineEventHandler, getQuery, readBody } from "h3";
 
-const prisma = new PrismaClient();
+import prisma from "~/lib/prisma";
+
+import { assertSafeProxyPath, readProxyJson, sendProxyBinary, toProxyQueryString, toPublicError } from "../../../utils/errors";
 
 export default defineEventHandler(async (event) => {
   const pathParts = event.context.params?.path;
   if (!pathParts) {
     throw createError({
       statusCode: 400,
-      statusMessage: "Invalid path",
+      message: "Invalid path",
     });
   }
+
+  const path = Array.isArray(pathParts) ? pathParts.join("/") : pathParts;
+  assertSafeProxyPath(path);
 
   const method = event.method;
   const query = getQuery(event);
@@ -20,22 +24,22 @@ export default defineEventHandler(async (event) => {
   if (method === "POST" && !body) {
     throw createError({
       statusCode: 400,
-      statusMessage: "Request body is required for POST requests",
+      message: "Request body is required for POST requests",
     });
   }
 
-  const integrationId = query.integrationId as string;
-  if (!integrationId) {
+  const integrationId = query.integrationId;
+  if (typeof integrationId !== "string" || !integrationId) {
     throw createError({
       statusCode: 400,
-      statusMessage: "integrationId query parameter is required",
+      message: "integrationId query parameter is required",
     });
   }
 
   const integration = await prisma.integration.findFirst({
     where: {
       id: integrationId,
-      type: "shopping",
+      service: "tandoor",
       enabled: true,
     },
   });
@@ -43,26 +47,19 @@ export default defineEventHandler(async (event) => {
   if (!integration || !integration.baseUrl) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Tandoor integration not found or not configured",
-    });
-  }
-
-  if (integration.type !== "shopping" || integration.service !== "tandoor") {
-    throw createError({
-      statusCode: 400,
-      statusMessage: "Invalid integration type for Tandoor API",
+      message: "Tandoor integration not found or not configured",
     });
   }
 
   const baseUrl = integration.baseUrl.endsWith("/") ? integration.baseUrl.slice(0, -1) : integration.baseUrl;
-  const path = Array.isArray(pathParts) ? pathParts.join("/") : pathParts;
+  const isMedia = path.startsWith("media/");
 
   const { integrationId: _, ...restQuery } = query;
-  const url = `${baseUrl}/api/${path}${Object.keys(restQuery).length ? `?${new URLSearchParams(restQuery as Record<string, string>).toString()}` : ""}`;
+  const url = isMedia
+    ? `${baseUrl}/${path}${toProxyQueryString(restQuery)}`
+    : `${baseUrl}/api/${path.replace(/\/+$/, "")}/${toProxyQueryString(restQuery)}`;
 
   try {
-    const fixedUrl = url.charAt(url.length - 1) === "/" ? url : `${url}/`;
-
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       "Host": "localhost",
@@ -72,7 +69,7 @@ export default defineEventHandler(async (event) => {
       headers.Authorization = `Bearer ${integration.apiKey}`;
     }
 
-    const response = await fetch(fixedUrl, {
+    const response = await fetch(url, {
       method,
       headers,
       body: body ? JSON.stringify(body) : undefined,
@@ -83,19 +80,17 @@ export default defineEventHandler(async (event) => {
       consola.error("Integrations Tandoor: API error response:", errorText);
       throw createError({
         statusCode: response.status,
-        statusMessage: `Tandoor API error: ${response.status} ${response.statusText} - ${errorText}`,
+        message: `Tandoor API error: ${response.statusText}`,
       });
     }
 
-    return await response.json();
+    if (isMedia)
+      return await sendProxyBinary(event, response);
+
+    return await readProxyJson(event, response, "Tandoor");
   }
   catch (error: unknown) {
     consola.error("Integrations Tandoor: Error proxying request to Tandoor:", error);
-    const statusCode = error && typeof error === "object" && "statusCode" in error ? Number(error.statusCode) : 500;
-    const message = error && typeof error === "object" && "message" in error ? String(error.message) : "Failed to proxy request to Tandoor";
-    throw createError({
-      statusCode,
-      statusMessage: message,
-    });
+    throw toPublicError(error, "Failed to proxy request to Tandoor");
   }
 });

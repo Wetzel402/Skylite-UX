@@ -81,11 +81,12 @@ Skylite UX was conceived as an open source, self-hosted alternative to commercia
 - Add, edit, or check items on your shopping lists
 - Collaborative list management
 
-### Meals (Not yet implemented)
+### Meals
 
 - View upcoming and past meals for your family in the month, week, day, or agenda views
-- Add breakfast, lunch, dinner, and sides to your meal plan
-- Edit or delete meals from your meal plan
+- Add breakfast, lunch, dinner, sides, and more to your meal plan from your recipes
+- Edit or remove meals from your meal plan
+- View recipes while cooking and add their ingredients to a shopping list
 
 ### Settings
 

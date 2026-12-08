@@ -2,6 +2,8 @@ import { consola } from "consola";
 
 import type { TodoColumn } from "~/types/database";
 
+import { getErrorMessage } from "~/types/errors";
+
 export function useTodoColumns() {
   const loading = ref(false);
   const error = ref<string | null>(null);
@@ -18,7 +20,7 @@ export function useTodoColumns() {
     }
     catch (err) {
       error.value
-        = err instanceof Error ? err.message : "Failed to fetch todo columns";
+        = getErrorMessage(err, "Failed to fetch todo columns");
       consola.error("Use Todo Columns: Failed to fetch todo columns:", err);
       throw err;
     }
@@ -46,7 +48,7 @@ export function useTodoColumns() {
     }
     catch (err) {
       error.value
-        = err instanceof Error ? err.message : "Failed to create todo column";
+        = getErrorMessage(err, "Failed to create todo column");
       consola.error("Use Todo Columns: Failed to create todo column:", err);
       throw err;
     }
@@ -75,7 +77,7 @@ export function useTodoColumns() {
     }
     catch (err) {
       error.value
-        = err instanceof Error ? err.message : "Failed to update todo column";
+        = getErrorMessage(err, "Failed to update todo column");
       consola.error("Use Todo Columns: Failed to update todo column:", err);
       throw err;
     }
@@ -97,7 +99,7 @@ export function useTodoColumns() {
     }
     catch (err) {
       error.value
-        = err instanceof Error ? err.message : "Failed to delete todo column";
+        = getErrorMessage(err, "Failed to delete todo column");
       consola.error("Use Todo Columns: Failed to delete todo column:", err);
       throw err;
     }
@@ -130,7 +132,7 @@ export function useTodoColumns() {
     }
     catch (err) {
       error.value
-        = err instanceof Error ? err.message : "Failed to reorder todo columns";
+        = getErrorMessage(err, "Failed to reorder todo columns");
       consola.error("Use Todo Columns: Failed to reorder todo columns:", err);
       throw err;
     }

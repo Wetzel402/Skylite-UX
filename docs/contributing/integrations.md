@@ -10,16 +10,15 @@ permalink: /contributing/integrations/
 
 Skylite UX is designed to integrate with various external and self-hosted services. This section covers how to set up and configure integrations for development.
 
-We use the [Docker Outside of Docker](https://github.com/devcontainers/features/pkgs/container/features%2Fdocker-outside-of-docker) dev container feature for easier development.
+To develop or test an integration, deploy the service yourself by following its official documentation, for example the [Mealie installation](https://docs.mealie.io/documentation/getting-started/installation/installation-checklist/) or [Tandoor Docker installation](https://docs.tandoor.dev/install/docker/) guides. When you add the integration in Settings, its Base URL must be reachable from the dev container.
 
 ## Integration Development
 
 ### For Self-Hosted Integrations:
 
-1. **Create a new folder** in `Skylite-UX/.devcontainer/integrations/`
-2. **Create a Docker Compose file** for the new service you are integrating (see [Docker Compose for Integrations](#docker-compose-for-integrations))
-3. **Spin up the Docker container**
-4. **Generate an API key** for the service (if applicable)
+1. **Deploy the service** by following its official installation docs
+2. **Confirm its Base URL is reachable** from the dev container
+3. **Generate an API key** for the service (if applicable)
 
 ### For External Integrations:
 
@@ -35,8 +34,8 @@ We use the [Docker Outside of Docker](https://github.com/devcontainers/features/
 6. **(Optional) Create API endpoint file(s)** (e.g., `[...path].ts` for proxy routes) if needed
 7. **Add your service** in `Skylite-UX/app/integrations/integrationConfig.ts`:
    - Import your service factory function(s) at the top of the file
-   - Add an entry to the `integrationConfigs` array with your integration configuration
-   - Add your service factory to the `serviceFactoryMap` object using the key `${type}:${service}`
+   - Add an entry to the `integrationConfigs` array with your integration configuration. One entry per service; list every feature it supports in `types`, each with its own `syncInterval` and `capabilities`
+   - Add your service factory to the `serviceFactoryMap` object using the service name as the key. If the creator expects selected feature `types` (like Mealie/Tandoor), use an adapter that forwards `types` from the fifth factory argument—do not register the creator directly
    - **(Optional) Add field filter** to the `fieldFilters` object if needed for shopping integrations
 8. **Restart the application** to load the new integration configuration (the config is read at startup)
 9. **Add the service in Skylite UX** via Settings > Integrations > Add Integration (the integration will now appear in the list)
@@ -44,56 +43,23 @@ We use the [Docker Outside of Docker](https://github.com/devcontainers/features/
 
 ## Integration Configuration
 
-### Docker Compose for Integrations
-
-```yaml
-# .devcontainer/integrations/service/service-docker-compose.yml
-services:
-  # Notes about the integration
-  # How to create API key, base URL, etc.
-  # Base URL: e.g. http://mealie:9000
-  mealie:
-    image: ghcr.io/mealie-recipes/mealie:latest
-    container_name: mealie
-    restart: always
-    ports:
-      - "9925:9000" # External port mapping
-    deploy:
-      resources:
-        limits:
-          memory: 1000M # Memory limit
-    volumes:
-      - mealie-data:/app/data/
-    environment:
-      # Set Backend ENV Variables Here
-      ALLOW_SIGNUP: false
-      PUID: 1000
-      PGID: 1000
-      TZ: America/Anchorage
-    # Make sure the service runs on the same network as the dev container
-    networks:
-      skylite-ux_devcontainer_default:
-
-volumes:
-  mealie-data:
-
-# Make sure the service runs on the same network as the dev container
-networks:
-  skylite-ux_devcontainer_default:
-    external: true
-```
-
 ### Defining Your Integration in integrationConfig.ts
 
 ```typescript
 // 1. Import your service factory function(s) at the top of integrationConfig.ts
-import { createTandoorService, getTandoorFieldsForItem } from "./tandoor/tandoorShoppingLists";
+import { createTandoorService, getTandoorFieldsForItem } from "./tandoor/tandoor";
 
 // 2. Add your integration config entry to the integrationConfigs array
 export const integrationConfigs: IntegrationConfig[] = [
   {
-    type: "shopping", // calendar,todo,shopping,meal
     service: "tandoor", // the name of the service you are integrating
+    label: "Tandoor", // shown in the service picker and on integration cards
+    // defaultName: "Tandoor", // optional: name for new integrations when left blank (defaults to label)
+    types: [
+      // one entry per feature: calendar, todo, shopping, meal
+      // syncInterval is the time in minutes between syncs for this feature
+      { type: "shopping", syncInterval: 5, capabilities: ["add_items", "edit_items"] },
+    ],
     settingsFields: [
       // fields used for setting up the integration
       {
@@ -113,8 +79,7 @@ export const integrationConfigs: IntegrationConfig[] = [
         description: "The base URL of your Tandoor instance"
       }
     ],
-    capabilities: ["add_items", "edit_items"], // declare your capabilities
-    icon: "https://cdn.jsdelivr.net/gh/selfhst/icons/svg/tandoor-recipes.svg", // icon URL from selfh.st/icons
+    icon: "https://cdn.jsdelivr.net/gh/selfhst/icons/svg/tandoor-recipes.svg", // icon URL from selfh.st/icons, or an icon name such as "i-lucide-calendar"
     dialogFields: [
       // fields used for dialog
       {
@@ -140,17 +105,30 @@ export const integrationConfigs: IntegrationConfig[] = [
         canEdit: false,
       },
     ],
-    // time in minutes to sync the integration
-    syncInterval: 5,
   },
 ];
 
-// 3. Add your service factory to the serviceFactoryMap object
+// 3. Add your service factory to the serviceFactoryMap object.
+// createIntegrationService calls factories as (id, apiKey, baseUrl, settings, types).
+// Mealie and Tandoor creators take types as their fourth argument, so forward selected
+// feature types through adapters (do not pass createMealieService / createTandoorService
+// directly or settings will land in the types slot).
 const serviceFactoryMap = {
-  "calendar:iCal": createICalService, // existing entry
-  "calendar:google": createGoogleCalendarService, // existing entry
-  "shopping:mealie": createMealieService, // existing entry
-  "shopping:tandoor": createTandoorService, // Add your factory function here
+  // ...existing entries (iCal, google, shifts)...
+  mealie: (
+    id: string,
+    apiKey: string,
+    baseUrl: string,
+    _settings?: JsonObject,
+    types: string[] = [],
+  ) => createMealieService(id, apiKey, baseUrl, types),
+  tandoor: (
+    id: string,
+    apiKey: string,
+    baseUrl: string,
+    _settings?: JsonObject,
+    types: string[] = [],
+  ) => createTandoorService(id, apiKey, baseUrl, types),
 } as const;
 
 // 4. (Optional) Add field filter for shopping integrations
@@ -167,7 +145,7 @@ const fieldFilters = {
 #### Authentication Errors
 
 ```bash
-# Ensure service is on the same Docker network as dev container
+# Ensure the service's Base URL is reachable from the dev container
 # Ensure correct base URL
 # Check token expiration
 ```

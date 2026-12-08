@@ -1,20 +1,17 @@
 import consola from "consola";
 
-import type { CalendarEvent } from "~/types/calendar";
+import type { CalendarEvent, ICalEvent } from "~/types/calendar";
 import type {
   CalendarIntegrationService,
   IntegrationStatus,
   UserWithColor,
 } from "~/types/integrations";
 
+import { getFetchErrorMessage } from "~/types/errors";
 import { DEFAULT_LOCAL_EVENT_COLOR } from "~/types/global";
-import { integrationRegistry } from "~/types/integrations";
+import { getIntegrationCapabilities } from "~/types/integrations";
 
-import type { ICalEvent } from "../../../server/integrations/iCal/types";
-
-import { ICalServerService } from "../../../server/integrations/iCal";
-
-export class ICalService implements CalendarIntegrationService {
+class ICalService implements CalendarIntegrationService {
   private integrationId: string;
   private baseUrl: string;
   private eventColor?: string;
@@ -25,8 +22,6 @@ export class ICalService implements CalendarIntegrationService {
     isConnected: false,
     lastChecked: new Date(),
   };
-
-  private serverService: ICalServerService;
 
   constructor(
     integrationId: string,
@@ -40,7 +35,6 @@ export class ICalService implements CalendarIntegrationService {
     this.eventColor = eventColor;
     this.user = user;
     this.useUserColors = useUserColors;
-    this.serverService = new ICalServerService(integrationId, baseUrl);
 
     this.status.lastChecked = new Date();
   }
@@ -49,19 +43,21 @@ export class ICalService implements CalendarIntegrationService {
     await this.validate();
   }
 
+  private buildQuery(): Record<string, string> {
+    const query: Record<string, string> = { integrationId: this.integrationId };
+    if (
+      this.integrationId === "temp"
+      || this.integrationId.startsWith("temp-")
+    ) {
+      query.baseUrl = this.baseUrl;
+    }
+    return query;
+  }
+
   async validate(): Promise<boolean> {
     try {
-      const query: Record<string, string> = {
-        integrationId: this.integrationId,
-      };
-      if (
-        this.integrationId === "temp"
-        || this.integrationId.startsWith("temp-")
-      ) {
-        query.baseUrl = this.baseUrl;
-      }
       await $fetch<{ events: ICalEvent[] }>("/api/integrations/iCal", {
-        query,
+        query: this.buildQuery(),
       });
 
       this.status = {
@@ -75,7 +71,7 @@ export class ICalService implements CalendarIntegrationService {
       this.status = {
         isConnected: false,
         lastChecked: new Date(),
-        error: error instanceof Error ? error.message : "Unknown error",
+        error: getFetchErrorMessage(error, "Unknown error"),
       };
       return false;
     }
@@ -86,54 +82,20 @@ export class ICalService implements CalendarIntegrationService {
   }
 
   async testConnection(): Promise<boolean> {
-    try {
-      const query: Record<string, string> = {
-        integrationId: this.integrationId,
-      };
-      if (
-        this.integrationId === "temp"
-        || this.integrationId.startsWith("temp-")
-      ) {
-        query.baseUrl = this.baseUrl;
-      }
-      await $fetch<{ events: ICalEvent[] }>("/api/integrations/iCal", {
-        query,
-      });
-
-      this.status = {
-        isConnected: true,
-        lastChecked: new Date(),
-      };
-
-      return true;
-    }
-    catch (error) {
-      consola.error("iCalendar: iCal connection test error:", error);
-      this.status = {
-        isConnected: false,
-        lastChecked: new Date(),
-        error: error instanceof Error ? error.message : "Unknown error",
-      };
-      return false;
-    }
+    const connected = await this.validate();
+    if (!connected)
+      consola.error("iCalendar: iCal connection test error:", this.status.error);
+    return connected;
   }
 
   async getCapabilities(): Promise<string[]> {
-    const config = integrationRegistry.get("calendar:ical");
-    return config?.capabilities || [];
+    return getIntegrationCapabilities("iCal", ["calendar"]);
   }
 
   async getEvents(): Promise<CalendarEvent[]> {
-    const query: Record<string, string> = { integrationId: this.integrationId };
-    if (
-      this.integrationId === "temp"
-      || this.integrationId.startsWith("temp-")
-    ) {
-      query.baseUrl = this.baseUrl;
-    }
     const result = await $fetch<{ events: ICalEvent[] }>(
       "/api/integrations/iCal",
-      { query },
+      { query: this.buildQuery() },
     );
 
     let users: UserWithColor[] = [];
