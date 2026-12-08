@@ -4,6 +4,7 @@ import type { JsonObject } from "type-fest";
 import { consola } from "consola";
 
 import type {
+  BaseListItem,
   CreateShoppingListInput,
   CreateShoppingListItemInput,
   Integration,
@@ -12,7 +13,11 @@ import type {
   ShoppingListItem,
   ShoppingListWithItemsAndCount,
 } from "~/types/database";
-import type { DialogField, ShoppingListWithIntegration } from "~/types/ui";
+import type {
+  AnyListWithIntegration,
+  DialogField,
+  ShoppingListWithIntegration,
+} from "~/types/ui";
 
 import GlobalFloatingActionButton from "~/components/global/globalFloatingActionButton.vue";
 import GlobalList from "~/components/global/globalList.vue";
@@ -971,13 +976,13 @@ function getFilteredFieldsForItem(
         :show-notes="true"
         show-reorder
         :show-edit="
-          (list) => {
+          (list: AnyListWithIntegration) => {
             const shoppingList = list as ShoppingListWithIntegration;
             return shoppingList.source === 'native';
           }
         "
         :show-add="
-          (list) => {
+          (list: AnyListWithIntegration) => {
             const shoppingList = list as ShoppingListWithIntegration;
             return (
               shoppingList.source === 'native'
@@ -988,7 +993,7 @@ function getFilteredFieldsForItem(
           }
         "
         :show-edit-item="
-          (list) => {
+          (list: AnyListWithIntegration) => {
             const shoppingList = list as ShoppingListWithIntegration;
             return (
               shoppingList.source === 'native'
@@ -999,7 +1004,7 @@ function getFilteredFieldsForItem(
           }
         "
         :show-completed="
-          (list) => {
+          (list: AnyListWithIntegration) => {
             const shoppingList = list as ShoppingListWithIntegration;
             return (
               shoppingList.source === 'native'
@@ -1017,7 +1022,7 @@ function getFilteredFieldsForItem(
         "
         @delete="handleDeleteList"
         @add-item="openAddItem"
-        @edit-item="(item) => openEditItem(item as ShoppingListItem)"
+        @edit-item="(item: BaseListItem) => openEditItem(item as ShoppingListItem)"
         @toggle-item="handleToggleItem"
         @reorder-item="handleReorderItem"
         @reorder-list="handleReorderList"

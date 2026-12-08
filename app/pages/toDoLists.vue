@@ -11,7 +11,11 @@ import type {
   TodoList,
   TodoListItem,
 } from "~/types/database";
-import type { TodoListWithIntegration, TodoSortMode } from "~/types/ui";
+import type {
+  AnyListWithIntegration,
+  TodoListWithIntegration,
+  TodoSortMode,
+} from "~/types/ui";
 
 import GlobalFloatingActionButton from "~/components/global/globalFloatingActionButton.vue";
 import GlobalList from "~/components/global/globalList.vue";
@@ -710,7 +714,10 @@ async function handleToggleTodo(itemId: string, completed: boolean) {
         empty-state-description="Create your first todo column to get started"
         :show-reorder="false"
         item-sort-mode="auto"
-        :show-edit="(list) => ('isDefault' in list ? !list.isDefault : true)"
+        :show-edit="
+          (list: AnyListWithIntegration) =>
+            'isDefault' in list ? !list.isDefault : true
+        "
         show-add
         show-edit-item
         show-completed
@@ -727,7 +734,7 @@ async function handleToggleTodo(itemId: string, completed: boolean) {
         @view-item="openTodoDetail($event)"
         @toggle-item="handleToggleTodo"
         @reorder-list="
-          (listId, direction) =>
+          (listId: string, direction: 'up' | 'down') =>
             handleReorderColumn(
               todoLists.findIndex((l) => l.id === listId),
               direction === 'up' ? 'left' : 'right',
