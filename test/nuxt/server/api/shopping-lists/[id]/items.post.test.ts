@@ -96,6 +96,47 @@ describe("pOST /api/shopping-lists/[id]/items", () => {
     });
   });
 
+  it("assigns order zero when the list has no items", async () => {
+    const request = createBaseRequestBody();
+
+    prisma.shoppingListItem.aggregate.mockResolvedValue({
+      _max: { order: null },
+    } as Awaited<ReturnType<typeof prisma.shoppingListItem.aggregate>>);
+
+    const mockResponse = {
+      id: "item-123",
+      name: request.name,
+      quantity: request.quantity || 1,
+      unit: request.unit,
+      notes: request.notes,
+      checked: false,
+      shoppingListId: "list-1",
+      order: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    prisma.shoppingListItem.create.mockResolvedValue(mockResponse);
+
+    const event = createMockH3Event({
+      params: { id: "list-1" },
+      body: request,
+    });
+
+    await handler(event);
+
+    expect(prisma.shoppingListItem.create).toHaveBeenCalledWith({
+      data: {
+        name: request.name,
+        quantity: request.quantity || 1,
+        unit: request.unit,
+        notes: request.notes,
+        shoppingListId: "list-1",
+        order: 0,
+      },
+    });
+  });
+
   describe("error handling", () => {
     it("throws 400 when listId is missing", async () => {
       const event = createMockH3Event({

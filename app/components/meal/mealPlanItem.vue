@@ -23,6 +23,7 @@ const imageFailed = ref(false);
 const typeOption = computed(() => MEAL_ENTRY_TYPE_OPTIONS[props.entry.entryType] ?? MEAL_ENTRY_TYPE_OPTIONS.dinner);
 const isDetailed = computed(() => props.view === "day" || props.view === "agenda");
 const showRecipeAction = computed(() => isDetailed.value && !!props.entry.recipe && props.canViewRecipe);
+const displayTitle = computed(() => props.entry.title || props.entry.recipe?.name || "");
 const imageUrl = computed(() => imageFailed.value ? null : props.entry.recipe?.imageUrl ?? null);
 
 watch(() => props.entry.recipe?.imageUrl, () => {
@@ -45,7 +46,7 @@ watch(() => props.entry.recipe?.imageUrl, () => {
         compact || view === 'month' ? 'gap-1' : isDetailed ? 'gap-3' : 'gap-2',
         { 'w-full': !showRecipeAction },
       ]"
-      :aria-label="`${typeOption.label}: ${entry.title}`"
+      :aria-label="`${typeOption.label}: ${displayTitle}`"
       @click="emit('click', $event)"
     >
       <template v-if="view === 'month'">
@@ -58,7 +59,7 @@ watch(() => props.entry.recipe?.imageUrl, () => {
           class="truncate"
           :class="compact ? 'text-[11px] leading-tight' : 'text-sm'"
         >
-          {{ entry.title }}
+          {{ displayTitle }}
         </span>
       </template>
 
@@ -93,7 +94,7 @@ watch(() => props.entry.recipe?.imageUrl, () => {
             class="font-medium"
             :class="isDetailed ? 'text-base line-clamp-2' : 'text-sm truncate'"
           >
-            {{ entry.title }}
+            {{ displayTitle }}
           </span>
           <template v-if="isDetailed">
             <span
@@ -103,7 +104,7 @@ watch(() => props.entry.recipe?.imageUrl, () => {
               <UIcon name="i-lucide-clock" class="size-3 shrink-0" />
               {{ entry.recipe.totalTime }}
             </span>
-            <span v-if="entry.text" class="line-clamp-2 text-xs text-muted">
+            <span v-if="!entry.recipe && entry.text" class="line-clamp-2 text-xs text-muted">
               {{ entry.text }}
             </span>
           </template>
@@ -118,7 +119,7 @@ watch(() => props.entry.recipe?.imageUrl, () => {
       size="xl"
       class="shrink-0"
       :ui="{ leadingIcon: 'size-8' }"
-      :aria-label="`View recipe for ${entry.title}`"
+      :aria-label="`View recipe for ${displayTitle}`"
       @click="emit('viewRecipe', entry)"
     />
   </div>

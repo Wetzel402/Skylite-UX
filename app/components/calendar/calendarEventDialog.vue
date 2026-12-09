@@ -1651,11 +1651,7 @@ function handleDelete() {
                                       user.color || calendar.displayColor,
                                   }
                               "
-                            >
-                              <template v-if="!user.avatar" #fallback>
-                                <UIcon name="i-lucide-user" class="h-4 w-4" />
-                              </template>
-                            </UAvatar>
+                            />
                           </UAvatarGroup>
                         </template>
                         <template
@@ -1688,14 +1684,7 @@ function handleDelete() {
                                     || calendar.displayColor,
                                 }
                             "
-                          >
-                            <template
-                              v-if="!calendar.eventUsers[0]?.avatar"
-                              #fallback
-                            >
-                              <UIcon name="i-lucide-user" class="h-4 w-4" />
-                            </template>
-                          </UAvatar>
+                          />
                         </template>
                         <UAvatar
                           v-else
@@ -1716,11 +1705,7 @@ function handleDelete() {
                               ? undefined
                               : { backgroundColor: calendar.displayColor }
                           "
-                        >
-                          <template v-if="!calendar.user" #fallback>
-                            <UIcon name="i-lucide-calendar" class="h-4 w-4" />
-                          </template>
-                        </UAvatar>
+                        />
                         <span class="truncate">
                           {{ calendar.calendarName }}
                         </span>

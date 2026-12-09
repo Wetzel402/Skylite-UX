@@ -1,5 +1,6 @@
 import type { H3Event } from "h3";
 
+import { useRuntimeConfig } from "#imports";
 import { consola } from "consola";
 import { defineNitroPlugin } from "nitropack/runtime/plugin";
 
@@ -522,6 +523,12 @@ export const syncManager = {
 };
 
 export default defineNitroPlugin(async (nitroApp) => {
+  const runtimeConfig = useRuntimeConfig();
+  if (runtimeConfig.public?.demo) {
+    consola.debug("Sync Manager: Skipping initialization in demo mode");
+    return;
+  }
+
   consola.start("Sync Manager: Initializing...");
 
   bootstrapIntegrationRegistry();

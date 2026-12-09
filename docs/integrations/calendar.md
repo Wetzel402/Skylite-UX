@@ -23,9 +23,9 @@ Calendar integrations allow you to connect external calendar services to Skylite
 
 ---
 
-## iCal
+## iCal ICS Feed
 
-The iCal integration allows you to connect to any calendar that provides an iCal (`.ics`) feed URL. This is a read-only integration, meaning you can view events from the external calendar but cannot create, edit, or delete events through Skylite UX.
+The iCal ICS Feed integration allows you to connect to any calendar that provides an iCal (`.ics`) feed URL. This is a read-only integration, meaning you can view events from the external calendar but cannot create, edit, or delete events through Skylite UX.
 
 ### Capabilities
 

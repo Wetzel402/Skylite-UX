@@ -56,11 +56,13 @@ permalink: /
 
 Skylite UX was conceived as an open source, self-hosted alternative to commercial family managers. Most commercial offerings require expensive hardware and include subscriptions. Our goal was to create an offering that allows you to bring your own hardware, avoid subscriptions, and subscription-associated feature creep while playing nicely with other self-hosted offerings.
 
+## Try the demo
+
+Explore a [live demo]({{ '/demo/' | relative_url }}){:target="_blank" rel="noopener noreferrer"} in your web browser. It runs entirely client-side with sample family data and no install, database, or account are required. Changes stay in memory until you reload.
+
 ## Features
 
 ### Calendar
-
-![Calendar Week View]({{ '/assets/images/screenshots/calendar_week_view.png' | relative_url }})
 
 - View upcoming and past events for your family in the month, week, day, or agenda views
 - Add, edit, or delete events
@@ -68,18 +70,12 @@ Skylite UX was conceived as an open source, self-hosted alternative to commercia
 
 ### Todo Lists
 
-![Todo List]({{ '/assets/images/screenshots/todo.png' | relative_url }})
-
 - Track todo lists for family members
 - Add, edit, or check items on your todo lists
-- Collaborative list management
 
 ### Shopping Lists
 
-![Shopping List]({{ '/assets/images/screenshots/shopping.png' | relative_url }})
-
 - Add, edit, or check items on your shopping lists
-- Collaborative list management
 
 ### Meals
 
@@ -90,18 +86,13 @@ Skylite UX was conceived as an open source, self-hosted alternative to commercia
 
 ### Settings
 
-![Settings Page]({{ '/assets/images/screenshots/settings.png' | relative_url }})
-
 - Add, edit, or remove family members
 - Assign family members a specific profile color
-- Personalized family management
 - Configure theme (light/dark/system), font, default landing page, and more.
-
-**View all screenshots in our [Gallery]({{ '/gallery/' | relative_url }}) page.**
 
 ## License
 
-Distributed under the MIT License. See [LICENSE](https://github.com/wetzel402/Skylite-UX/blob/main/LICENSE.md) for more information.
+Distributed under the AGPL-3 License. See [LICENSE](https://github.com/wetzel402/Skylite-UX/blob/main/LICENSE.md) for more information.
 
 ## Special Thanks
 

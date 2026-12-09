@@ -3,17 +3,25 @@ import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 
 import type { ToastType } from "~/types/ui";
 
-const { mockAdd } = vi.hoisted(() => ({
+const { mockAdd, mockIsDemoMode } = vi.hoisted(() => ({
   mockAdd: vi.fn(),
+  mockIsDemoMode: vi.fn(() => false),
 }));
 
 mockNuxtImport("useToast", () => () => ({ add: mockAdd }));
+
+vi.mock("../../../../app/lib/demo", () => ({
+  DEMO_NOTICE_TITLE: "Demo — changes aren't saved",
+  DEMO_NOTICE_DESCRIPTION: "This static demo keeps edits in memory until you reload.",
+  isDemoMode: () => mockIsDemoMode(),
+}));
 
 import { useAlertToast } from "../../../../app/composables/useAlertToast";
 
 describe("useAlertToast", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsDemoMode.mockReturnValue(false);
   });
 
   it("should call add with error icon and color for showError", () => {
@@ -48,6 +56,20 @@ describe("useAlertToast", () => {
         title: "Done",
         icon: "i-lucide-check-circle",
         color: "success",
+      }),
+    );
+  });
+
+  it("should show the demo notice instead of success when demo mode is on", () => {
+    mockIsDemoMode.mockReturnValue(true);
+    const { showSuccess } = useAlertToast();
+    showSuccess("Event Created", "Local event created successfully");
+    expect(mockAdd).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Demo — changes aren't saved",
+        description: "This static demo keeps edits in memory until you reload.",
+        icon: "i-lucide-info",
+        color: "info",
       }),
     );
   });

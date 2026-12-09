@@ -2,11 +2,19 @@ import { consola } from "consola";
 
 import type { CreateUserInput, User, UserWithOrder } from "~/types/database";
 
+import { createDemoId, ensureDemoStore, isDemoMode, setNuxtData } from "~/lib/demo";
+
+function syncDemoUsers(users: User[]) {
+  const store = ensureDemoStore();
+  store.value.users = users;
+  setNuxtData("users", users);
+}
+
 export function useUsers() {
   const loading = ref(false);
   const error = ref<string | null>(null);
 
-  const { data: users } = useNuxtData<UserWithOrder[]>("users");
+  const { data: users } = useNuxtData<User[]>("users");
 
   const { data: currentUser } = useNuxtData<User | null>("current-user");
 
@@ -16,7 +24,9 @@ export function useUsers() {
     loading.value = true;
     error.value = null;
     try {
-      await refreshNuxtData("users");
+      if (!isDemoMode()) {
+        await refreshNuxtData("users");
+      }
       return currentUsers.value;
     }
     catch (err) {
@@ -31,6 +41,40 @@ export function useUsers() {
 
   const createUser = async (userData: CreateUserInput) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        const now = new Date();
+        const newUser = {
+          id: createDemoId("demo-user"),
+          name: userData.name,
+          email: userData.email ?? null,
+          avatar: null,
+          color: null,
+          todoOrder: store.value.users.length,
+          createdAt: now,
+          updatedAt: now,
+        };
+        syncDemoUsers([...store.value.users, newUser]);
+        const newColumn = {
+          id: createDemoId("demo-column"),
+          name: newUser.name,
+          order: store.value.todoColumns.length,
+          isDefault: false,
+          userId: newUser.id,
+          user: {
+            id: newUser.id,
+            name: newUser.name,
+            avatar: null,
+          },
+          _count: { todos: 0 },
+          createdAt: now.toISOString(),
+          updatedAt: now.toISOString(),
+        };
+        store.value.todoColumns = [...store.value.todoColumns, newColumn];
+        setNuxtData("todo-columns", store.value.todoColumns);
+        return newUser;
+      }
+
       const newUser = await $fetch<UserWithOrder>("/api/users", {
         method: "POST",
         body: userData,
@@ -51,6 +95,59 @@ export function useUsers() {
 
   const updateUser = async (id: string, updates: Partial<User>) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        const nextUsers = store.value.users.map((user) => {
+          if (user.id !== id)
+            return user;
+          return {
+            ...user,
+            ...updates,
+            updatedAt: new Date(),
+          };
+        });
+        const updatedUser = nextUsers.find(user => user.id === id);
+        syncDemoUsers(nextUsers);
+        store.value.todoColumns = store.value.todoColumns.map((column) => {
+          if (column.userId !== id)
+            return column;
+          return {
+            ...column,
+            name: updates.name ?? column.name,
+            user: column.user
+              ? {
+                  ...column.user,
+                  name: updates.name ?? column.user.name,
+                  avatar: updates.avatar !== undefined ? updates.avatar : column.user.avatar,
+                }
+              : column.user,
+          };
+        });
+        setNuxtData("todo-columns", store.value.todoColumns);
+        store.value.todos = store.value.todos.map((todo) => {
+          if (!todo.todoColumn?.user || todo.todoColumn.user.id !== id)
+            return todo;
+          const column = store.value.todoColumns.find(item => item.id === todo.todoColumnId);
+          return {
+            ...todo,
+            todoColumn: {
+              ...todo.todoColumn,
+              name: column?.name ?? todo.todoColumn.name,
+              user: {
+                ...todo.todoColumn.user,
+                name: updates.name ?? todo.todoColumn.user.name,
+                avatar: updates.avatar !== undefined ? updates.avatar : todo.todoColumn.user.avatar,
+              },
+            },
+          };
+        });
+        setNuxtData("todos", store.value.todos);
+        if (currentUser.value?.id === id && updatedUser) {
+          setNuxtData("current-user", updatedUser);
+        }
+        return updatedUser;
+      }
+
       const updatedUser = await $fetch<User>(`/api/users/${id}`, {
         method: "PUT",
         body: updates,
@@ -112,6 +209,24 @@ export function useUsers() {
 
   const deleteUser = async (userId: string) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        syncDemoUsers(store.value.users.filter(user => user.id !== userId));
+        const removedColumnIds = new Set(
+          store.value.todoColumns
+            .filter(column => column.userId === userId)
+            .map(column => column.id),
+        );
+        store.value.todos = store.value.todos.filter(todo => !todo.todoColumnId || !removedColumnIds.has(todo.todoColumnId));
+        setNuxtData("todos", store.value.todos);
+        store.value.todoColumns = store.value.todoColumns.filter(column => column.userId !== userId);
+        setNuxtData("todo-columns", store.value.todoColumns);
+        if (currentUser.value?.id === userId) {
+          await clearCurrentUser();
+        }
+        return true;
+      }
+
       await $fetch(`/api/users/${userId}`, {
         method: "DELETE" as const,
       });

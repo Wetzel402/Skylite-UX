@@ -12,10 +12,22 @@ vi.mock("consola", () => ({
 
 const testDate = new Date("2026-01-26T00:00:00Z");
 
-const { mockUseNuxtData, mockRefreshNuxtData, todosDataRef } = vi.hoisted(() => {
+const {
+  mockUseNuxtData,
+  mockRefreshNuxtData,
+  mockIsDemoMode,
+  mockEnsureDemoStore,
+  mockSetNuxtData,
+  todosDataRef,
+  demoStoreRef,
+} = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { ref } = require("vue");
-  const todosRef = ref([]);
+  const { ref } = require("vue") as typeof import("vue");
+  const todosRef = ref(null as TodoWithOrder[] | null);
+  const storeRef = ref({
+    todos: [] as TodoWithOrder[],
+    todoColumns: [] as { id: string }[],
+  });
   const store = new Map();
   store.set("todos", todosRef);
 
@@ -33,15 +45,34 @@ const { mockUseNuxtData, mockRefreshNuxtData, todosDataRef } = vi.hoisted(() => 
     return undefined;
   });
 
+  const setNuxtDataMock = vi.fn((key: string, value: TodoWithOrder[] | null) => {
+    if (key === "todos")
+      todosRef.value = value;
+  });
+
   return {
     mockUseNuxtData: useNuxtDataMock,
     mockRefreshNuxtData: refreshNuxtDataMock,
+    mockIsDemoMode: vi.fn(() => false),
+    mockEnsureDemoStore: vi.fn(() => storeRef),
+    mockSetNuxtData: setNuxtDataMock,
     todosDataRef: todosRef,
+    demoStoreRef: storeRef,
   };
 });
 
 mockNuxtImport("useNuxtData", () => mockUseNuxtData);
 mockNuxtImport("refreshNuxtData", () => mockRefreshNuxtData);
+
+vi.mock("../../../../app/lib/demo", async () => {
+  const actual = await vi.importActual<typeof import("../../../../app/lib/demo")>("../../../../app/lib/demo");
+  return {
+    ...actual,
+    isDemoMode: () => mockIsDemoMode(),
+    ensureDemoStore: () => mockEnsureDemoStore(),
+    setNuxtData: mockSetNuxtData,
+  };
+});
 
 import { useTodos } from "../../../../app/composables/useTodos";
 
@@ -107,7 +138,12 @@ describe("useTodos", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsDemoMode.mockReturnValue(false);
     todosDataRef.value = [...mockTodos];
+    demoStoreRef.value = {
+      todos: [...mockTodos],
+      todoColumns: [todoColumn],
+    };
   });
 
   it("should return todos from useNuxtData", () => {
@@ -171,6 +207,77 @@ describe("useTodos", () => {
       const { clearCompleted } = useTodos();
       await clearCompleted("column-1");
       expect(mockRefreshNuxtData).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("toggleTodo demo recurrence", () => {
+    it("spawns the next occurrence when completing a recurring todo", async () => {
+      mockIsDemoMode.mockReturnValue(true);
+      const dueDate = new Date("2026-01-26T23:59:59.999Z");
+      const recurringTodo = {
+        ...mockTodos[0]!,
+        id: "demo-todo-recurring",
+        title: "Weekly chore",
+        completed: false,
+        dueDate,
+        recurringGroupId: "demo-recurring-group",
+        rrule: {
+          freq: "WEEKLY",
+          interval: 1,
+        },
+      };
+      demoStoreRef.value = {
+        todos: [recurringTodo],
+        todoColumns: [todoColumn],
+      };
+      todosDataRef.value = [recurringTodo];
+
+      const { toggleTodo } = useTodos();
+      await toggleTodo("demo-todo-recurring", true);
+
+      const todos = demoStoreRef.value.todos;
+      expect(todos).toHaveLength(2);
+      expect(todos[0]?.completed).toBe(true);
+      expect(todos[1]?.completed).toBe(false);
+      expect(todos[1]?.recurringGroupId).toBe("demo-recurring-group");
+      expect(todos[1]?.title).toBe("Weekly chore");
+      expect(todos[1]?.dueDate).toBeInstanceOf(Date);
+      expect(todos[1]?.dueDate?.getTime()).toBeGreaterThan(dueDate.getTime());
+    });
+
+    it("does not spawn a second successor after reopen and complete again", async () => {
+      mockIsDemoMode.mockReturnValue(true);
+      const dueDate = new Date("2026-01-26T23:59:59.999Z");
+      const recurringTodo = {
+        ...mockTodos[0]!,
+        id: "demo-todo-recurring",
+        title: "Weekly chore",
+        completed: false,
+        dueDate,
+        recurringGroupId: "demo-recurring-group",
+        rrule: {
+          freq: "WEEKLY",
+          interval: 1,
+        },
+      };
+      demoStoreRef.value = {
+        todos: [recurringTodo],
+        todoColumns: [todoColumn],
+      };
+      todosDataRef.value = [recurringTodo];
+
+      const { toggleTodo } = useTodos();
+      await toggleTodo("demo-todo-recurring", true);
+      await toggleTodo("demo-todo-recurring", false);
+      await toggleTodo("demo-todo-recurring", true);
+
+      const todos = demoStoreRef.value.todos;
+      const pending = todos.filter(
+        todo => todo.recurringGroupId === "demo-recurring-group" && !todo.completed,
+      );
+      expect(todos).toHaveLength(2);
+      expect(pending).toHaveLength(1);
+      expect(pending[0]?.id).not.toBe("demo-todo-recurring");
     });
   });
 });

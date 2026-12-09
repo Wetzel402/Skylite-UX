@@ -22,7 +22,6 @@ type AvatarItem = {
   src?: string;
   alt: string;
   color?: string;
-  icon?: string;
 };
 
 const props = defineProps<{
@@ -45,7 +44,6 @@ function getAvatars(calendar: SourceCalendarListItem): AvatarItem[] {
       src: user.avatar || undefined,
       alt: user.name || "",
       color: user.avatar ? undefined : user.color || calendar.displayColor,
-      icon: user.avatar ? undefined : "i-lucide-user",
     }));
   }
   return [{
@@ -53,7 +51,6 @@ function getAvatars(calendar: SourceCalendarListItem): AvatarItem[] {
     src: calendar.user?.avatar || undefined,
     alt: calendar.user?.name || "",
     color: calendar.user ? undefined : calendar.displayColor,
-    icon: calendar.user ? undefined : "i-lucide-calendar",
   }];
 }
 
@@ -86,11 +83,7 @@ function getToggleLabel(canEdit: boolean, isSelected: boolean) {
         fallback: avatar.color ? 'ring-0 border-0 shadow-none' : '',
       }"
       :style="avatar.color ? { backgroundColor: avatar.color } : undefined"
-    >
-      <template v-if="avatar.icon" #fallback>
-        <UIcon :name="avatar.icon" class="h-4 w-4" />
-      </template>
-    </UAvatar>
+    />
   </DefineAvatar>
   <div v-if="calendars.length" class="space-y-2">
     <UAccordion :items="accordionItems">

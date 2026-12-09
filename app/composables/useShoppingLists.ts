@@ -8,6 +8,14 @@ import type {
   UpdateShoppingListItemInput,
 } from "~/types/database";
 
+import { createDemoId, ensureDemoStore, isDemoMode, nextOrder, setNuxtData } from "~/lib/demo";
+
+function syncDemoShoppingLists(lists: ShoppingListWithOrder[]) {
+  const store = ensureDemoStore();
+  store.value.shoppingLists = lists;
+  setNuxtData("native-shopping-lists", [...lists]);
+}
+
 export function useShoppingLists() {
   const loading = ref(false);
   const error = ref<string | null>(null);
@@ -22,7 +30,9 @@ export function useShoppingLists() {
     loading.value = true;
     error.value = null;
     try {
-      await refreshNuxtData("native-shopping-lists");
+      if (!isDemoMode()) {
+        await refreshNuxtData("native-shopping-lists");
+      }
       consola.debug(
         "Use Shopping Lists: Shopping lists refreshed successfully",
       );
@@ -39,6 +49,22 @@ export function useShoppingLists() {
 
   const createShoppingList = async (listData: CreateShoppingListInput) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        const now = new Date();
+        const newList = {
+          id: createDemoId("demo-shopping"),
+          name: listData.name,
+          order: nextOrder(store.value.shoppingLists),
+          createdAt: now,
+          updatedAt: now,
+          items: [],
+          _count: { items: 0 },
+        };
+        syncDemoShoppingLists([...store.value.shoppingLists, newList]);
+        return newList;
+      }
+
       const newList = await $fetch<ShoppingListWithOrder>(
         "/api/shopping-lists",
         {
@@ -63,6 +89,22 @@ export function useShoppingLists() {
     updates: { name?: string },
   ) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        const nextLists = store.value.shoppingLists.map((list) => {
+          if (list.id !== listId)
+            return list;
+          return {
+            ...list,
+            ...updates,
+            updatedAt: new Date(),
+          };
+        });
+        const updatedList = nextLists.find(list => list.id === listId);
+        syncDemoShoppingLists(nextLists);
+        return updatedList;
+      }
+
       const updatedList = await $fetch<ShoppingListWithOrder>(
         `/api/shopping-lists/${listId}`,
         {
@@ -87,6 +129,30 @@ export function useShoppingLists() {
     updates: UpdateShoppingListItemInput,
   ) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        let updatedItem = null;
+        const nextLists = store.value.shoppingLists.map((list) => {
+          const itemIndex = list.items.findIndex(item => item.id === itemId);
+          if (itemIndex === -1)
+            return list;
+          const existing = list.items[itemIndex];
+          if (!existing)
+            return list;
+          const items = [...list.items];
+          items[itemIndex] = { ...existing, ...updates };
+          updatedItem = items[itemIndex];
+          return {
+            ...list,
+            items,
+            _count: { items: items.length },
+            updatedAt: new Date(),
+          };
+        });
+        syncDemoShoppingLists(nextLists);
+        return updatedItem;
+      }
+
       const updatedItem = await $fetch<ShoppingListItem>(
         `/api/shopping-list-items/${itemId}`,
         {
@@ -114,6 +180,36 @@ export function useShoppingLists() {
     itemData: CreateShoppingListItemInput,
   ) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        let newItem = null;
+        const nextLists = store.value.shoppingLists.map((list) => {
+          if (list.id !== listId)
+            return list;
+          newItem = {
+            id: createDemoId("demo-shop-item"),
+            name: itemData.name,
+            quantity: itemData.quantity ?? 1,
+            unit: itemData.unit ?? null,
+            checked: itemData.checked ?? false,
+            notes: itemData.notes ?? null,
+            order: nextOrder(list.items),
+            shoppingListId: listId,
+            label: itemData.label ?? null,
+            food: itemData.food ?? null,
+          };
+          const items = [...list.items, newItem];
+          return {
+            ...list,
+            items,
+            _count: { items: items.length },
+            updatedAt: new Date(),
+          };
+        });
+        syncDemoShoppingLists(nextLists);
+        return newItem;
+      }
+
       const newItem = await $fetch<ShoppingListItem>(
         `/api/shopping-lists/${listId}/items`,
         {
@@ -138,6 +234,12 @@ export function useShoppingLists() {
 
   const deleteShoppingList = async (listId: string) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        syncDemoShoppingLists(store.value.shoppingLists.filter(list => list.id !== listId));
+        return;
+      }
+
       const response = await fetch(`/api/shopping-lists/${listId}`, {
         method: "DELETE",
       });
@@ -203,6 +305,13 @@ export function useShoppingLists() {
       const newOrder = updatedLists
         .sort((a, b) => (a.order || 0) - (b.order || 0))
         .map(list => list.id);
+
+      if (isDemoMode()) {
+        syncDemoShoppingLists(updatedLists);
+        return;
+      }
+
+      shoppingLists.value = updatedLists;
 
       await $fetch("/api/shopping-lists/reorder", {
         method: "PUT",
@@ -276,6 +385,16 @@ export function useShoppingLists() {
         .sort((a, b) => (a.order || 0) - (b.order || 0))
         .map(item => item.id);
 
+      if (isDemoMode()) {
+        const nextLists = currentShoppingLists.value.map((entry, index) => {
+          if (index !== listIndex)
+            return entry;
+          return { ...entry, items: updatedItems };
+        });
+        syncDemoShoppingLists(nextLists);
+        return;
+      }
+
       await $fetch("/api/shopping-list-items/reorder", {
         method: "PUT",
         body: { itemIds: newOrder },
@@ -312,6 +431,23 @@ export function useShoppingLists() {
 
       if (itemsToDelete.length === 0)
         return;
+
+      if (isDemoMode()) {
+        const ids = new Set(itemsToDelete);
+        const store = ensureDemoStore();
+        syncDemoShoppingLists(store.value.shoppingLists.map((list) => {
+          if (list.id !== listId)
+            return list;
+          const items = list.items.filter(item => !ids.has(item.id));
+          return {
+            ...list,
+            items,
+            _count: { items: items.length },
+            updatedAt: new Date(),
+          };
+        }));
+        return;
+      }
 
       await $fetch(`/api/shopping-lists/${listId}/items/clear-completed`, {
         method: "POST",

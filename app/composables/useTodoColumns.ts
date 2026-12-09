@@ -2,7 +2,14 @@ import { consola } from "consola";
 
 import type { TodoColumn } from "~/types/database";
 
+import { createDemoId, ensureDemoStore, isDemoMode, nextOrder, setNuxtData } from "~/lib/demo";
 import { getErrorMessage } from "~/types/errors";
+
+function syncDemoColumns(columns: TodoColumn[]) {
+  const store = ensureDemoStore();
+  store.value.todoColumns = columns;
+  setNuxtData("todo-columns", columns);
+}
 
 export function useTodoColumns() {
   const loading = ref(false);
@@ -15,7 +22,9 @@ export function useTodoColumns() {
   const fetchTodoColumns = async () => {
     loading.value = true;
     try {
-      await refreshNuxtData("todo-columns");
+      if (!isDemoMode()) {
+        await refreshNuxtData("todo-columns");
+      }
       consola.debug("Use Todo Columns: Todo columns refreshed successfully");
     }
     catch (err) {
@@ -36,6 +45,33 @@ export function useTodoColumns() {
   }) => {
     loading.value = true;
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        const user = columnData.userId
+          ? store.value.users.find(item => item.id === columnData.userId)
+          : null;
+        const newColumn = {
+          id: createDemoId("demo-column"),
+          name: columnData.name,
+          order: nextOrder(store.value.todoColumns),
+          isDefault: columnData.isDefault ?? false,
+          userId: columnData.userId ?? null,
+          user: user
+            ? {
+                id: user.id,
+                name: user.name,
+                avatar: user.avatar ?? null,
+              }
+            : null,
+          _count: { todos: 0 },
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        syncDemoColumns([...store.value.todoColumns, newColumn]);
+        error.value = null;
+        return newColumn;
+      }
+
       const newColumn = await $fetch("/api/todo-columns", {
         method: "POST",
         body: columnData,
@@ -62,6 +98,38 @@ export function useTodoColumns() {
     updates: { name?: string },
   ) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        const nextColumns = store.value.todoColumns.map((column) => {
+          if (column.id !== columnId)
+            return column;
+          return {
+            ...column,
+            ...updates,
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        const updatedColumn = nextColumns.find(column => column.id === columnId);
+        syncDemoColumns(nextColumns);
+        if (updates.name !== undefined) {
+          const name = updates.name;
+          store.value.todos = store.value.todos.map((todo) => {
+            if (todo.todoColumnId !== columnId || !todo.todoColumn)
+              return todo;
+            return {
+              ...todo,
+              todoColumn: {
+                ...todo.todoColumn,
+                name,
+              },
+            };
+          });
+          setNuxtData("todos", store.value.todos);
+        }
+        error.value = null;
+        return updatedColumn;
+      }
+
       const updatedColumn = await $fetch<TodoColumn>(
         `/api/todo-columns/${columnId}`,
         {
@@ -85,6 +153,15 @@ export function useTodoColumns() {
 
   const deleteTodoColumn = async (columnId: string) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        syncDemoColumns(store.value.todoColumns.filter(column => column.id !== columnId));
+        store.value.todos = store.value.todos.filter(todo => todo.todoColumnId !== columnId);
+        setNuxtData("todos", store.value.todos);
+        error.value = null;
+        return true;
+      }
+
       const response = await fetch(`/api/todo-columns/${columnId}`, {
         method: "DELETE",
       });
@@ -121,6 +198,17 @@ export function useTodoColumns() {
     }));
 
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        const orderMap = new Map(reorders.map(item => [item.id, item.order]));
+        syncDemoColumns(store.value.todoColumns.map(column => ({
+          ...column,
+          order: orderMap.get(column.id) ?? column.order,
+        })).sort((a, b) => a.order - b.order));
+        error.value = null;
+        return;
+      }
+
       await $fetch("/api/todo-columns/reorder", {
         method: "PUT",
         body: { reorders },

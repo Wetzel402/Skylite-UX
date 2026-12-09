@@ -2,6 +2,8 @@ import { useToast as useNuxtToast } from "#imports";
 
 import type { ToastType } from "~/types/ui";
 
+import { DEMO_NOTICE_DESCRIPTION, DEMO_NOTICE_TITLE, isDemoMode } from "~/lib/demo";
+
 export function useAlertToast() {
   const nuxtToast = useNuxtToast();
 
@@ -83,6 +85,10 @@ export function useAlertToast() {
     description?: string,
     duration?: number,
   ) => {
+    if (isDemoMode()) {
+      showAlert(DEMO_NOTICE_TITLE, DEMO_NOTICE_DESCRIPTION, "info", duration);
+      return;
+    }
     showAlert(title, description, "success", duration);
   };
 

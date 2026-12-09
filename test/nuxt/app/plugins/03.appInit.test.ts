@@ -4,6 +4,19 @@ import { getQuery } from "h3";
 
 import type { Integration } from "~/types/database";
 
+const { mockIsDemoMode } = vi.hoisted(() => ({
+  mockIsDemoMode: vi.fn(() => false),
+}));
+
+vi.mock("../../../../app/lib/demo", async () => {
+  const actual = await vi.importActual<typeof import("../../../../app/lib/demo")>("../../../../app/lib/demo");
+  return {
+    ...actual,
+    isDemoMode: () => mockIsDemoMode(),
+  };
+});
+
+import { useDemoStore } from "../../../../app/lib/demo";
 import appInit, { integrationServices } from "../../../../app/plugins/03.appInit";
 import { getBrowserTimezone, isTimezoneRegistered } from "~/types/global";
 import { isValidTimezone } from "~/types/ui";
@@ -27,6 +40,31 @@ function googleIntegration(id: string, settings: Record<string, unknown>): Integ
 describe("03.appInit plugin", () => {
   it("should export integrationServices as a Map", () => {
     expect(integrationServices).toBeInstanceOf(Map);
+  });
+
+  it("loads demo fixtures without hitting /api when demo mode is on", async () => {
+    mockIsDemoMode.mockReturnValue(true);
+    const fetchSpy = vi.fn();
+    const previousFetch = globalThis.$fetch;
+    // @ts-expect-error test override
+    globalThis.$fetch = fetchSpy;
+
+    try {
+      clearNuxtData();
+      const nuxtApp = useNuxtApp();
+      await nuxtApp.runWithContext(() => appInit(nuxtApp));
+      expect(fetchSpy).not.toHaveBeenCalled();
+      const demoStore = useDemoStore();
+      expect(demoStore.value.users.length).toBeGreaterThan(0);
+      expect(demoStore.value.todos.length).toBeGreaterThan(0);
+      expect(demoStore.value.integrations.length).toBeGreaterThan(0);
+      expect(demoStore.value.users[0]?.id).toBe("demo-user-john");
+    }
+    finally {
+      globalThis.$fetch = previousFetch;
+      mockIsDemoMode.mockReturnValue(false);
+      clearNuxtData();
+    }
   });
 
   it("should have run so that timezone state is set or app booted", () => {

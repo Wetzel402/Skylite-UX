@@ -1,0 +1,15 @@
+{
+  "demo-integration-shifts": [
+    {
+      "id": "demo-rotation-1",
+      "name": "Day cycle",
+      "cycleDays": 7,
+      "color": "#f59e0b",
+      "order": 0,
+      "_count": {
+        "slots": 2,
+        "assignments": 1
+      }
+    }
+  ]
+}

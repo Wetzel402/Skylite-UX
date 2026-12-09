@@ -1,9 +1,21 @@
 import { useState } from "#app";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Integration } from "~/types/database";
 
-import { isInitialCatchUpComplete } from "../../../../app/plugins/04.syncManager.client";
+const { mockIsDemoMode } = vi.hoisted(() => ({
+  mockIsDemoMode: vi.fn(() => false),
+}));
+
+vi.mock("../../../../app/lib/demo", async () => {
+  const actual = await vi.importActual<typeof import("../../../../app/lib/demo")>("../../../../app/lib/demo");
+  return {
+    ...actual,
+    isDemoMode: () => mockIsDemoMode(),
+  };
+});
+
+import syncManagerPlugin, { isInitialCatchUpComplete } from "../../../../app/plugins/04.syncManager.client";
 
 describe("04.syncManager.client plugin", () => {
   it("should provide sync state with expected initial shapes after app load", () => {
@@ -20,6 +32,32 @@ describe("04.syncManager.client plugin", () => {
       connectionStatus.value,
     );
     expect(lastHeartbeat.value).toBeNull();
+  });
+
+  it("seeds demo sync caches and marks connected without EventSource", async () => {
+    mockIsDemoMode.mockReturnValue(true);
+    const EventSourceSpy = vi.fn();
+    const previousEventSource = globalThis.EventSource;
+    // @ts-expect-error test override
+    globalThis.EventSource = EventSourceSpy;
+    vi.useFakeTimers();
+
+    try {
+      const nuxtApp = useNuxtApp();
+      await nuxtApp.runWithContext(() => syncManagerPlugin(nuxtApp));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(EventSourceSpy).not.toHaveBeenCalled();
+      expect(useState("sync-connection-status").value).toBe("connected");
+      expect(useState("sync-last-heartbeat").value).toBeInstanceOf(Date);
+      expect(Object.keys(useState("sync-data").value || {}).length).toBeGreaterThan(0);
+      expect(nuxtApp.payload.data["calendar-events-demo-integration-ical"]).toBeTruthy();
+    }
+    finally {
+      vi.useRealTimers();
+      globalThis.EventSource = previousEventSource;
+      mockIsDemoMode.mockReturnValue(false);
+    }
   });
 
   it("stays incomplete until every enabled integration type has a sync result", () => {

@@ -1,0 +1,86 @@
+[
+  {
+    "id": "demo-shopping-groceries",
+    "name": "Groceries",
+    "order": 0,
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-15T12:00:00.000Z",
+    "items": [
+      {
+        "id": "demo-shop-item-1",
+        "name": "Milk",
+        "quantity": 1,
+        "unit": "gallon",
+        "checked": false,
+        "notes": null,
+        "order": 0,
+        "shoppingListId": "demo-shopping-groceries"
+      },
+      {
+        "id": "demo-shop-item-2",
+        "name": "Eggs",
+        "quantity": 12,
+        "unit": null,
+        "checked": false,
+        "notes": "Large",
+        "order": 1,
+        "shoppingListId": "demo-shopping-groceries"
+      },
+      {
+        "id": "demo-shop-item-3",
+        "name": "Bread",
+        "quantity": 1,
+        "unit": "loaf",
+        "checked": true,
+        "notes": null,
+        "order": 2,
+        "shoppingListId": "demo-shopping-groceries"
+      },
+      {
+        "id": "demo-shop-item-4",
+        "name": "Apples",
+        "quantity": 6,
+        "unit": null,
+        "checked": false,
+        "notes": null,
+        "order": 3,
+        "shoppingListId": "demo-shopping-groceries"
+      }
+    ],
+    "_count": {
+      "items": 4
+    }
+  },
+  {
+    "id": "demo-shopping-hardware",
+    "name": "Hardware",
+    "order": 1,
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-12T12:00:00.000Z",
+    "items": [
+      {
+        "id": "demo-shop-item-5",
+        "name": "Light bulbs",
+        "quantity": 4,
+        "unit": null,
+        "checked": false,
+        "notes": "Soft white A19",
+        "order": 0,
+        "shoppingListId": "demo-shopping-hardware"
+      },
+      {
+        "id": "demo-shop-item-6",
+        "name": "Painter's tape",
+        "quantity": 2,
+        "unit": "rolls",
+        "checked": false,
+        "notes": null,
+        "order": 1,
+        "shoppingListId": "demo-shopping-hardware"
+      }
+    ],
+    "_count": {
+      "items": 2
+    }
+  }
+]

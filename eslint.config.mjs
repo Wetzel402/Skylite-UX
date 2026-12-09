@@ -13,7 +13,7 @@ export default withNuxt(antfu({
     semi: true,
     quotes: "double",
   },
-  ignores: [".pnpm-store/**", "**/migrations/*", ".gitignore", ".devcontainer/**", ".github/**", "docker-compose-example.yaml", "docker-compose-dev.yaml", "./docs/**", "test/**"],
+  ignores: [".pnpm-store/**", "**/migrations/*", ".gitignore", ".devcontainer/**", ".github/**", "docker-compose-example.yaml", "docker-compose-dev.yaml", "./docs/**", "test/**", "demo/**"],
 }, {
   rules: {
     "vue/max-attributes-per-line": ["error", {

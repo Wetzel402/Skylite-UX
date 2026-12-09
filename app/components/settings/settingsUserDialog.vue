@@ -15,6 +15,7 @@ const emit = defineEmits<{
 }>();
 
 const { dialogPanelClass, dialogBarClass } = useAppLayout();
+const { getTextColor } = useCalendar();
 
 const name = ref("");
 const email = ref("");
@@ -26,16 +27,7 @@ const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem
 const chip = computed(() => ({ backgroundColor: color.value }));
 
 const textColor = computed(() => {
-  const hex = color.value.replace("#", "");
-  if (hex.length !== 6)
-    return "374151";
-
-  const r = Number.parseInt(hex.substring(0, 2), 16);
-  const g = Number.parseInt(hex.substring(2, 4), 16);
-  const b = Number.parseInt(hex.substring(4, 6), 16);
-
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.5 ? "374151" : "FFFFFF";
+  return getTextColor(color.value) === "white" ? "FFFFFF" : "374151";
 });
 
 watch(

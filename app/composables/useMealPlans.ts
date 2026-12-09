@@ -15,6 +15,11 @@ import type {
 } from "~/types/integrations";
 
 import { integrationConfigs } from "~/integrations/integrationConfig";
+import {
+  createDemoIntegrationService,
+  getDemoRecipe,
+  isDemoMode,
+} from "~/lib/demo";
 import { getErrorMessage } from "~/types/errors";
 import {
   getIntegrationCapabilities,
@@ -78,11 +83,15 @@ export function sortMealEntries(entries: MealPlanEntry[]): MealPlanEntry[] {
   });
 }
 
+export function mealEntryDisplayTitle(entry: Pick<MealPlanEntry, "title" | "recipe">) {
+  return entry.title || entry.recipe?.name || "";
+}
+
 export function mealEntryToCalendarEvent(entry: MealPlanEntry): CalendarEvent {
   return {
     id: getMealEventId(entry),
-    title: entry.title,
-    description: entry.text,
+    title: mealEntryDisplayTitle(entry),
+    description: entry.recipe ? "" : entry.text,
     ...getAllDayRange(entry.date),
     integrationId: entry.integrationId,
   };
@@ -108,9 +117,9 @@ export function mealDayToCalendarEvent(date: string, entries: MealPlanEntry[]): 
   const sorted = sortMealEntries(entries);
   return {
     id: `${MEAL_SUMMARY_EVENT_PREFIX}${date}`,
-    title: sorted.map(entry => entry.title).join(" · "),
+    title: sorted.map(entry => mealEntryDisplayTitle(entry)).join(" · "),
     description: sorted
-      .map(entry => `${MEAL_ENTRY_TYPE_OPTIONS[entry.entryType]?.label ?? entry.entryType}: ${entry.title}`)
+      .map(entry => `${MEAL_ENTRY_TYPE_OPTIONS[entry.entryType]?.label ?? entry.entryType}: ${mealEntryDisplayTitle(entry)}`)
       .join("\n"),
     ...getAllDayRange(date),
   };
@@ -371,9 +380,11 @@ export function useMealPlans() {
 
   function getMealService(integrationId: string): MealIntegrationService {
     const service = getService(integrationId);
-    if (!service)
-      throw new Error(`Integration service not found for ${integrationId}`);
-    return service as MealIntegrationService;
+    if (service)
+      return service as MealIntegrationService;
+    if (isDemoMode())
+      return createDemoIntegrationService(integrationId) as MealIntegrationService;
+    throw new Error(`Integration service not found for ${integrationId}`);
   }
 
   function getCachedMeals(integrationId: string): MealPlanEntry[] {
@@ -615,6 +626,8 @@ export function useMealPlans() {
   }
 
   async function getRecipe(integrationId: string, slug: string): Promise<MealRecipe | null> {
+    if (isDemoMode())
+      return getDemoRecipe(slug);
     return await getMealService(integrationId).getRecipe?.(slug) ?? null;
   }
 

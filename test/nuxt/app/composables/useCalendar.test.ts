@@ -58,10 +58,12 @@ describe("useCalendar", () => {
 
     it("should check if two dates are the same local day for all-day events", () => {
       const calendar = useCalendar();
-      const date1 = new Date("2025-01-15T00:00:00Z");
-      const date2 = new Date("2025-01-15T23:59:59Z");
+      setTimezoneRegistered(true);
+      setBrowserTimezone("America/Chicago");
+      const viewDay = new Date("2025-01-15T18:00:00-06:00");
+      const eventStart = new Date("2025-01-15T00:00:00Z");
 
-      const result = calendar.isSameLocalDay(date1, date2, true);
+      const result = calendar.isSameLocalDay(viewDay, eventStart, true);
       expect(result).toBe(true);
     });
 
@@ -160,17 +162,36 @@ describe("useCalendar", () => {
       });
 
       it("builds a 5-week grid for November 2026", () => {
-        const weeks = useCalendar().getLocalMonthWeeks(new Date(2026, 10, 15, 12));
+        const weeks = useCalendar().getLocalMonthWeeks(new Date("2026-11-15T18:00:00Z"));
         expect(weeks).toHaveLength(5);
         expect(weeks.every(week => week.length === 7)).toBe(true);
-        expect(weeks[4]![6]!.getDate()).toBe(5);
+        expect(weeks[4]![6]!.toISOString()).toBe("2026-12-05T06:00:00.000Z");
       });
 
       it("keeps a 6-week grid for August 2026", () => {
-        const weeks = useCalendar().getLocalMonthWeeks(new Date(2026, 7, 15, 12));
+        const weeks = useCalendar().getLocalMonthWeeks(new Date("2026-08-15T17:00:00Z"));
         expect(weeks).toHaveLength(6);
-        expect(weeks[0]![0]!.getDate()).toBe(26);
-        expect(weeks[5]![6]!.getDate()).toBe(5);
+        expect(weeks[0]![0]!.toISOString()).toBe("2026-07-26T05:00:00.000Z");
+        expect(weeks[5]![6]!.toISOString()).toBe("2026-09-05T05:00:00.000Z");
+      });
+
+      it("uses Chicago midnights for month cells so all-day events match when runtime TZ differs", () => {
+        const calendar = useCalendar();
+        const weeks = calendar.getLocalMonthWeeks(new Date("2025-01-15T18:00:00Z"));
+        const jan15 = weeks.flat().find(day => day.toISOString() === "2025-01-15T06:00:00.000Z");
+        expect(jan15).toBeDefined();
+        expect(weeks.flat().some(day => day.toISOString() === "2025-01-15T00:00:00.000Z")).toBe(false);
+
+        const event: CalendarEvent = {
+          id: "all-day-1",
+          title: "All day",
+          start: new Date("2025-01-15T00:00:00.000Z"),
+          end: new Date("2025-01-16T00:00:00.000Z"),
+          allDay: true,
+        };
+
+        expect(calendar.getAllEventsForDay([event], jan15!)).toEqual([event]);
+        expect(calendar.getAllEventsForDay([event], new Date("2025-01-15T00:00:00.000Z"))).toEqual([]);
       });
     });
 
@@ -192,6 +213,14 @@ describe("useCalendar", () => {
       expect(result).toMatch(/^#[0-9a-f]{6}$/i);
     });
 
+    it("should lighten shorthand hex color", () => {
+      const { lightenColor } = useCalendar();
+      const result = lightenColor("#fff", 0.4);
+
+      expect(result).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(result).not.toMatch(/NaN/i);
+    });
+
     it("should return white text color for dark hex", () => {
       const { getTextColor } = useCalendar();
 
@@ -204,11 +233,27 @@ describe("useCalendar", () => {
       expect(getTextColor("#ffffff")).toBe("black");
     });
 
+    it("should expand shorthand hex when choosing text color", () => {
+      const { getTextColor } = useCalendar();
+
+      expect(getTextColor("#fff")).toBe("black");
+      expect(getTextColor("#000")).toBe("white");
+    });
+
+    it("should choose the higher-contrast foreground for mid-tone colors", () => {
+      const { getTextColor } = useCalendar();
+
+      expect(getTextColor("#06b6d4")).toBe("black");
+      expect(getTextColor("#3b82f6")).toBe("black");
+    });
+
     it("should return numeric luminance for hex", () => {
       const { getLuminance } = useCalendar();
 
       expect(getLuminance("#000000")).toBe(0);
       expect(getLuminance("#ffffff")).toBeGreaterThan(0.9);
+      expect(getLuminance("#fff")).toBeGreaterThan(0.9);
+      expect(getLuminance("#000")).toBe(0);
     });
 
     it("should return white for empty or invalid colors in getAverageTextColor", () => {
@@ -218,11 +263,12 @@ describe("useCalendar", () => {
       expect(getAverageTextColor(["invalid", "nothex"])).toBe("white");
     });
 
-    it("should return black or white by luminance for valid hexes in getAverageTextColor", () => {
+    it("should return black or white by contrast for valid hexes in getAverageTextColor", () => {
       const { getAverageTextColor } = useCalendar();
 
-      const result = getAverageTextColor(["#ffffff"]);
-      expect(["black", "white"]).toContain(result);
+      expect(getAverageTextColor(["#ffffff"])).toBe("black");
+      expect(getAverageTextColor(["#06b6d4"])).toBe("black");
+      expect(getAverageTextColor(["#000000"])).toBe("white");
     });
   });
 

@@ -21,6 +21,7 @@ import SettingsIntegrationDialog from "~/components/settings/settingsIntegration
 import SettingsUserDialog from "~/components/settings/settingsUserDialog.vue";
 import { useAlertToast } from "~/composables/useAlertToast";
 import { useAppLayout, useClientPreferences } from "~/composables/useClientPreferences";
+import { isDemoMode } from "~/lib/demo";
 import { integrationServices } from "~/plugins/03.appInit";
 import { getErrorMessage } from "~/types/errors";
 import { getSlogan } from "~/types/global";
@@ -67,6 +68,7 @@ const { showError } = useAlertToast();
 const { isLoading } = useGlobalLoading();
 const colorMode = useColorMode();
 const route = useRoute();
+const isDemo = computed(() => isDemoMode());
 
 const setupDialogComponents: Record<IntegrationSetupDialog, Component> = {
   calendarSelect: defineAsyncComponent(
@@ -811,7 +813,11 @@ function getServiceLabel(integration: Integration): string {
                 Integrations
               </h2>
             </div>
-            <UButton icon="i-lucide-plug" @click="openIntegrationDialog()">
+            <UButton
+              v-if="!isDemo"
+              icon="i-lucide-plug"
+              @click="openIntegrationDialog()"
+            >
               Add Integration
             </UButton>
           </div>
@@ -908,12 +914,14 @@ function getServiceLabel(integration: Integration): string {
                     unchecked-icon="i-lucide-x"
                     checked-icon="i-lucide-check"
                     size="xl"
+                    :disabled="isDemo"
                     :aria-label="`Toggle ${integration.name} integration`"
                     @update:model-value="
                       handleToggleIntegration(integration.id, $event)
                     "
                   />
                   <UButton
+                    v-if="!isDemo"
                     variant="ghost"
                     size="sm"
                     icon="i-lucide-edit"
@@ -1116,7 +1124,7 @@ function getServiceLabel(integration: Integration): string {
                 <span
                   class="text-xs font-mono text-primary bg-primary/10 border border-primary/20 px-2 py-1 rounded-md"
                 >
-                  v{{ $config.public.skyliteVersion }}
+                  {{ isDemo ? "demo" : `v${$config.public.skyliteVersion}` }}
                 </span>
               </div>
               <p class="text-sm text-muted">

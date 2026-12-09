@@ -2,6 +2,14 @@ import { consola } from "consola";
 
 import type { CalendarEvent } from "~/types/calendar";
 
+import { createDemoId, ensureDemoStore, isDemoMode, setNuxtData } from "~/lib/demo";
+
+function syncDemoEvents(events: CalendarEvent[]) {
+  const store = ensureDemoStore();
+  store.value.calendarEvents = events;
+  setNuxtData("calendar-events", events);
+}
+
 export function useCalendarEvents() {
   const loading = ref(false);
   const error = ref<string | null>(null);
@@ -14,7 +22,9 @@ export function useCalendarEvents() {
     loading.value = true;
     error.value = null;
     try {
-      await refreshNuxtData("calendar-events");
+      if (!isDemoMode()) {
+        await refreshNuxtData("calendar-events");
+      }
       consola.debug(
         "Use Calendar Events: Calendar events refreshed successfully",
       );
@@ -35,6 +45,16 @@ export function useCalendarEvents() {
 
   const createEvent = async (eventData: Omit<CalendarEvent, "id">) => {
     try {
+      if (isDemoMode()) {
+        const newEvent = {
+          ...eventData,
+          id: createDemoId("demo-event"),
+        };
+        const store = ensureDemoStore();
+        syncDemoEvents([...store.value.calendarEvents, newEvent]);
+        return newEvent;
+      }
+
       const newEvent = await $fetch<CalendarEvent>("/api/calendar-events", {
         method: "POST",
         body: eventData,
@@ -53,6 +73,18 @@ export function useCalendarEvents() {
 
   const updateEvent = async (id: string, updates: Partial<CalendarEvent>) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        const nextEvents = store.value.calendarEvents.map((event) => {
+          if (event.id !== id)
+            return event;
+          return { ...event, ...updates };
+        });
+        const updatedEvent = nextEvents.find(event => event.id === id);
+        syncDemoEvents(nextEvents);
+        return updatedEvent;
+      }
+
       const updatedEvent = await $fetch<CalendarEvent>(
         `/api/calendar-events/${id}`,
         {
@@ -74,6 +106,12 @@ export function useCalendarEvents() {
 
   const deleteEvent = async (id: string) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        syncDemoEvents(store.value.calendarEvents.filter(event => event.id !== id));
+        return true;
+      }
+
       await $fetch(`/api/calendar-events/${id}`, {
         method: "DELETE",
       });

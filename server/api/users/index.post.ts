@@ -1,5 +1,13 @@
 import prisma from "~/lib/prisma";
 
+function normalizeUserColor(color: string) {
+  const raw = color.replace("#", "");
+  if (/^[0-9A-F]{3}$/i.test(raw)) {
+    return `#${raw.split("").map(c => c + c).join("")}`;
+  }
+  return color;
+}
+
 export default defineEventHandler(async (event) => {
   try {
     const body = await readBody(event);
@@ -16,7 +24,7 @@ export default defineEventHandler(async (event) => {
           name: body.name,
           email: body.email && body.email.trim() ? body.email.trim() : null,
           avatar: body.avatar || null,
-          color: body.color || null,
+          color: body.color ? normalizeUserColor(body.color) : null,
         },
       });
 

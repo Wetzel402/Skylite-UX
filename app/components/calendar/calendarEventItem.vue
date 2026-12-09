@@ -25,7 +25,7 @@ const emit = defineEmits<{
 
 const { getStableDate, parseStableDate } = useStableDate();
 const { preferences } = useClientPreferences();
-const { getEventColorClasses, isShiftEvent: checkShiftEvent } = useCalendar();
+const { getEventColorClasses, getTextColor, isShiftEvent: checkShiftEvent } = useCalendar();
 
 const isCompact = computed(() => !!props.compact && props.view === "month");
 const showWeekNumbers = computed(() => preferences.value?.showWeekNumbers ?? false);
@@ -88,6 +88,29 @@ const isSameDateTime = computed(() => {
 
   return displayStart.value.getTime() === displayEnd.value.getTime();
 });
+
+function coloredAvatarProps(user: NonNullable<CalendarEvent["users"]>[number]) {
+  if (user.avatar || !user.color) {
+    return {
+      ui: {
+        root: "relative ring-0 border-0 shadow-none outline-none",
+        image: "object-cover ring-0 border-0 shadow-none",
+        fallback: "ring-0 border-0 shadow-none",
+      },
+      style: undefined,
+    };
+  }
+
+  const foreground = getTextColor(user.color) === "white" ? "!text-white" : "!text-black";
+  return {
+    ui: {
+      root: "relative ring-0 border-0 shadow-none outline-none",
+      image: "object-cover ring-0 border-0 shadow-none",
+      fallback: `ring-0 border-0 shadow-none ${foreground}`,
+    },
+    style: { backgroundColor: user.color },
+  };
+}
 
 function isPast(date: Date) {
   return date < getStableDate();
@@ -215,11 +238,7 @@ function handleKeydown(e: KeyboardEvent) {
               :key="user.id"
               :src="user.avatar || undefined"
               :alt="user.name"
-              :ui="{
-                root: 'relative ring-0 border-0 shadow-none outline-none',
-                image: 'object-cover ring-0 border-0 shadow-none',
-                fallback: 'ring-0 border-0 shadow-none',
-              }"
+              v-bind="coloredAvatarProps(user)"
             />
           </UAvatarGroup>
         </div>
@@ -282,11 +301,7 @@ function handleKeydown(e: KeyboardEvent) {
             :key="user.id"
             :src="user.avatar || undefined"
             :alt="user.name"
-            :ui="{
-              root: 'relative ring-0 border-0 shadow-none outline-none',
-              image: 'object-cover ring-0 border-0 shadow-none',
-              fallback: 'ring-0 border-0 shadow-none',
-            }"
+            v-bind="coloredAvatarProps(user)"
           />
         </UAvatarGroup>
       </div>
@@ -348,11 +363,7 @@ function handleKeydown(e: KeyboardEvent) {
             :key="user.id"
             :src="user.avatar || undefined"
             :alt="user.name"
-            :ui="{
-              root: 'relative ring-0 border-0 shadow-none outline-none',
-              image: 'object-cover ring-0 border-0 shadow-none',
-              fallback: 'ring-0 border-0 shadow-none',
-            }"
+            v-bind="coloredAvatarProps(user)"
           />
         </UAvatarGroup>
       </div>

@@ -192,12 +192,14 @@ describe("pUT /api/todos/[id]", () => {
         prisma.todo.update.mockResolvedValue(mockResponse);
 
         if (expectRecurrence) {
-          prisma.todo.findFirst.mockResolvedValue(
-            createBaseTodo({
-              id: "todo-0",
-              dueDate: new Date("2025-11-25"),
-            }),
-          );
+          prisma.todo.findFirst
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(
+              createBaseTodo({
+                id: "todo-0",
+                dueDate: new Date("2025-11-25"),
+              }),
+            );
           prisma.todo.aggregate.mockResolvedValue({ _max: { order: 5 } } as Awaited<ReturnType<typeof prisma.todo.aggregate>>);
           prisma.todo.create.mockResolvedValue(
             createBaseTodo({
@@ -282,12 +284,14 @@ describe("pUT /api/todos/[id]", () => {
 
     prisma.todo.findUnique.mockResolvedValue(mockCurrentTodo);
     prisma.todo.update.mockResolvedValue(mockResponse);
-    prisma.todo.findFirst.mockResolvedValue(
-      createBaseTodo({
-        id: "todo-0",
-        dueDate: new Date("2025-11-25"),
-      }),
-    );
+    prisma.todo.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(
+        createBaseTodo({
+          id: "todo-0",
+          dueDate: new Date("2025-11-25"),
+        }),
+      );
 
     const event = createMockH3Event({
       params: { id: "todo-1" },
@@ -304,6 +308,54 @@ describe("pUT /api/todos/[id]", () => {
       where: { id: "todo-1" },
     });
     expect(prisma.todo.update).toHaveBeenCalled();
+    expect(prisma.todo.create).not.toHaveBeenCalled();
+    expect(response).toEqual(mockResponse);
+  });
+
+  it("does not create another successor when a pending sibling already exists", async () => {
+    const mockCurrentTodo = createBaseTodo({
+      completed: false,
+      recurringGroupId: "group-1",
+      rrule: { freq: "DAILY", interval: 1 } as ICalEvent["rrule"],
+      dueDate: new Date("2025-11-25"),
+    });
+
+    const mockResponse = createBaseTodoWithColumn({
+      ...mockCurrentTodo,
+      completed: true,
+      rrule: mockCurrentTodo.rrule,
+      recurringGroupId: mockCurrentTodo.recurringGroupId,
+    });
+
+    prisma.todo.findUnique.mockResolvedValue(mockCurrentTodo);
+    prisma.todo.update.mockResolvedValue(mockResponse);
+    prisma.todo.findFirst.mockResolvedValue(
+      createBaseTodo({
+        id: "todo-pending",
+        completed: false,
+        recurringGroupId: "group-1",
+        dueDate: new Date("2025-11-26"),
+      }),
+    );
+
+    const event = createMockH3Event({
+      params: { id: "todo-1" },
+      body: {
+        ...createBaseUpdateBody(),
+        completed: true,
+        clientDate: "2025-11-25",
+      },
+    });
+
+    const response = await handler(event);
+
+    expect(prisma.todo.findFirst).toHaveBeenCalledWith({
+      where: {
+        recurringGroupId: "group-1",
+        completed: false,
+        id: { not: "todo-1" },
+      },
+    });
     expect(prisma.todo.create).not.toHaveBeenCalled();
     expect(response).toEqual(mockResponse);
   });
@@ -359,20 +411,22 @@ describe("pUT /api/todos/[id]", () => {
         updatedAt: new Date(),
       });
 
-      prisma.todo.findFirst.mockResolvedValue({
-        id: "todo-1",
-        title: "Test Todo",
-        description: null,
-        priority: "MEDIUM",
-        dueDate: new Date("2025-01-15T00:00:00Z"),
-        order: 0,
-        completed: false,
-        todoColumnId: null,
-        recurringGroupId: null,
-        rrule: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
+      prisma.todo.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          id: "todo-1",
+          title: "Test Todo",
+          description: null,
+          priority: "MEDIUM",
+          dueDate: new Date("2025-01-15T00:00:00Z"),
+          order: 0,
+          completed: false,
+          todoColumnId: null,
+          recurringGroupId: null,
+          rrule: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
 
       prisma.todo.aggregate.mockResolvedValue({ _max: { order: 0 } } as Awaited<ReturnType<typeof prisma.todo.aggregate>>);
 

@@ -41,6 +41,8 @@ npm run dev
 - `DATABASE_URL` (production only) - PostgreSQL connection string format: `postgresql://user:password@host:port/database`. In development, this is handled automatically by the dev container.
 - `NUXT_PUBLIC_TZ` (optional) - Timezone. Default: `America/Chicago` Examples: `America/Chicago`, `Europe/London`, `Asia/Tokyo`
 - `NUXT_PUBLIC_LOG_LEVEL` (optional) - Logging level. Default: `info` Options: `debug`, `info`, `warn`, `error`, `verbose`
+- `NUXT_PUBLIC_DEMO` (demo builds only) - Set to `true` to build the static demo SPA (no Nitro API, no Postgres). Used by `npm run demo` and the GitHub Pages workflow.
+- `NUXT_APP_BASE_URL` (demo builds only) - App base path for the static demo. Local preview uses `/`; GitHub Pages uses `/Skylite-UX/demo/`.
 
 **Note:** For production deployments, these environment variables must be set in your Docker Compose file or deployment configuration. See the [Docker installation]({{ '/installation/docker/' | relative_url }}) for production setup examples.
 
@@ -59,12 +61,13 @@ Skylite-UX/
 │   │   └── todos/              # Todo list components
 │   ├── composables/            # Vue composables
 │   ├── integrations/           # Client-side integration configuration and service implementations (iCal, Mealie, etc.)
-│   ├── lib/                    # Library configuration files and singleton instances (e.g., Prisma client)
+│   ├── lib/                    # Library helpers (Prisma client, demo seed loader)
 │   ├── pages/                  # Application pages (auto-routed)
 │   ├── plugins/                # Nuxt plugins
 │   ├── types/                  # TypeScript type definitions
 │   ├── app.config.ts           # App configuration
 │   └── app.vue                 # Root Vue component
+├── demo/                       # JSON fixtures for the static GitHub Pages demo
 ├── docs/                       # Github Docs page with detailed documentation
 ├── prisma/                     # Database schema and migrations
 │   ├── migrations/             # Database migration files
@@ -395,6 +398,36 @@ The development server will start on `http://localhost:3000` and automatically r
 ### Stopping the Server
 
 Press `Ctrl+C` in the terminal where the server is running to stop it.
+
+### Static demo
+
+The GitHub Pages site ships a client-only demo SPA under `/demo/` so visitors can try the UI without a backend. Locally:
+
+```bash
+npm run demo
+```
+
+That sets `NUXT_PUBLIC_DEMO=true`, runs `nuxt generate` (SPA, `ssr: false`), then serves `.output/public` with a static file server (SPA fallback). Open `http://localhost:3000`.
+
+How it works:
+
+- Fixtures live in `demo/*.json` and are loaded by `app/lib/demo.ts`, which shifts dates relative to “today” so the calendar stays current.
+- `demo/recipes.json` holds full meal recipes (ingredients and steps) so recipe dialogs and “add to shopping list” work offline.
+- Recipe photos live under `public/demo/recipes/` and are referenced as `demo/recipes/<slug>.svg` in fixtures; `resolveDemoAssetUrl` prefixes `app.baseURL` so GitHub Pages subpaths work.
+- `app/plugins/03.appInit.ts` seeds the same `useAsyncData` / `useNuxtData` keys the live app uses (`users`, `todos`, `integrations`, and so on) instead of calling `/api`, and registers in-memory demo services for meal/shopping integrations.
+- `app/plugins/04.syncManager.client.ts` skips SSE and seeds `sync-data` plus integration caches (`calendar-events-<id>`, `shopping-lists-<id>`, `meal-plans-<id>`).
+- Mutations update the in-memory Nuxt cache only; reload resets them. Success toasts show a demo notice via `useAlertToast`.
+- Server-only Settings affordances (add/edit integrations, OAuth, sync toggles) are hidden or disabled.
+
+When changing demo sample data, edit the JSON under `demo/` and keep IDs consistent across related files (users, columns, integrations, and sync payloads). After fixture or demo-path code changes, re-run `npm run demo` to verify the static build.
+
+To preview docs and the demo together with the same `/Skylite-UX/` and `/Skylite-UX/demo/` paths as GitHub Pages:
+
+```bash
+npm run pages
+```
+
+That assembles both into `.pages-preview/` (see [Documentation]({{ '/contributing/documentation/' | relative_url }}#assembled-docs--demo-like-github-pages)). CI does the same assembly in `.github/workflows/github_pages.yaml` before deploying.
 
 ## Versioning
 

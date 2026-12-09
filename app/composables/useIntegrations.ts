@@ -3,6 +3,7 @@ import { consola } from "consola";
 import type { Integration } from "~/types/database";
 import type { ShiftAssignmentItem, ShiftRotationItem } from "~/types/integrations";
 
+import { createDemoId, ensureDemoStore, isDemoMode, setNuxtData } from "~/lib/demo";
 import { integrationServices } from "~/plugins/03.appInit";
 import { getErrorMessage } from "~/types/errors";
 import { createIntegrationService, formatIntegrationLabel, integrationNeedsReauth } from "~/types/integrations";
@@ -16,18 +17,36 @@ export function generateUniqueName(baseName: string, existingNames: string[]): s
   return `${baseName} (${counter})`;
 }
 
+function syncDemoIntegrations(integrations: Integration[]) {
+  const store = ensureDemoStore();
+  store.value.integrations = integrations;
+  setNuxtData("integrations", integrations);
+}
+
 export function useShiftsData(
   integrationId: string,
   options: { server?: boolean; lazy?: boolean; immediate?: boolean } = {},
 ) {
   const rotations = useAsyncData(
     `shifts-rotations-${integrationId}`,
-    () => $fetch<ShiftRotationItem[]>(`/api/integrations/${integrationId}/shifts/rotations`),
+    () => {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        return Promise.resolve(store.value.shiftsRotations[integrationId] || []);
+      }
+      return $fetch<ShiftRotationItem[]>(`/api/integrations/${integrationId}/shifts/rotations`);
+    },
     options,
   );
   const assignments = useAsyncData(
     `shifts-assignments-${integrationId}`,
-    () => $fetch<ShiftAssignmentItem[]>(`/api/integrations/${integrationId}/shifts/assignments`),
+    () => {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        return Promise.resolve(store.value.shiftsAssignments[integrationId] || []);
+      }
+      return $fetch<ShiftAssignmentItem[]>(`/api/integrations/${integrationId}/shifts/assignments`);
+    },
     options,
   );
   return { rotations, assignments };
@@ -46,12 +65,16 @@ export function useIntegrations() {
   );
 
   const initialized = computed(() => {
+    if (isDemoMode())
+      return true;
     if (!integrations.value.length)
       return false;
     return serviceBackedIntegrations.value.every(i => integrationServices.has(i.id));
   });
 
   const servicesInitializing = computed(() => {
+    if (isDemoMode())
+      return false;
     if (!integrations.value.length)
       return false;
     return serviceBackedIntegrations.value.length > 0 && !initialized.value;
@@ -64,7 +87,9 @@ export function useIntegrations() {
 
   const fetchIntegrations = async () => {
     try {
-      await refreshNuxtData("integrations");
+      if (!isDemoMode()) {
+        await refreshNuxtData("integrations");
+      }
       consola.debug(
         "Use Integrations: Integrations data refreshed successfully",
       );
@@ -80,6 +105,23 @@ export function useIntegrations() {
 
   const createIntegration = async (integration: Omit<Integration, "id">) => {
     try {
+      if (isDemoMode()) {
+        const now = new Date();
+        const response = {
+          ...integration,
+          id: createDemoId("demo-integration"),
+          createdAt: now,
+          updatedAt: now,
+        };
+        const store = ensureDemoStore();
+        syncDemoIntegrations([...store.value.integrations, response]);
+        consola.debug(
+          "Use Integrations: Demo integration created:",
+          formatIntegrationLabel(response),
+        );
+        return response;
+      }
+
       const response = await $fetch<Integration>("/api/integrations", {
         method: "POST",
         body: integration,
@@ -144,6 +186,26 @@ export function useIntegrations() {
     updates: Partial<Integration>,
   ) => {
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        const nextIntegrations = store.value.integrations.map((item) => {
+          if (item.id !== id)
+            return item;
+          return {
+            ...item,
+            ...updates,
+            updatedAt: new Date(),
+          };
+        });
+        const response = nextIntegrations.find(item => item.id === id);
+        syncDemoIntegrations(nextIntegrations);
+        consola.debug(
+          "Use Integrations: Demo integration updated:",
+          response ? formatIntegrationLabel(response) : id,
+        );
+        return response;
+      }
+
       const response = await $fetch<Integration>(`/api/integrations/${id}`, {
         method: "PUT",
         body: updates,
@@ -200,6 +262,13 @@ export function useIntegrations() {
   const deleteIntegration = async (id: string) => {
     const integrationLabel = getIntegrationLabel(id);
     try {
+      if (isDemoMode()) {
+        const store = ensureDemoStore();
+        syncDemoIntegrations(store.value.integrations.filter(item => item.id !== id));
+        consola.debug("Use Integrations: Demo integration deleted:", integrationLabel);
+        return;
+      }
+
       await $fetch(`/api/integrations/${id}`, {
         method: "DELETE",
       });

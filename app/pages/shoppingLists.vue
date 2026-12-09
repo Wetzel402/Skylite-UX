@@ -29,6 +29,7 @@ import {
   getFieldsForItem,
   getIntegrationFields,
 } from "~/integrations/integrationConfig";
+import { nextOrder } from "~/lib/demo";
 import { getIntegrationCapabilities, getIntegrationIcon } from "~/types/integrations";
 
 const { parseStableDate, getStableDate } = useStableDate();
@@ -233,7 +234,7 @@ async function handleListSave(listData: CreateShoppingListInput) {
         ...listData,
         createdAt: new Date(),
         updatedAt: new Date(),
-        order: (cachedLists.value?.length || 0) + 1,
+        order: nextOrder(cachedLists.value ?? []),
         items: [],
         _count: { items: 0 },
       };
@@ -722,34 +723,6 @@ async function handleReorderList(listId: string, direction: "up" | "down") {
     else {
       const { data: cachedLists } = useNuxtData("native-shopping-lists");
       const previousLists = cachedLists.value ? [...cachedLists.value] : [];
-
-      if (cachedLists.value && Array.isArray(cachedLists.value)) {
-        const lists = [...cachedLists.value].sort(
-          (a, b) => (a.order || 0) - (b.order || 0),
-        );
-        const listIndex = lists.findIndex((l: ShoppingList) => l.id === listId);
-
-        if (listIndex !== -1) {
-          if (direction === "up" && listIndex > 0) {
-            [lists[listIndex], lists[listIndex - 1]] = [
-              lists[listIndex - 1],
-              lists[listIndex],
-            ];
-            lists[listIndex].order = listIndex;
-            lists[listIndex - 1].order = listIndex - 1;
-          }
-          else if (direction === "down" && listIndex < lists.length - 1) {
-            [lists[listIndex], lists[listIndex + 1]] = [
-              lists[listIndex + 1],
-              lists[listIndex],
-            ];
-            lists[listIndex].order = listIndex;
-            lists[listIndex + 1].order = listIndex + 1;
-          }
-
-          cachedLists.value.splice(0, cachedLists.value.length, ...lists);
-        }
-      }
 
       try {
         await reorderShoppingList(listId, direction);

@@ -2,6 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import type { IntegrationConfig } from "../../../../app/types/integrations";
 
+vi.mock("#imports", () => ({
+  useRuntimeConfig: () => ({
+    public: {
+      demo: false,
+    },
+  }),
+}));
+
 vi.mock("consola", () => ({
   consola: {
     start: vi.fn(),

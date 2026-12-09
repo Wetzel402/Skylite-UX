@@ -18,16 +18,16 @@ In **Settings > Users** you manage family members (or other users) that use the 
 - **Edit**: Change a user’s name, email, color, or avatar.
 - **Delete**: Remove a user.
 
-Profile colors are used to identify users on the calendar and in other views when you link events or items to them.
+Profile colors are used to identify users on the calendar when you link calendars or events to them.
 
 ## Integrations
 
-In **Settings > Integrations** you connect external or built-in services. Integration configuration is stored on the server.
+In **Settings > Integrations** you can connect external or built-in services. Integration configuration is stored on the server.
 
-Integrations are shown as cards, one per connection. Each card shows the service and a badge for every feature it is used for (for example **Shopping Lists** and **Meal Planning**). Use the toggle on a card to enable or disable the integration, and the edit button to change it.
+Integrations are shown as cards, one per connection. Each card shows the service and a badge for every feature it uses (for example **Shopping Lists** and **Meal Planning**). Use the toggle on a card to enable or disable the integration, and the edit button to change it.
 
 - **Add Integration**: Choose a service (**iCal ICS Feed**, **Google**, **Shifts**, **Mealie**, **Tandoor**), then enter credentials or options as required (e.g. iCal URL, API key, OAuth). Some integrations have a follow-up step (e.g. **Configure Shifts** for Shifts, **Select Calendars** for Google).
-- **Use this integration for**: Services that offer more than one feature (such as Mealie for shopping lists and meal planning) show a checkbox for each feature. All features are ticked for a new integration; untick the ones you don't want. At least one must stay ticked. Services with a single feature don't show this option.
+- **Use this integration for**: Services that offer more than one feature (such as **Mealie** for **shopping lists** and **meal planning**) show a checkbox for each feature. All features are ticked for a new integration; untick the ones you don't want. At least one must stay ticked. Services with a single feature don't show this option.
 - **Edit**: Update an integration’s name, credentials, options, or features. For security, credential fields are blank when editing; enter new values to change them, or leave blank to keep existing credentials.
 - **Delete**: Remove an integration.
 
@@ -45,7 +45,8 @@ These options are stored in your browser only (in `localStorage`) and are not sy
   - **Sidebar**: Always use the sidebar, regardless of orientation.
   - **Dock**: Always use the bottom dock, regardless of orientation.
 
-  On phone-sized screens, the dock hides while you scroll down and reappears when you scroll up, tap the bottom edge of the screen, or change pages.
+  On phone-sized screens, the dock auto hides while scrolling.
+  
 - **Show week numbers**: Toggle to show or hide week numbers for shift events.
 - **Show meals on calendar**: Show planned meals on the Calendar page. This needs an enabled meal planning integration.
   - **Off** (default): Meals only appear in the Meal Planner.

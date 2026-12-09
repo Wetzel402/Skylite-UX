@@ -1,18 +1,21 @@
 import type { ZonedDateTime } from "@internationalized/date";
 
-import { fromDate, toCalendarDate } from "@internationalized/date";
+import {
+  CalendarDate,
+  endOfMonth as endOfCalendarMonth,
+  endOfWeek as endOfCalendarWeek,
+  fromDate,
+  startOfMonth as startOfCalendarMonth,
+  startOfWeek as startOfCalendarWeek,
+  toCalendarDate,
+} from "@internationalized/date";
 import { consola } from "consola";
 import {
   addDays,
   addMonths,
   addWeeks,
-  differenceInCalendarDays,
-  endOfMonth,
-  endOfWeek,
   format,
   isSameMonth,
-  startOfMonth,
-  startOfWeek,
 } from "date-fns";
 
 import type {
@@ -67,22 +70,6 @@ export function useCalendar() {
     return "UTC";
   }
 
-  function getUtcMidnightTime(date: Date): number {
-    return Date.UTC(
-      date.getUTCFullYear(),
-      date.getUTCMonth(),
-      date.getUTCDate(),
-      0,
-      0,
-      0,
-      0,
-    );
-  }
-
-  function isSameUtcDay(a: Date, b: Date): boolean {
-    return getUtcMidnightTime(a) === getUtcMidnightTime(b);
-  }
-
   function toZoned(date: Date): ZonedDateTime {
     try {
       return fromDate(date, getSafeTimezone());
@@ -93,13 +80,17 @@ export function useCalendar() {
     }
   }
 
+  function utcCalendarDate(date: Date) {
+    return new CalendarDate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+  }
+
   function isSameLocalDay(
     a: Date,
     b: Date,
     isAllDay: boolean = false,
   ): boolean {
     if (isAllDay) {
-      return isSameUtcDay(a, b);
+      return toCalendarDate(toZoned(a)).compare(utcCalendarDate(b)) === 0;
     }
     return toCalendarDate(toZoned(a)).compare(toCalendarDate(toZoned(b))) === 0;
   }
@@ -111,7 +102,9 @@ export function useCalendar() {
     isAllDay: boolean = false,
   ): boolean {
     if (isAllDay) {
-      return day.getTime() >= start.getTime() && day.getTime() < end.getTime();
+      const localDay = toCalendarDate(toZoned(day));
+      return localDay.compare(utcCalendarDate(start)) >= 0
+        && localDay.compare(utcCalendarDate(end)) < 0;
     }
     const localDay = toCalendarDate(toZoned(day));
     return (
@@ -120,77 +113,62 @@ export function useCalendar() {
     );
   }
 
+  function appDayToDate(day: CalendarDate) {
+    return day.toDate(getSafeTimezone());
+  }
+
   function getLocalWeekDays(startDate: Date): Date[] {
-    const days: Date[] = [];
-    const start = getLocalTimeFromUTC(startDate);
-
-    for (let i = 0; i < 7; i++) {
-      const day = parseStableDate(new Date(start.getTime()));
-      day.setDate(start.getDate() + i);
-      days.push(day);
-    }
-
-    return days;
+    const start = toCalendarDate(toZoned(startDate));
+    return Array.from({ length: 7 }, (_, i) => appDayToDate(start.add({ days: i })));
   }
 
   function getLocalMonthWeeks(date: Date): Date[][] {
-    const localDate = getLocalTimeFromUTC(date);
-    const firstDayOfMonth = new Date(
-      localDate.getFullYear(),
-      localDate.getMonth(),
-      1,
-    );
-    const lastDayOfMonth = new Date(
-      localDate.getFullYear(),
-      localDate.getMonth() + 1,
-      0,
-    );
-
-    const startDate = startOfWeek(firstDayOfMonth);
-    const endDate = endOfWeek(lastDayOfMonth);
-    const totalDays = differenceInCalendarDays(endDate, startDate) + 1;
+    const localDate = toCalendarDate(toZoned(date));
+    const firstDayOfMonth = startOfCalendarMonth(localDate);
+    const lastDayOfMonth = endOfCalendarMonth(localDate);
+    const rangeStart = startOfCalendarWeek(firstDayOfMonth, "en-US");
+    const rangeEnd = endOfCalendarWeek(lastDayOfMonth, "en-US");
 
     const weeks: Date[][] = [];
-    for (let dayIndex = 0; dayIndex < totalDays; dayIndex += 7) {
+    let weekStart = rangeStart;
+    while (weekStart.compare(rangeEnd) <= 0) {
       weeks.push(
-        Array.from({ length: 7 }, (_, i) => addDays(startDate, dayIndex + i)),
+        Array.from({ length: 7 }, (_, i) => appDayToDate(weekStart.add({ days: i }))),
       );
+      weekStart = weekStart.add({ days: 7 });
     }
 
     return weeks;
   }
 
   function getLocalAgendaDays(date: Date): Date[] {
+    const localDate = toCalendarDate(toZoned(date));
     const days: Date[] = [];
-    const localDate = getLocalTimeFromUTC(date);
-
-    for (let i = -15; i < 0; i++) {
-      const day = parseStableDate(new Date(localDate.getTime()));
-      day.setDate(localDate.getDate() + i);
-      days.push(day);
+    for (let i = -15; i < 15; i++) {
+      days.push(appDayToDate(localDate.add({ days: i })));
     }
-
-    for (let i = 0; i < 15; i++) {
-      const day = parseStableDate(new Date(localDate.getTime()));
-      day.setDate(localDate.getDate() + i);
-      days.push(day);
-    }
-
     return days;
   }
 
   function getViewRange(date: Date, view: CalendarView): { start: Date; end: Date } {
+    const localDate = toCalendarDate(toZoned(date));
     switch (view) {
       case "week": {
-        const start = startOfWeek(date);
-        return { start, end: addDays(start, 14) };
+        const start = startOfCalendarWeek(localDate, "en-US");
+        return {
+          start: appDayToDate(start),
+          end: appDayToDate(start.add({ days: 14 })),
+        };
       }
       case "agenda":
-        return { start: addDays(date, -15), end: addDays(date, 15) };
+        return {
+          start: appDayToDate(localDate.add({ days: -15 })),
+          end: appDayToDate(localDate.add({ days: 15 })),
+        };
       default:
         return {
-          start: addDays(startOfMonth(date), -7),
-          end: addDays(endOfMonth(date), 7),
+          start: appDayToDate(startOfCalendarMonth(localDate).add({ days: -7 })),
+          end: appDayToDate(endOfCalendarMonth(localDate).add({ days: 7 })),
         };
     }
   }
@@ -576,8 +554,16 @@ export function useCalendar() {
     return result;
   }
 
-  function lightenColor(hex: string, amount: number = 0.3): string {
+  function expandHex(hex: string) {
     const color = hex.replace("#", "");
+    if (color.length === 3) {
+      return color.split("").map(c => c + c).join("");
+    }
+    return color;
+  }
+
+  function lightenColor(hex: string, amount: number = 0.3): string {
+    const color = expandHex(hex);
 
     const r = Number.parseInt(color.substring(0, 2), 16);
     const g = Number.parseInt(color.substring(2, 4), 16);
@@ -591,25 +577,8 @@ export function useCalendar() {
     return `#${toHex(lightenedR)}${toHex(lightenedG)}${toHex(lightenedB)}`;
   }
 
-  function getTextColor(hex: string): string {
-    const color = hex.replace("#", "");
-
-    const r = Number.parseInt(color.substring(0, 2), 16);
-    const g = Number.parseInt(color.substring(2, 4), 16);
-    const b = Number.parseInt(color.substring(4, 6), 16);
-
-    const sRGB = [r, g, b].map((c) => {
-      c = c / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-
-    const luminance = 0.2126 * sRGB[0]! + 0.7152 * sRGB[1]! + 0.0722 * sRGB[2]!;
-
-    return luminance > 0.5 ? "black" : "white";
-  }
-
   function getLuminance(hex: string): number {
-    const color = hex.replace("#", "");
+    const color = expandHex(hex);
 
     const r = Number.parseInt(color.substring(0, 2), 16);
     const g = Number.parseInt(color.substring(2, 4), 16);
@@ -621,6 +590,19 @@ export function useCalendar() {
     });
 
     return 0.2126 * sRGB[0]! + 0.7152 * sRGB[1]! + 0.0722 * sRGB[2]!;
+  }
+
+  function contrastRatio(bgLuminance: number, fgLuminance: number) {
+    const lighter = Math.max(bgLuminance, fgLuminance);
+    const darker = Math.min(bgLuminance, fgLuminance);
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  function getTextColor(hex: string): string {
+    const luminance = getLuminance(hex);
+    const whiteContrast = contrastRatio(luminance, 1);
+    const blackContrast = contrastRatio(luminance, 0);
+    return blackContrast > whiteContrast ? "black" : "white";
   }
 
   function getAverageTextColor(colors: string[]): string {
@@ -635,8 +617,9 @@ export function useCalendar() {
     }, 0);
 
     const averageLuminance = totalLuminance / validColors.length;
-
-    return averageLuminance > 0.2 ? "black" : "white";
+    const whiteContrast = contrastRatio(averageLuminance, 1);
+    const blackContrast = contrastRatio(averageLuminance, 0);
+    return blackContrast > whiteContrast ? "black" : "white";
   }
 
   function getEventColorClasses(

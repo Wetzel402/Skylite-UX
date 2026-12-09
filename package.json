@@ -19,6 +19,9 @@
     "test:coverage": "vitest run --coverage --project unit --project nuxt",
     "test:e2e": "vitest run --project e2e --no-file-parallelism",
     "docs": "cd docs && bundle exec jekyll serve --host 0.0.0.0",
+    "demo": "NUXT_PUBLIC_DEMO=true NUXT_APP_BASE_URL=/ nuxt generate && npx --yes serve .output/public -s -n -l 3000",
+    "pages:build": "node scripts/buildPages.js",
+    "pages": "npm run pages:build && npx --yes serve .pages-preview -n -l 4000",
     "copy-readme": "node scripts/copyReadmeToHaApp.js"
   },
   "dependencies": {

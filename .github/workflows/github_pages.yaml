@@ -17,9 +17,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./docs
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
@@ -27,9 +24,11 @@ jobs:
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.1'
+          ruby-version: "3.1"
+          working-directory: ./docs
 
-      - name: Install dependencies
+      - name: Install Jekyll dependencies
+        working-directory: ./docs
         run: bundle install
 
       - name: Setup Pages
@@ -37,9 +36,31 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Build with Jekyll
+        working-directory: ./docs
         run: bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"
         env:
           JEKYLL_ENV: production
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Generate demo SPA
+        run: npx nuxt generate
+        env:
+          NUXT_PUBLIC_DEMO: "true"
+          NUXT_APP_BASE_URL: ${{ steps.pages.outputs.base_path }}/demo/
+
+      - name: Publish demo into docs site
+        run: |
+          mkdir -p docs/_site/demo
+          cp -R .output/public/. docs/_site/demo/
+          cp docs/_site/demo/index.html docs/_site/demo/404.html
 
       - name: Upload Artifact
         uses: actions/upload-pages-artifact@v4

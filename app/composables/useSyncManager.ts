@@ -3,6 +3,7 @@ import { consola } from "consola";
 import type { CalendarEvent } from "~/types/calendar";
 import type { SyncData } from "~/types/sync";
 
+import { isDemoMode } from "~/lib/demo";
 import { getIntegrationCacheKey } from "~/types/sync";
 
 export function useSyncManager() {
@@ -23,8 +24,8 @@ export function useSyncManager() {
   ) => {
     const cacheKey = getIntegrationCacheKey(integrationType, integrationId);
     nuxtApp.payload.data[cacheKey] = data;
-    const asyncData = nuxtApp._asyncData[cacheKey];
-    if (asyncData)
+    const asyncData = nuxtApp._asyncData?.[cacheKey];
+    if (asyncData?.data)
       asyncData.data.value = data;
   };
 
@@ -82,6 +83,10 @@ export function useSyncManager() {
       consola.debug(
         `Use Sync Manager: Triggering immediate sync for integration ${getIntegrationLabel(integrationId)}`,
       );
+
+      if (isDemoMode()) {
+        return { success: true };
+      }
 
       const response = await $fetch<{
         success?: boolean;
