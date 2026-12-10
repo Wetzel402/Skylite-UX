@@ -8,7 +8,7 @@ import { getErrorMessage } from "~/types/errors";
 function syncDemoColumns(columns: TodoColumn[]) {
   const store = ensureDemoStore();
   store.value.todoColumns = columns;
-  setNuxtData("todo-columns", columns);
+  setNuxtData("todo-columns", [...columns]);
 }
 
 export function useTodoColumns() {

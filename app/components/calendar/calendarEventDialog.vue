@@ -26,6 +26,7 @@ import {
 import { useStableDate } from "~/composables/useStableDate";
 import { useTimePicker } from "~/composables/useTimePicker";
 import { useUsers } from "~/composables/useUsers";
+import { getDemoCalendarEvent, isDemoMode } from "~/lib/demo";
 import { getBaseCalendarEventId } from "~/types/calendar";
 import { DEFAULT_LOCAL_EVENT_COLOR, getBrowserTimezone, isTimezoneRegistered } from "~/types/global";
 import { getIntegrationCapabilities } from "~/types/integrations";
@@ -600,6 +601,81 @@ watch([recurrenceEndType, recurrenceType], () => {
   }
 });
 
+function applyEventToForm(
+  contentEvent: CalendarEvent,
+  scheduleEvent: CalendarEvent = contentEvent,
+) {
+  title.value = contentEvent.title || "";
+  description.value = contentEvent.description || "";
+  selectedUsers.value = (scheduleEvent.users ?? contentEvent.users)?.map(user => user.id) || [];
+
+  const start = tryParseStableDate(scheduleEvent.start);
+  const end = tryParseStableDate(scheduleEvent.end) ?? start;
+  if (!start || !end) {
+    resetForm();
+    return false;
+  }
+
+  let startLocal;
+  let endLocal;
+
+  if (scheduleEvent.allDay) {
+    startLocal = new Date(
+      start.getUTCFullYear(),
+      start.getUTCMonth(),
+      start.getUTCDate(),
+    );
+    endLocal = new Date(
+      end.getUTCFullYear(),
+      end.getUTCMonth(),
+      end.getUTCDate() - 1,
+    );
+  }
+  else {
+    startLocal = getLocalTimeFromUTC(start);
+    endLocal = getLocalTimeFromUTC(end);
+  }
+
+  startDate.value = parseDate(startLocal.toLocaleDateString("en-CA"));
+  endDate.value = parseDate(endLocal.toLocaleDateString("en-CA"));
+
+  const startTimeStr = getEventStartTimeForInput(scheduleEvent);
+  const endTimeStr = getEventEndTimeForInput(scheduleEvent);
+
+  const startTimeParts = startTimeStr.split(":");
+  if (startTimeParts.length >= 2) {
+    const startTimeHour = Number.parseInt(startTimeParts[0]!);
+    const startTime12 = convert24To12(startTimeHour);
+    startHour.value = startTime12.hour;
+    startMinute.value = Number.parseInt(startTimeParts[1]!);
+    startAmPm.value = startTime12.amPm;
+  }
+
+  const endTimeParts = endTimeStr.split(":");
+  if (endTimeParts.length >= 2) {
+    const endTimeHour = Number.parseInt(endTimeParts[0]!);
+    const endTime12 = convert24To12(endTimeHour);
+    endHour.value = endTime12.hour;
+    endMinute.value = Number.parseInt(endTimeParts[1]!);
+    endAmPm.value = endTime12.amPm;
+  }
+
+  allDay.value = scheduleEvent.allDay || false;
+  location.value = scheduleEvent.location || "";
+  error.value = null;
+
+  if (scheduleEvent.ical_event) {
+    parseICalEvent(scheduleEvent.ical_event);
+    prevRecurrenceEndType.value = recurrenceEndType.value;
+    prevRecurrenceType.value = recurrenceType.value;
+  }
+  else {
+    resetRecurrenceFields();
+  }
+
+  return true;
+}
+
 watch(
   () => props.event,
   async (newEvent) => {
@@ -658,74 +734,7 @@ watch(
         catch {}
       }
 
-      title.value = originalEvent.title || "";
-      description.value = originalEvent.description || "";
-      const start = tryParseStableDate(originalEvent.start);
-      const end = tryParseStableDate(originalEvent.end) ?? start;
-      if (!start || !end) {
-        resetForm();
-        return;
-      }
-
-      let startLocal, endLocal;
-
-      if (newEvent.allDay) {
-        startLocal = new Date(
-          start.getUTCFullYear(),
-          start.getUTCMonth(),
-          start.getUTCDate(),
-        );
-        endLocal = new Date(
-          end.getUTCFullYear(),
-          end.getUTCMonth(),
-          end.getUTCDate() - 1,
-        );
-      }
-      else {
-        startLocal = getLocalTimeFromUTC(start);
-        endLocal = getLocalTimeFromUTC(end);
-      }
-
-      const startDateStr = startLocal.toLocaleDateString("en-CA");
-      const endDateStr = endLocal.toLocaleDateString("en-CA");
-
-      startDate.value = parseDate(startDateStr);
-      endDate.value = parseDate(endDateStr);
-
-      const startTimeStr = getEventStartTimeForInput(newEvent);
-      const endTimeStr = getEventEndTimeForInput(newEvent);
-
-      const startTimeParts = startTimeStr.split(":");
-      if (startTimeParts.length >= 2) {
-        const startTimeHour = Number.parseInt(startTimeParts[0]!);
-        const startTime12 = convert24To12(startTimeHour);
-        startHour.value = startTime12.hour;
-        startMinute.value = Number.parseInt(startTimeParts[1]!);
-        startAmPm.value = startTime12.amPm;
-      }
-
-      const endTimeParts = endTimeStr.split(":");
-      if (endTimeParts.length >= 2) {
-        const endTimeHour = Number.parseInt(endTimeParts[0]!);
-        const endTime12 = convert24To12(endTimeHour);
-        endHour.value = endTime12.hour;
-        endMinute.value = Number.parseInt(endTimeParts[1]!);
-        endAmPm.value = endTime12.amPm;
-      }
-      allDay.value = newEvent.allDay || false;
-      location.value = newEvent.location || "";
-      const eventToUse = originalEvent.users ? originalEvent : newEvent;
-      selectedUsers.value = eventToUse.users?.map(user => user.id) || [];
-      error.value = null;
-
-      if (newEvent.ical_event) {
-        parseICalEvent(newEvent.ical_event);
-        prevRecurrenceEndType.value = recurrenceEndType.value;
-        prevRecurrenceType.value = recurrenceType.value;
-      }
-      else {
-        resetRecurrenceFields();
-      }
+      applyEventToForm(originalEvent, newEvent);
     }
     else {
       resetForm();
@@ -818,6 +827,22 @@ function getCalendarUsers(calendar: SourceCalendar) {
   return user || null;
 }
 
+async function getFreshLocalCalendarEvent(eventId: string) {
+  if (isDemoMode())
+    return getDemoCalendarEvent(eventId) ?? null;
+
+  try {
+    return await $fetch<CalendarEvent>(`/api/calendar-events/${eventId}`);
+  }
+  catch (error) {
+    consola.warn(
+      "CalendarEventDialog: Failed to fetch local calendar event:",
+      error,
+    );
+    return null;
+  }
+}
+
 async function getCalendarEventUsers(calendar: SourceCalendar): Promise<
   Array<{
     id: string;
@@ -830,19 +855,8 @@ async function getCalendarEventUsers(calendar: SourceCalendar): Promise<
     if (!calendar.eventId)
       return [];
 
-    try {
-      const event = await $fetch<CalendarEvent>(
-        `/api/calendar-events/${calendar.eventId}`,
-      );
-      return event.users || [];
-    }
-    catch (error) {
-      consola.warn(
-        "CalendarEventDialog: Failed to fetch local event users:",
-        error,
-      );
-      return [];
-    }
+    const event = await getFreshLocalCalendarEvent(calendar.eventId);
+    return event?.users || [];
   }
 
   if (!props.integrations)
@@ -926,6 +940,24 @@ function processIntegrationForPicker(integration: Integration): {
 async function setupEventDialog() {
   if (eventSourceCalendars.value.length > 0) {
     await loadCalendarEventUsers();
+  }
+
+  if (props.event?.id) {
+    const eventId = getBaseCalendarEventId(props.event.id);
+    if (!props.event.integrationId && eventId) {
+      const freshEvent = await getFreshLocalCalendarEvent(eventId);
+      if (freshEvent) {
+        const isExpandedEvent = props.event.id !== eventId;
+        const scheduleEvent = isExpandedEvent
+          ? {
+              ...freshEvent,
+              start: props.event.start,
+              end: props.event.end,
+            }
+          : freshEvent;
+        applyEventToForm(freshEvent, scheduleEvent);
+      }
+    }
   }
 
   if ((!props.event || !props.event.id) && props.integrations) {

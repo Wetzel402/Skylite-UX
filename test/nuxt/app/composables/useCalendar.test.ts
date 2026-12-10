@@ -45,6 +45,24 @@ describe("useCalendar", () => {
 
       expect(calendar.getLocalTimeFromUTC).toBeDefined();
       expect(typeof calendar.getLocalTimeFromUTC).toBe("function");
+      expect(calendar.formatLocalDateKey).toBeDefined();
+      expect(typeof calendar.formatLocalDateKey).toBe("function");
+    });
+
+    it("should format date keys in the configured timezone for zoned midnights", () => {
+      const prevRegistered = isTimezoneRegistered();
+      const prevTimezone = getBrowserTimezone();
+      setTimezoneRegistered(true);
+      setBrowserTimezone("America/Chicago");
+      try {
+        const calendar = useCalendar();
+        const chicagoMidnight = new Date("2025-01-15T06:00:00.000Z");
+        expect(calendar.formatLocalDateKey(chicagoMidnight)).toBe("2025-01-15");
+      }
+      finally {
+        setTimezoneRegistered(prevRegistered);
+        setBrowserTimezone(prevTimezone ?? "");
+      }
     });
 
     it("should convert UTC time to local time with various timezones", () => {

@@ -89,6 +89,7 @@ export default defineEventHandler(async (event) => {
           recurringGroupId: todo.recurringGroupId,
           completed: false,
           id: { not: todo.id },
+          ...(todo.dueDate ? { dueDate: { gt: todo.dueDate } } : {}),
         },
       });
 

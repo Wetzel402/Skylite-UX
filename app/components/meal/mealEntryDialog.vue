@@ -427,22 +427,25 @@ function handleSave() {
             :ui="{ base: 'w-full' }"
           />
         </div>
-
-        <div class="min-w-0 space-y-2">
-          <label
-            :for="noteFieldId"
-            class="block text-sm font-medium text-highlighted"
-          >Note</label>
-          <UTextarea
-            :id="noteFieldId"
-            v-model="note"
-            placeholder="Optional note"
-            :rows="2"
-            class="w-full"
-            :ui="{ base: 'w-full' }"
-          />
-        </div>
       </template>
+
+      <div
+        class="min-w-0 space-y-2"
+        :class="{ 'col-span-2': isWideLandscape }"
+      >
+        <label
+          :for="noteFieldId"
+          class="block text-sm font-medium text-highlighted"
+        >Note</label>
+        <UTextarea
+          :id="noteFieldId"
+          v-model="note"
+          placeholder="Optional note"
+          :rows="2"
+          class="w-full"
+          :ui="{ base: 'w-full' }"
+        />
+      </div>
     </template>
 
     <template #footer>

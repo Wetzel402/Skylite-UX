@@ -28,6 +28,7 @@ import {
 } from "~/types/integrations";
 import { MEAL_ENTRY_TYPE_OPTIONS } from "~/types/ui";
 
+import { useCalendar } from "./useCalendar";
 import { useIntegrations } from "./useIntegrations";
 import { useSyncManager } from "./useSyncManager";
 
@@ -87,11 +88,22 @@ export function mealEntryDisplayTitle(entry: Pick<MealPlanEntry, "title" | "reci
   return entry.title || entry.recipe?.name || "";
 }
 
+export function mealEntryDisplayNote(entry: Pick<MealPlanEntry, "text" | "recipe" | "title">) {
+  const text = entry.text.trim();
+  if (!text)
+    return "";
+  const duplicates = [entry.recipe?.name, entry.recipe?.description, entry.title]
+    .flatMap(value => value ? [value.trim().toLowerCase()] : []);
+  if (duplicates.includes(text.toLowerCase()))
+    return "";
+  return text;
+}
+
 export function mealEntryToCalendarEvent(entry: MealPlanEntry): CalendarEvent {
   return {
     id: getMealEventId(entry),
     title: mealEntryDisplayTitle(entry),
-    description: entry.recipe ? "" : entry.text,
+    description: mealEntryDisplayNote(entry),
     ...getAllDayRange(entry.date),
     integrationId: entry.integrationId,
   };
@@ -126,6 +138,7 @@ export function mealDayToCalendarEvent(date: string, entries: MealPlanEntry[]): 
 }
 
 export function useMealPlans() {
+  const { formatLocalDateKey } = useCalendar();
   const { getIntegrationsByType, getService, getIntegrationLabel } = useIntegrations();
   const { getCachedIntegrationData, setCachedIntegrationData, triggerImmediateSync } = useSyncManager();
 
@@ -176,7 +189,7 @@ export function useMealPlans() {
   }
 
   function getRangeLoadError(start: Date, end: Date) {
-    return rangeErrors.value[rangeViewKey(format(start, DATE_FORMAT), format(end, DATE_FORMAT))] ?? null;
+    return rangeErrors.value[rangeViewKey(formatLocalDateKey(start), formatLocalDateKey(end))] ?? null;
   }
 
   function invalidateRangeReads() {
@@ -366,8 +379,8 @@ export function useMealPlans() {
     }, { immediate: true });
 
     return computed(() => {
-      const start = format(range.value.start, DATE_FORMAT);
-      const end = format(range.value.end, DATE_FORMAT);
+      const start = formatLocalDateKey(range.value.start);
+      const end = formatLocalDateKey(range.value.end);
       return meals.value.filter(entry => entry.date >= start && entry.date <= end);
     });
   }
@@ -418,8 +431,8 @@ export function useMealPlans() {
 
   async function ensureRange(start: Date, end: Date) {
     const syncWindow = getMealSyncWindow();
-    const startDate = format(start, DATE_FORMAT);
-    const endDate = format(end, DATE_FORMAT);
+    const startDate = formatLocalDateKey(start);
+    const endDate = formatLocalDateKey(end);
     if (startDate >= syncWindow.start && endDate <= syncWindow.end) {
       clearRangeError(startDate, endDate);
       return;
@@ -543,8 +556,8 @@ export function useMealPlans() {
   }
 
   async function retryRangeLoad(start: Date, end: Date) {
-    const startDate = format(start, DATE_FORMAT);
-    const endDate = format(end, DATE_FORMAT);
+    const startDate = formatLocalDateKey(start);
+    const endDate = formatLocalDateKey(end);
     const markers = new Set(
       mealIntegrations.value.map(integration => `${integration.id}:${startDate}:${endDate}`),
     );

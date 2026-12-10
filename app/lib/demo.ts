@@ -1,4 +1,5 @@
-import { addDays, differenceInCalendarDays, format, parseISO, startOfDay } from "date-fns";
+import { CalendarDate, fromDate, toCalendarDate } from "@internationalized/date";
+import { parseISO } from "date-fns";
 import { toRaw } from "vue";
 
 import type { CalendarEvent } from "~/types/calendar";
@@ -24,7 +25,9 @@ import type {
   ShiftRotationItem,
 } from "~/types/integrations";
 
+import { getBrowserTimezone } from "~/types/global";
 import { getIntegrationCacheKey } from "~/types/sync";
+import { isValidTimezone } from "~/types/ui";
 
 import calendarEventsFixture from "../../demo/calendar-events.json";
 import integrationCalendarEventsFixture from "../../demo/integration-calendar-events.json";
@@ -88,8 +91,7 @@ function shiftDateString(value: string, dayOffset: number) {
     )).toISOString();
   }
   if (ISO_DATE_ONLY.test(value)) {
-    const date = parseISO(value);
-    return format(addDays(date, dayOffset), "yyyy-MM-dd");
+    return parseCalendarDate(value).add({ days: dayOffset }).toString();
   }
   return value;
 }
@@ -111,11 +113,31 @@ function shiftDates<T>(value: T, dayOffset: number): T {
   return value;
 }
 
+function resolveDemoTimezone() {
+  const registered = getBrowserTimezone();
+  if (registered && isValidTimezone(registered))
+    return registered;
+  try {
+    const configured = useRuntimeConfig().public.tz;
+    if (typeof configured === "string" && isValidTimezone(configured))
+      return configured;
+  }
+  catch {
+  }
+  return "UTC";
+}
+
+function parseCalendarDate(value: string) {
+  const [year = 0, month = 1, day = 1] = value.split("-").map(part => Number(part));
+  return new CalendarDate(year, month, day);
+}
+
 function dayOffsetFromAnchor(now = new Date()) {
-  return differenceInCalendarDays(
-    startOfDay(now),
-    startOfDay(parseISO(FIXTURE_ANCHOR)),
-  );
+  const today = toCalendarDate(fromDate(now, resolveDemoTimezone()));
+  const anchor = parseCalendarDate(FIXTURE_ANCHOR);
+  const todayUtc = Date.UTC(today.year, today.month - 1, today.day);
+  const anchorUtc = Date.UTC(anchor.year, anchor.month - 1, anchor.day);
+  return Math.round((todayUtc - anchorUtc) / 86_400_000);
 }
 
 function demoAvatarUrl(name: string, color: string | null | undefined) {
@@ -132,7 +154,7 @@ function demoAvatarUrl(name: string, color: string | null | undefined) {
   const luminance = 0.2126 * sRGB[0]! + 0.7152 * sRGB[1]! + 0.0722 * sRGB[2]!;
   const whiteContrast = (Math.max(luminance, 1) + 0.05) / (Math.min(luminance, 1) + 0.05);
   const blackContrast = (Math.max(luminance, 0) + 0.05) / (Math.min(luminance, 0) + 0.05);
-  const text = blackContrast > whiteContrast ? "374151" : "FFFFFF";
+  const text = blackContrast > whiteContrast ? "000000" : "FFFFFF";
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=${safe}&color=${text}&size=96`;
 }
 
@@ -142,10 +164,34 @@ function withDemoAvatar<T extends { name: string; avatar?: string | null; color?
   return { ...person, avatar: demoAvatarUrl(person.name, person.color) };
 }
 
-function withEventUserAvatars(events: CalendarEvent[]) {
+export function resolveEmbeddedUser<T extends { id: string; name: string; avatar?: string | null; color?: string | null }>(
+  embedded: T,
+  usersById: Map<string, User>,
+) {
+  const canonical = usersById.get(embedded.id);
+  if (!canonical)
+    return embedded;
+  return {
+    ...embedded,
+    name: canonical.name,
+    avatar: canonical.avatar ?? null,
+    color: canonical.color ?? null,
+  };
+}
+
+export function resolveEmbeddedUsers<T extends { id: string; name: string; avatar?: string | null; color?: string | null }>(
+  embeddedUsers: T[] | undefined,
+  usersById: Map<string, User>,
+) {
+  if (!embeddedUsers)
+    return embeddedUsers;
+  return embeddedUsers.map(user => resolveEmbeddedUser(user, usersById));
+}
+
+function withResolvedEventUsers(events: CalendarEvent[], usersById: Map<string, User>) {
   return events.map(event => ({
     ...event,
-    users: event.users?.map(withDemoAvatar),
+    users: resolveEmbeddedUsers(event.users, usersById)?.map(withDemoAvatar),
   }));
 }
 
@@ -163,43 +209,81 @@ export function createDemoSeed(now = new Date()): DemoStore {
       if (!meal.recipe)
         continue;
       const full = recipesById.get(meal.recipe.id) ?? recipesBySlug.get(meal.recipe.slug);
-      meal.recipe = {
-        ...meal.recipe,
-        imageUrl: full?.imageUrl ?? resolveDemoAssetUrl(meal.recipe.imageUrl),
-      };
+      meal.recipe = full
+        ? recipeSummary(full)
+        : {
+            ...meal.recipe,
+            imageUrl: resolveDemoAssetUrl(meal.recipe.imageUrl),
+          };
     }
   }
   const users = (shiftDates(cloneJson(usersFixture), dayOffset) as unknown as User[]).map(withDemoAvatar);
   const usersById = new Map(users.map(user => [user.id, user]));
-  const calendarEvents = withEventUserAvatars(
+  const calendarEvents = withResolvedEventUsers(
     shiftDates(cloneJson(calendarEventsFixture), dayOffset) as unknown as CalendarEvent[],
+    usersById,
   );
   const integrationCalendarEvents = Object.fromEntries(
     Object.entries(
       shiftDates(cloneJson(integrationCalendarEventsFixture), dayOffset) as unknown as Record<string, CalendarEvent[]>,
-    ).map(([id, events]) => [id, withEventUserAvatars(events)]),
+    ).map(([id, events]) => [id, withResolvedEventUsers(events, usersById)]),
   );
+  const todoColumns = (shiftDates(cloneJson(todoColumnsFixture), dayOffset) as unknown as TodoColumn[]).map((column) => {
+    if (!column.user)
+      return column;
+    const resolved = withDemoAvatar(resolveEmbeddedUser(column.user, usersById));
+    return {
+      ...column,
+      name: column.userId ? resolved.name : column.name,
+      user: {
+        id: resolved.id,
+        name: resolved.name,
+        avatar: resolved.avatar ?? null,
+      },
+    };
+  });
   const todos = (shiftDates(cloneJson(todosFixture), dayOffset) as unknown as TodoWithUser[]).map((todo) => {
     const columnUser = todo.todoColumn?.user;
     if (!columnUser || !todo.todoColumn)
       return todo;
-    const full = usersById.get(columnUser.id);
-    const avatar = columnUser.avatar || demoAvatarUrl(columnUser.name, full?.color ?? null);
+    const resolved = withDemoAvatar(resolveEmbeddedUser(columnUser, usersById));
     return {
       ...todo,
       todoColumn: {
         ...todo.todoColumn,
+        name: resolved.name,
         user: {
-          id: columnUser.id,
-          name: columnUser.name,
-          avatar,
+          id: resolved.id,
+          name: resolved.name,
+          avatar: resolved.avatar ?? null,
         },
       },
     };
   });
+  const shiftsAssignments = Object.fromEntries(
+    Object.entries(
+      shiftDates(cloneJson(shiftsAssignmentsFixture), dayOffset) as unknown as Record<string, ShiftAssignmentItem[]>,
+    ).map(([id, assignments]) => [
+      id,
+      assignments.map((assignment) => {
+        if (!assignment.user)
+          return assignment;
+        const resolved = withDemoAvatar(resolveEmbeddedUser(assignment.user, usersById));
+        return {
+          ...assignment,
+          user: {
+            id: resolved.id,
+            name: resolved.name,
+            avatar: resolved.avatar ?? null,
+            color: resolved.color ?? null,
+          },
+        };
+      }),
+    ]),
+  );
   return {
     users,
-    todoColumns: shiftDates(cloneJson(todoColumnsFixture), dayOffset) as unknown as TodoColumn[],
+    todoColumns,
     todos,
     shoppingLists: shiftDates(cloneJson(shoppingListsFixture), dayOffset) as unknown as ShoppingListWithOrder[],
     calendarEvents,
@@ -208,7 +292,7 @@ export function createDemoSeed(now = new Date()): DemoStore {
     integrationShoppingLists: shiftDates(cloneJson(integrationShoppingListsFixture), dayOffset) as unknown as Record<string, ShoppingListWithItemsAndCount[]>,
     integrationMealPlans,
     shiftsRotations: shiftDates(cloneJson(shiftsRotationsFixture), dayOffset) as unknown as Record<string, ShiftRotationItem[]>,
-    shiftsAssignments: shiftDates(cloneJson(shiftsAssignmentsFixture), dayOffset) as unknown as Record<string, ShiftAssignmentItem[]>,
+    shiftsAssignments,
     recipes,
   };
 }
@@ -226,6 +310,11 @@ export function seedDemoIntegrationCaches() {
 export function getDemoRecipe(slugOrId: string) {
   const recipe = findDemoRecipe(slugOrId);
   return recipe ? cloneJson(recipe) : null;
+}
+
+export function getDemoCalendarEvent(id: string, events?: CalendarEvent[]) {
+  const calendarEvents = events ?? ensureDemoStore().value.calendarEvents;
+  return calendarEvents.find(event => event.id === id);
 }
 
 export function useDemoStore() {

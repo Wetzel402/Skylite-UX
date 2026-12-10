@@ -27,7 +27,7 @@ const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem
 const chip = computed(() => ({ backgroundColor: color.value }));
 
 const textColor = computed(() => {
-  return getTextColor(color.value) === "white" ? "FFFFFF" : "374151";
+  return getTextColor(color.value) === "white" ? "FFFFFF" : "000000";
 });
 
 watch(
@@ -84,7 +84,7 @@ function handleSave() {
     color: color.value,
     avatar: avatar.value || getDefaultAvatarUrl(),
     todoOrder: 0,
-  } as CreateUserInput);
+  });
 }
 
 function handleDelete() {

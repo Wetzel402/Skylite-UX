@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { createReusableTemplate } from "@vueuse/core";
-import { format, isValid, parse } from "date-fns";
 
 import type { CalendarEvent, CalendarEventSlotProps } from "~/types/calendar";
 import type { MealPlanEntry, MealPlanInput, MealRecipe } from "~/types/integrations";
@@ -15,7 +14,7 @@ const { pageHeaderClass } = useAppLayout();
 const { mealPlannerView, setMealPlannerView } = useViewPreferences();
 const { showError } = useAlertToast();
 const { getStableDate } = useStableDate();
-const { useCalendarNavigation } = useCalendar();
+const { formatLocalDateKey, parseLocalDateKey, useCalendarNavigation } = useCalendar();
 const {
   mealIntegrations,
   hasMealIntegrations,
@@ -33,14 +32,14 @@ const router = useRouter();
 const [DefineMealItem, ReuseMealItem] = createReusableTemplate<CalendarEventSlotProps<MouseEvent>>();
 
 const linkedDate = typeof route.query.date === "string"
-  ? parse(route.query.date, "yyyy-MM-dd", getStableDate())
+  ? parseLocalDateKey(route.query.date)
   : null;
 const linkedView = isCalendarView(route.query.view) ? route.query.view : null;
 
 const isEntryDialogOpen = ref(false);
 const isSaving = ref(false);
 const selectedEntry = ref<MealPlanEntry | null>(null);
-const newEntryDate = ref(format(getStableDate(), "yyyy-MM-dd"));
+const newEntryDate = ref(formatLocalDateKey(getStableDate()));
 const recipeEntry = ref<MealPlanEntry | null>(null);
 const ingredientsDialog = ref<{
   integrationId: string;
@@ -62,7 +61,7 @@ const {
   agendaDays,
   isCurrentMonth,
 } = useCalendarNavigation("meal-current-date", linkedView ?? mealPlannerView.value, {
-  initialDate: linkedDate && isValid(linkedDate) ? linkedDate : null,
+  initialDate: linkedDate,
   isShortcutBlocked: () => isEntryDialogOpen.value || recipeEntry.value !== null || ingredientsDialog.value !== null,
   onViewChange: setMealPlannerView,
 });
@@ -116,7 +115,7 @@ function openEntry(event: CalendarEvent) {
 function openCreate() {
   beginEditorSession();
   selectedEntry.value = null;
-  newEntryDate.value = format(currentDate.value, "yyyy-MM-dd");
+  newEntryDate.value = formatLocalDateKey(currentDate.value);
   isEntryDialogOpen.value = true;
 }
 

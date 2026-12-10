@@ -3,7 +3,7 @@
     "id": "demo-column-john",
     "name": "John",
     "order": 0,
-    "isDefault": false,
+    "isDefault": true,
     "userId": "demo-user-john",
     "user": {
       "id": "demo-user-john",
@@ -20,7 +20,7 @@
     "id": "demo-column-jane",
     "name": "Jane",
     "order": 1,
-    "isDefault": false,
+    "isDefault": true,
     "userId": "demo-user-jane",
     "user": {
       "id": "demo-user-jane",
@@ -37,7 +37,7 @@
     "id": "demo-column-emma",
     "name": "Emma",
     "order": 2,
-    "isDefault": false,
+    "isDefault": true,
     "userId": "demo-user-emma",
     "user": {
       "id": "demo-user-emma",
@@ -54,7 +54,7 @@
     "id": "demo-column-liam",
     "name": "Liam",
     "order": 3,
-    "isDefault": false,
+    "isDefault": true,
     "userId": "demo-user-liam",
     "user": {
       "id": "demo-user-liam",
@@ -71,7 +71,7 @@
     "id": "demo-column-shared",
     "name": "Family",
     "order": 4,
-    "isDefault": true,
+    "isDefault": false,
     "userId": null,
     "user": null,
     "_count": {

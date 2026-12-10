@@ -2,7 +2,15 @@ import { consola } from "consola";
 
 import type { CreateUserInput, User, UserWithOrder } from "~/types/database";
 
-import { createDemoId, ensureDemoStore, isDemoMode, setNuxtData } from "~/lib/demo";
+import {
+  createDemoId,
+  ensureDemoStore,
+  isDemoMode,
+  resolveEmbeddedUser,
+  resolveEmbeddedUsers,
+  setNuxtData,
+} from "~/lib/demo";
+import { getIntegrationCacheKey } from "~/types/sync";
 
 function syncDemoUsers(users: User[]) {
   const store = ensureDemoStore();
@@ -48,8 +56,8 @@ export function useUsers() {
           id: createDemoId("demo-user"),
           name: userData.name,
           email: userData.email ?? null,
-          avatar: null,
-          color: null,
+          avatar: userData.avatar ?? null,
+          color: userData.color ?? null,
           todoOrder: store.value.users.length,
           createdAt: now,
           updatedAt: now,
@@ -59,19 +67,19 @@ export function useUsers() {
           id: createDemoId("demo-column"),
           name: newUser.name,
           order: store.value.todoColumns.length,
-          isDefault: false,
+          isDefault: true,
           userId: newUser.id,
           user: {
             id: newUser.id,
             name: newUser.name,
-            avatar: null,
+            avatar: newUser.avatar,
           },
           _count: { todos: 0 },
           createdAt: now.toISOString(),
           updatedAt: now.toISOString(),
         };
         store.value.todoColumns = [...store.value.todoColumns, newColumn];
-        setNuxtData("todo-columns", store.value.todoColumns);
+        setNuxtData("todo-columns", [...store.value.todoColumns]);
         return newUser;
       }
 
@@ -107,41 +115,77 @@ export function useUsers() {
           };
         });
         const updatedUser = nextUsers.find(user => user.id === id);
+        const usersById = new Map(nextUsers.map(user => [user.id, user]));
         syncDemoUsers(nextUsers);
         store.value.todoColumns = store.value.todoColumns.map((column) => {
-          if (column.userId !== id)
+          if (!column.user || column.user.id !== id)
             return column;
+          const resolved = resolveEmbeddedUser(column.user, usersById);
           return {
             ...column,
-            name: updates.name ?? column.name,
-            user: column.user
-              ? {
-                  ...column.user,
-                  name: updates.name ?? column.user.name,
-                  avatar: updates.avatar !== undefined ? updates.avatar : column.user.avatar,
-                }
-              : column.user,
+            name: column.userId ? resolved.name : column.name,
+            user: {
+              id: resolved.id,
+              name: resolved.name,
+              avatar: resolved.avatar ?? null,
+            },
           };
         });
-        setNuxtData("todo-columns", store.value.todoColumns);
+        setNuxtData("todo-columns", [...store.value.todoColumns]);
         store.value.todos = store.value.todos.map((todo) => {
           if (!todo.todoColumn?.user || todo.todoColumn.user.id !== id)
             return todo;
           const column = store.value.todoColumns.find(item => item.id === todo.todoColumnId);
+          const resolved = resolveEmbeddedUser(todo.todoColumn.user, usersById);
           return {
             ...todo,
             todoColumn: {
               ...todo.todoColumn,
               name: column?.name ?? todo.todoColumn.name,
               user: {
-                ...todo.todoColumn.user,
-                name: updates.name ?? todo.todoColumn.user.name,
-                avatar: updates.avatar !== undefined ? updates.avatar : todo.todoColumn.user.avatar,
+                id: resolved.id,
+                name: resolved.name,
+                avatar: resolved.avatar ?? null,
               },
             },
           };
         });
         setNuxtData("todos", store.value.todos);
+        store.value.calendarEvents = store.value.calendarEvents.map(event => ({
+          ...event,
+          users: resolveEmbeddedUsers(event.users, usersById),
+        }));
+        setNuxtData("calendar-events", store.value.calendarEvents);
+        store.value.integrationCalendarEvents = Object.fromEntries(
+          Object.entries(store.value.integrationCalendarEvents).map(([integrationId, events]) => {
+            const nextEvents = events.map(event => ({
+              ...event,
+              users: resolveEmbeddedUsers(event.users, usersById),
+            }));
+            setNuxtData(getIntegrationCacheKey("calendar", integrationId), nextEvents);
+            return [integrationId, nextEvents];
+          }),
+        );
+        store.value.shiftsAssignments = Object.fromEntries(
+          Object.entries(store.value.shiftsAssignments).map(([integrationId, assignments]) => {
+            const nextAssignments = assignments.map((assignment) => {
+              if (!assignment.user || assignment.user.id !== id)
+                return assignment;
+              const resolved = resolveEmbeddedUser(assignment.user, usersById);
+              return {
+                ...assignment,
+                user: {
+                  id: resolved.id,
+                  name: resolved.name,
+                  avatar: resolved.avatar ?? null,
+                  color: resolved.color ?? null,
+                },
+              };
+            });
+            setNuxtData(`shifts-assignments-${integrationId}`, nextAssignments);
+            return [integrationId, nextAssignments];
+          }),
+        );
         if (currentUser.value?.id === id && updatedUser) {
           setNuxtData("current-user", updatedUser);
         }
@@ -155,6 +199,8 @@ export function useUsers() {
 
       await refreshNuxtData("users");
       await refreshNuxtData("todo-columns");
+      await refreshNuxtData("todos");
+      await refreshNuxtData("calendar-events");
 
       return updatedUser;
     }
@@ -220,7 +266,7 @@ export function useUsers() {
         store.value.todos = store.value.todos.filter(todo => !todo.todoColumnId || !removedColumnIds.has(todo.todoColumnId));
         setNuxtData("todos", store.value.todos);
         store.value.todoColumns = store.value.todoColumns.filter(column => column.userId !== userId);
-        setNuxtData("todo-columns", store.value.todoColumns);
+        setNuxtData("todo-columns", [...store.value.todoColumns]);
         if (currentUser.value?.id === userId) {
           await clearCurrentUser();
         }

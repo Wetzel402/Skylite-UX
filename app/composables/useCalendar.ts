@@ -5,6 +5,7 @@ import {
   endOfMonth as endOfCalendarMonth,
   endOfWeek as endOfCalendarWeek,
   fromDate,
+  parseDate,
   startOfMonth as startOfCalendarMonth,
   startOfWeek as startOfCalendarWeek,
   toCalendarDate,
@@ -14,7 +15,6 @@ import {
   addDays,
   addMonths,
   addWeeks,
-  format,
   isSameMonth,
 } from "date-fns";
 
@@ -77,6 +77,19 @@ export function useCalendar() {
     catch (error) {
       consola.debug("Use Calendar: timezone conversion failed, using UTC:", error);
       return fromDate(date, "UTC");
+    }
+  }
+
+  function formatLocalDateKey(date: Date) {
+    return toCalendarDate(toZoned(date)).toString();
+  }
+
+  function parseLocalDateKey(value: string) {
+    try {
+      return appDayToDate(parseDate(value));
+    }
+    catch {
+      return null;
     }
   }
 
@@ -787,7 +800,7 @@ export function useCalendar() {
     if (view !== "month" && view !== "agenda")
       return;
 
-    const targetDate = format(date, "yyyy-MM-dd");
+    const targetDate = formatLocalDateKey(date);
     const dateElement = document.querySelector(`[data-date="${targetDate}"]`);
     const scrollableContainer = dateElement?.closest(".overflow-y-auto");
     if (!dateElement || !scrollableContainer)
@@ -834,7 +847,7 @@ export function useCalendar() {
       options.onViewChange?.(newView);
     }
 
-    const lastDay = ref(format(getStableDate(), "yyyy-MM-dd"));
+    const lastDay = ref(formatLocalDateKey(getStableDate()));
     let dayChangeTimeout: ReturnType<typeof setTimeout> | null = null;
 
     function clearDayChangeTimeout() {
@@ -867,7 +880,7 @@ export function useCalendar() {
     });
 
     watch(stableDate, (newDate) => {
-      const newDay = format(newDate, "yyyy-MM-dd");
+      const newDay = formatLocalDateKey(newDate);
       if (newDay === lastDay.value)
         return;
 
@@ -1044,6 +1057,9 @@ export function useCalendar() {
     getEventEndTimeForInput,
     isSameLocalDay,
     isLocalDayInRange,
+    formatLocalDateKey,
+    parseLocalDateKey,
+    appDayToDate,
 
     getLocalWeekDays,
     getLocalMonthWeeks,

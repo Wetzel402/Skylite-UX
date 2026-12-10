@@ -39,7 +39,7 @@ function syncDemoTodos(todos: TodoWithUser[]) {
     },
   }));
   store.value.todoColumns = columns;
-  setNuxtData("todo-columns", columns);
+  setNuxtData("todo-columns", [...columns]);
 }
 
 function appendDemoRecurringOccurrence(
@@ -50,12 +50,23 @@ function appendDemoRecurringOccurrence(
   if (!completedTodo.recurringGroupId || !completedTodo.rrule)
     return todos;
 
-  const hasPendingSuccessor = todos.some(
-    todo =>
-      todo.recurringGroupId === completedTodo.recurringGroupId
-      && !todo.completed
-      && todo.id !== completedTodo.id,
-  );
+  const completedDueMs = completedTodo.dueDate
+    ? new Date(completedTodo.dueDate).getTime()
+    : null;
+  const hasPendingSuccessor = todos.some((todo) => {
+    if (
+      todo.recurringGroupId !== completedTodo.recurringGroupId
+      || todo.completed
+      || todo.id === completedTodo.id
+    ) {
+      return false;
+    }
+    if (completedDueMs === null)
+      return true;
+    if (!todo.dueDate)
+      return false;
+    return new Date(todo.dueDate).getTime() > completedDueMs;
+  });
   if (hasPendingSuccessor)
     return todos;
 
@@ -197,9 +208,15 @@ export function useTodos() {
             return todo;
           const columnId = updates.todoColumnId ?? todo.todoColumnId;
           const column = store.value.todoColumns.find(item => item.id === columnId);
+          const rrule = updates.rrule !== undefined ? updates.rrule : todo.rrule;
+          const recurringGroupId = rrule
+            ? todo.recurringGroupId || crypto.randomUUID()
+            : null;
           return {
             ...todo,
             ...updates,
+            rrule: rrule ?? null,
+            recurringGroupId,
             updatedAt: new Date(),
             todoColumn: column && todo.todoColumn
               ? {
@@ -262,7 +279,13 @@ export function useTodos() {
     try {
       if (isDemoMode()) {
         const store = ensureDemoStore();
-        syncDemoTodos(store.value.todos.filter(todo => todo.id !== id));
+        const todo = store.value.todos.find(item => item.id === id);
+        if (!todo)
+          return;
+        const nextTodos = todo.recurringGroupId && todo.rrule && !stopRecurrence
+          ? appendDemoRecurringOccurrence(store.value.todos, todo, getClientDateString())
+          : store.value.todos;
+        syncDemoTodos(nextTodos.filter(item => item.id !== id));
         return;
       }
 

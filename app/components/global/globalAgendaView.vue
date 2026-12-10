@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { format } from "date-fns";
-
 import type { CalendarEvent, CalendarEventSlots } from "~/types/calendar";
 
 import { useCalendar } from "~/composables/useCalendar";
@@ -29,6 +27,7 @@ const {
   handleEventClick: _handleEventClick,
   scrollToDate,
   getAgendaEventsForDay,
+  formatLocalDateKey,
 } = useCalendar();
 
 const { getStableDate } = useStableDate();
@@ -77,7 +76,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
         <div
           v-for="day in days"
           :key="day.toString()"
-          :data-date="format(day, 'yyyy-MM-dd')"
+          :data-date="formatLocalDateKey(day)"
           class="border-default relative my-12 border-t border-r"
         >
           <span

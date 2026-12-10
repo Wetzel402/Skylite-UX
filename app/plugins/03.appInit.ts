@@ -173,7 +173,7 @@ async function loadDemoData() {
   await nuxtApp.runWithContext(() => Promise.all([
     useAsyncData(
       "calendar-events",
-      () => Promise.resolve(store.value.calendarEvents),
+      () => Promise.resolve([...store.value.calendarEvents]),
       {
         server: true,
         lazy: false,
@@ -193,7 +193,7 @@ async function loadDemoData() {
     ),
     useAsyncData(
       "todo-columns",
-      () => Promise.resolve(store.value.todoColumns),
+      () => Promise.resolve([...store.value.todoColumns]),
       {
         server: true,
         lazy: false,
@@ -221,10 +221,10 @@ async function loadDemoData() {
     setNuxtData("users", store.value.users);
     setNuxtData("current-user", currentUser);
     setNuxtData("integrations", store.value.integrations);
-    setNuxtData("calendar-events", store.value.calendarEvents);
+    setNuxtData("calendar-events", [...store.value.calendarEvents]);
     setNuxtData("todos", store.value.todos);
     setNuxtData("native-shopping-lists", [...store.value.shoppingLists]);
-    setNuxtData("todo-columns", store.value.todoColumns);
+    setNuxtData("todo-columns", [...store.value.todoColumns]);
     for (const integrationId of Object.keys(seed.shiftsRotations))
       setNuxtData(`shifts-rotations-${integrationId}`, store.value.shiftsRotations[integrationId] || []);
     for (const integrationId of Object.keys(seed.shiftsAssignments))
@@ -239,7 +239,13 @@ export default defineNuxtPlugin(async () => {
   consola.start("AppInit: Starting up...");
 
   const config = useRuntimeConfig();
-  const browserTimezone = config.public.tz;
+  const configuredTimezone = typeof config.public.tz === "string" ? config.public.tz : "";
+  const visitorTimezone = import.meta.client
+    ? Intl.DateTimeFormat().resolvedOptions().timeZone
+    : undefined;
+  const browserTimezone = isDemoMode() && visitorTimezone && isValidTimezone(visitorTimezone)
+    ? visitorTimezone
+    : configuredTimezone;
 
   if (browserTimezone && isValidTimezone(browserTimezone)) {
     consola.debug(

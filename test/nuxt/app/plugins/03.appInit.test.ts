@@ -18,7 +18,7 @@ vi.mock("../../../../app/lib/demo", async () => {
 
 import { useDemoStore } from "../../../../app/lib/demo";
 import appInit, { integrationServices } from "../../../../app/plugins/03.appInit";
-import { getBrowserTimezone, isTimezoneRegistered } from "~/types/global";
+import { getBrowserTimezone, isTimezoneRegistered, setBrowserTimezone, setTimezoneRegistered } from "~/types/global";
 import { isValidTimezone } from "~/types/ui";
 
 function googleIntegration(id: string, settings: Record<string, unknown>): Integration {
@@ -46,6 +46,8 @@ describe("03.appInit plugin", () => {
     mockIsDemoMode.mockReturnValue(true);
     const fetchSpy = vi.fn();
     const previousFetch = globalThis.$fetch;
+    const previousTimezone = getBrowserTimezone();
+    const previousRegistered = isTimezoneRegistered();
     // @ts-expect-error test override
     globalThis.$fetch = fetchSpy;
 
@@ -59,10 +61,83 @@ describe("03.appInit plugin", () => {
       expect(demoStore.value.todos.length).toBeGreaterThan(0);
       expect(demoStore.value.integrations.length).toBeGreaterThan(0);
       expect(demoStore.value.users[0]?.id).toBe("demo-user-john");
+
+      const { data: usersCache } = useNuxtData("users");
+      const { data: todosCache } = useNuxtData("todos");
+      expect(usersCache.value?.length).toBeGreaterThan(0);
+      expect(usersCache.value?.[0]?.id).toBe("demo-user-john");
+      expect(todosCache.value?.length).toBeGreaterThan(0);
+      expect(integrationServices.size).toBeGreaterThan(0);
+      expect(integrationServices.has("demo-integration-mealie")).toBe(true);
     }
     finally {
       globalThis.$fetch = previousFetch;
       mockIsDemoMode.mockReturnValue(false);
+      setBrowserTimezone(previousTimezone ?? "");
+      setTimezoneRegistered(previousRegistered);
+      integrationServices.delete("demo-integration-mealie");
+      clearNuxtData();
+    }
+  });
+
+  it("registers the visitor timezone in demo mode", async () => {
+    if (!import.meta.client)
+      return;
+
+    mockIsDemoMode.mockReturnValue(true);
+    const previousTimezone = getBrowserTimezone();
+    const previousRegistered = isTimezoneRegistered();
+    const resolvedOptions = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
+      ...new Intl.DateTimeFormat().resolvedOptions(),
+      timeZone: "Asia/Tokyo",
+    });
+
+    try {
+      clearNuxtData();
+      const nuxtApp = useNuxtApp();
+      await nuxtApp.runWithContext(() => appInit(nuxtApp));
+      expect(getBrowserTimezone()).toBe("Asia/Tokyo");
+      expect(isTimezoneRegistered()).toBe(true);
+    }
+    finally {
+      resolvedOptions.mockRestore();
+      mockIsDemoMode.mockReturnValue(false);
+      setBrowserTimezone(previousTimezone ?? "");
+      setTimezoneRegistered(previousRegistered);
+      clearNuxtData();
+    }
+  });
+
+  it("falls back to the configured timezone when the visitor zone is invalid", async () => {
+    if (!import.meta.client)
+      return;
+
+    mockIsDemoMode.mockReturnValue(true);
+    const previousTimezone = getBrowserTimezone();
+    const previousRegistered = isTimezoneRegistered();
+    const configuredTz = useRuntimeConfig().public.tz as string | undefined;
+    const resolvedOptions = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
+      ...new Intl.DateTimeFormat().resolvedOptions(),
+      timeZone: "Not/ARealZone",
+    });
+
+    try {
+      clearNuxtData();
+      const nuxtApp = useNuxtApp();
+      await nuxtApp.runWithContext(() => appInit(nuxtApp));
+      if (configuredTz && isValidTimezone(configuredTz)) {
+        expect(getBrowserTimezone()).toBe(configuredTz);
+        expect(isTimezoneRegistered()).toBe(true);
+      }
+      else {
+        expect(isTimezoneRegistered()).toBe(false);
+      }
+    }
+    finally {
+      resolvedOptions.mockRestore();
+      mockIsDemoMode.mockReturnValue(false);
+      setBrowserTimezone(previousTimezone ?? "");
+      setTimezoneRegistered(previousRegistered);
       clearNuxtData();
     }
   });

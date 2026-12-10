@@ -7,7 +7,7 @@ import { createDemoId, ensureDemoStore, isDemoMode, setNuxtData } from "~/lib/de
 function syncDemoEvents(events: CalendarEvent[]) {
   const store = ensureDemoStore();
   store.value.calendarEvents = events;
-  setNuxtData("calendar-events", events);
+  setNuxtData("calendar-events", [...events]);
 }
 
 export function useCalendarEvents() {

@@ -118,7 +118,7 @@ export type CreateIntegrationInput = Omit<
 
 export type CreateUserInput = Omit<
   User,
-  "id" | "createdAt" | "updatedAt" | "avatar" | "color"
+  "id" | "createdAt" | "updatedAt"
 >;
 export type CreateTodoInput = Omit<Todo, "id" | "createdAt" | "updatedAt">;
 export type CreateShoppingListInput = Omit<

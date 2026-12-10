@@ -15,13 +15,18 @@ const {
   mockUseNuxtData,
   mockRefreshNuxtData,
   mockUseAsyncData,
+  mockIsDemoMode,
+  mockEnsureDemoStore,
+  mockSetNuxtData,
   usersDataRef,
   currentUserDataRef,
+  demoStoreRef,
 } = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { ref } = require("vue");
   const usersRef = ref([]);
   const currentUserRef = ref(null);
+  const storeRef = ref(null);
   const store = new Map<string, ReturnType<typeof ref>>();
   store.set("users", usersRef);
   store.set("current-user", currentUserRef);
@@ -48,12 +53,23 @@ const {
     return { data };
   });
 
+  const setNuxtDataMock = vi.fn((key: string, value: unknown) => {
+    if (!store.has(key)) {
+      store.set(key, ref(null));
+    }
+    store.get(key)!.value = value;
+  });
+
   return {
     mockUseNuxtData: useNuxtDataMock,
     mockRefreshNuxtData: refreshNuxtDataMock,
     mockUseAsyncData: useAsyncDataMock,
+    mockIsDemoMode: vi.fn(() => false),
+    mockEnsureDemoStore: vi.fn(() => storeRef),
+    mockSetNuxtData: setNuxtDataMock,
     usersDataRef: usersRef,
     currentUserDataRef: currentUserRef,
+    demoStoreRef: storeRef,
   };
 });
 
@@ -61,7 +77,19 @@ mockNuxtImport("useNuxtData", () => mockUseNuxtData);
 mockNuxtImport("refreshNuxtData", () => mockRefreshNuxtData);
 mockNuxtImport("useAsyncData", () => mockUseAsyncData);
 
+vi.mock("../../../../app/lib/demo", async () => {
+  const actual = await vi.importActual<typeof import("../../../../app/lib/demo")>("../../../../app/lib/demo");
+  return {
+    ...actual,
+    isDemoMode: () => mockIsDemoMode(),
+    ensureDemoStore: () => mockEnsureDemoStore(),
+    setNuxtData: mockSetNuxtData,
+  };
+});
+
+import { createDemoSeed } from "../../../../app/lib/demo";
 import { useUsers } from "../../../../app/composables/useUsers";
+import type { DemoStore } from "../../../../app/lib/demo";
 
 describe("useUsers", () => {
   const mockUsers: UserWithOrder[] = [
@@ -90,8 +118,10 @@ describe("useUsers", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsDemoMode.mockReturnValue(false);
     usersDataRef.value = [...mockUsers];
     currentUserDataRef.value = mockCurrentUser;
+    demoStoreRef.value = null;
   });
 
   it("should return users from useNuxtData", () => {
@@ -223,4 +253,31 @@ describe("useUsers", () => {
     });
   });
 
+  describe("updateUser in demo mode", () => {
+    it("syncs nested calendar event users when a demo user changes", async () => {
+      mockIsDemoMode.mockReturnValue(true);
+      demoStoreRef.value = createDemoSeed(new Date("2026-12-07T18:00:00Z"));
+      const { updateUser } = useUsers();
+
+      await updateUser("demo-user-john", {
+        name: "Jonathan",
+        avatar: "https://example.com/jonathan.png",
+      });
+
+      const demoStore = demoStoreRef.value as DemoStore;
+      const nestedJohn = demoStore.calendarEvents
+        .flatMap(event => event.users ?? [])
+        .find(user => user.id === "demo-user-john");
+
+      expect(nestedJohn).toMatchObject({
+        id: "demo-user-john",
+        name: "Jonathan",
+        avatar: "https://example.com/jonathan.png",
+      });
+      expect(mockSetNuxtData).toHaveBeenCalledWith(
+        "calendar-events",
+        demoStore.calendarEvents,
+      );
+    });
+  });
 });

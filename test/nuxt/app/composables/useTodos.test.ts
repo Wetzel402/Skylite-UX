@@ -210,6 +210,176 @@ describe("useTodos", () => {
     });
   });
 
+  describe("updateTodo demo recurrence", () => {
+    it("creates recurringGroupId when enabling recurrence on an existing todo", async () => {
+      mockIsDemoMode.mockReturnValue(true);
+      const dueDate = new Date("2026-01-26T23:59:59.999Z");
+      const todo = {
+        ...mockTodos[0]!,
+        id: "demo-todo-plain",
+        completed: false,
+        dueDate,
+        recurringGroupId: null,
+        rrule: null,
+      };
+      demoStoreRef.value = {
+        todos: [todo],
+        todoColumns: [todoColumn],
+      };
+      todosDataRef.value = [todo];
+
+      const { updateTodo, toggleTodo } = useTodos();
+      const updated = await updateTodo("demo-todo-plain", {
+        rrule: { freq: "WEEKLY", interval: 1 },
+      });
+
+      expect(updated?.rrule).toEqual({ freq: "WEEKLY", interval: 1 });
+      expect(updated?.recurringGroupId).toEqual(expect.any(String));
+
+      await toggleTodo("demo-todo-plain", true);
+
+      const todos = demoStoreRef.value.todos;
+      expect(todos).toHaveLength(2);
+      expect(todos[0]?.completed).toBe(true);
+      expect(todos[1]?.completed).toBe(false);
+      expect(todos[1]?.recurringGroupId).toBe(updated?.recurringGroupId);
+    });
+
+    it("clears recurringGroupId when disabling recurrence", async () => {
+      mockIsDemoMode.mockReturnValue(true);
+      const todo = {
+        ...mockTodos[0]!,
+        id: "demo-todo-recurring",
+        recurringGroupId: "demo-recurring-group",
+        rrule: { freq: "DAILY", interval: 1 },
+      };
+      demoStoreRef.value = {
+        todos: [todo],
+        todoColumns: [todoColumn],
+      };
+      todosDataRef.value = [todo];
+
+      const { updateTodo } = useTodos();
+      const updated = await updateTodo("demo-todo-recurring", { rrule: null });
+
+      expect(updated?.rrule).toBeNull();
+      expect(updated?.recurringGroupId).toBeNull();
+    });
+
+    it("preserves recurringGroupId when updating without changing recurrence", async () => {
+      mockIsDemoMode.mockReturnValue(true);
+      const todo = {
+        ...mockTodos[0]!,
+        id: "demo-todo-recurring",
+        title: "Weekly chore",
+        recurringGroupId: "demo-recurring-group",
+        rrule: { freq: "WEEKLY", interval: 1 },
+      };
+      demoStoreRef.value = {
+        todos: [todo],
+        todoColumns: [todoColumn],
+      };
+      todosDataRef.value = [todo];
+
+      const { updateTodo } = useTodos();
+      const updated = await updateTodo("demo-todo-recurring", { title: "Weekly chore updated" });
+
+      expect(updated?.title).toBe("Weekly chore updated");
+      expect(updated?.rrule).toEqual({ freq: "WEEKLY", interval: 1 });
+      expect(updated?.recurringGroupId).toBe("demo-recurring-group");
+    });
+  });
+
+  describe("deleteTodo demo recurrence", () => {
+    it("creates the next occurrence when deleting only this occurrence", async () => {
+      mockIsDemoMode.mockReturnValue(true);
+      const dueDate = new Date("2026-01-26T23:59:59.999Z");
+      const recurringTodo = {
+        ...mockTodos[0]!,
+        id: "demo-todo-recurring",
+        title: "Weekly chore",
+        completed: false,
+        dueDate,
+        recurringGroupId: "demo-recurring-group",
+        rrule: {
+          freq: "WEEKLY",
+          interval: 1,
+        },
+      };
+      demoStoreRef.value = {
+        todos: [recurringTodo],
+        todoColumns: [todoColumn],
+      };
+      todosDataRef.value = [recurringTodo];
+
+      const { deleteTodo } = useTodos();
+      await deleteTodo("demo-todo-recurring", false);
+
+      const todos = demoStoreRef.value.todos;
+      expect(todos).toHaveLength(1);
+      expect(todos[0]?.id).not.toBe("demo-todo-recurring");
+      expect(todos[0]?.completed).toBe(false);
+      expect(todos[0]?.recurringGroupId).toBe("demo-recurring-group");
+      expect(todos[0]?.title).toBe("Weekly chore");
+      expect(todos[0]?.dueDate).toBeInstanceOf(Date);
+      expect(todos[0]?.dueDate?.getTime()).toBeGreaterThan(dueDate.getTime());
+    });
+
+    it("removes the todo without a successor when stopping recurrence", async () => {
+      mockIsDemoMode.mockReturnValue(true);
+      const recurringTodo = {
+        ...mockTodos[0]!,
+        id: "demo-todo-recurring",
+        title: "Weekly chore",
+        completed: false,
+        dueDate: new Date("2026-01-26T23:59:59.999Z"),
+        recurringGroupId: "demo-recurring-group",
+        rrule: {
+          freq: "WEEKLY",
+          interval: 1,
+        },
+      };
+      demoStoreRef.value = {
+        todos: [recurringTodo],
+        todoColumns: [todoColumn],
+      };
+      todosDataRef.value = [recurringTodo];
+
+      const { deleteTodo } = useTodos();
+      await deleteTodo("demo-todo-recurring", true);
+
+      expect(demoStoreRef.value.todos).toEqual([]);
+    });
+
+    it("removes the todo without a successor when the series is exhausted", async () => {
+      mockIsDemoMode.mockReturnValue(true);
+      const dueDate = new Date("2026-01-26T23:59:59.999Z");
+      const recurringTodo = {
+        ...mockTodos[0]!,
+        id: "demo-todo-recurring",
+        title: "One-shot recurring",
+        completed: false,
+        dueDate,
+        recurringGroupId: "demo-recurring-group",
+        rrule: {
+          freq: "DAILY",
+          interval: 1,
+          count: 1,
+        },
+      };
+      demoStoreRef.value = {
+        todos: [recurringTodo],
+        todoColumns: [todoColumn],
+      };
+      todosDataRef.value = [recurringTodo];
+
+      const { deleteTodo } = useTodos();
+      await deleteTodo("demo-todo-recurring", false);
+
+      expect(demoStoreRef.value.todos).toEqual([]);
+    });
+  });
+
   describe("toggleTodo demo recurrence", () => {
     it("spawns the next occurrence when completing a recurring todo", async () => {
       mockIsDemoMode.mockReturnValue(true);
@@ -278,6 +448,59 @@ describe("useTodos", () => {
       expect(todos).toHaveLength(2);
       expect(pending).toHaveLength(1);
       expect(pending[0]?.id).not.toBe("demo-todo-recurring");
+    });
+
+    it("spawns the next occurrence when only an earlier incomplete sibling exists", async () => {
+      mockIsDemoMode.mockReturnValue(true);
+      const earlier = {
+        ...mockTodos[0]!,
+        id: "demo-todo-dec-10",
+        title: "Daily chore",
+        completed: false,
+        dueDate: new Date("2026-12-10T23:59:59.999Z"),
+        createdAt: new Date("2026-12-10T12:00:00.000Z"),
+        recurringGroupId: "demo-recurring-group",
+        rrule: {
+          freq: "DAILY",
+          interval: 1,
+        },
+      };
+      const latest = {
+        ...mockTodos[0]!,
+        id: "demo-todo-dec-11",
+        title: "Daily chore",
+        completed: false,
+        dueDate: new Date("2026-12-11T23:59:59.999Z"),
+        createdAt: new Date("2026-12-11T12:00:00.000Z"),
+        recurringGroupId: "demo-recurring-group",
+        rrule: {
+          freq: "DAILY",
+          interval: 1,
+        },
+      };
+      demoStoreRef.value = {
+        todos: [earlier, latest],
+        todoColumns: [todoColumn],
+      };
+      todosDataRef.value = [earlier, latest];
+
+      const { toggleTodo } = useTodos();
+      await toggleTodo("demo-todo-dec-11", true);
+
+      const todos = demoStoreRef.value.todos;
+      const pending = todos.filter(
+        todo => todo.recurringGroupId === "demo-recurring-group" && !todo.completed,
+      );
+      expect(todos).toHaveLength(3);
+      expect(pending).toHaveLength(2);
+      expect(pending.some(todo => todo.id === "demo-todo-dec-10")).toBe(true);
+      expect(
+        pending.some(todo =>
+          todo.id !== "demo-todo-dec-10"
+          && todo.dueDate instanceof Date
+          && todo.dueDate.getTime() > latest.dueDate.getTime(),
+        ),
+      ).toBe(true);
     });
   });
 });

@@ -354,9 +354,70 @@ describe("pUT /api/todos/[id]", () => {
         recurringGroupId: "group-1",
         completed: false,
         id: { not: "todo-1" },
+        dueDate: { gt: mockCurrentTodo.dueDate },
       },
     });
     expect(prisma.todo.create).not.toHaveBeenCalled();
+    expect(response).toEqual(mockResponse);
+  });
+
+  it("creates the next occurrence when only an earlier incomplete sibling exists", async () => {
+    const mockCurrentTodo = createBaseTodo({
+      id: "todo-dec-11",
+      completed: false,
+      recurringGroupId: "group-1",
+      rrule: { freq: "DAILY", interval: 1 } as ICalEvent["rrule"],
+      dueDate: new Date("2026-12-11"),
+    });
+
+    const mockResponse = createBaseTodoWithColumn({
+      ...mockCurrentTodo,
+      completed: true,
+      rrule: mockCurrentTodo.rrule,
+      recurringGroupId: mockCurrentTodo.recurringGroupId,
+    });
+
+    prisma.todo.findUnique.mockResolvedValue(mockCurrentTodo);
+    prisma.todo.update.mockResolvedValue(mockResponse);
+    prisma.todo.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(
+        createBaseTodo({
+          id: "todo-dec-10",
+          dueDate: new Date("2026-12-10"),
+          recurringGroupId: "group-1",
+        }),
+      );
+    prisma.todo.aggregate.mockResolvedValue({ _max: { order: 5 } } as Awaited<ReturnType<typeof prisma.todo.aggregate>>);
+    prisma.todo.create.mockResolvedValue(
+      createBaseTodo({
+        id: "todo-dec-12",
+        order: 6,
+        completed: false,
+        dueDate: new Date("2026-12-12"),
+      }),
+    );
+
+    const event = createMockH3Event({
+      params: { id: "todo-dec-11" },
+      body: {
+        ...createBaseUpdateBody(),
+        completed: true,
+        clientDate: "2026-12-11",
+      },
+    });
+
+    const response = await handler(event);
+
+    expect(prisma.todo.findFirst).toHaveBeenNthCalledWith(1, {
+      where: {
+        recurringGroupId: "group-1",
+        completed: false,
+        id: { not: "todo-dec-11" },
+        dueDate: { gt: mockCurrentTodo.dueDate },
+      },
+    });
+    expect(prisma.todo.create).toHaveBeenCalled();
     expect(response).toEqual(mockResponse);
   });
 

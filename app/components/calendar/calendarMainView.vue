@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { createReusableTemplate } from "@vueuse/core";
-import { addDays, format } from "date-fns";
+import { addDays } from "date-fns";
 
 import type { CalendarEvent, CalendarView } from "~/types/calendar";
 import type { Integration } from "~/types/database";
@@ -34,7 +34,7 @@ const emit = defineEmits<{
   (e: "viewChange", view: CalendarView): void;
 }>();
 
-const { getEventsForDateRange, useCalendarNavigation } = useCalendar();
+const { formatLocalDateKey, getEventsForDateRange, useCalendarNavigation } = useCalendar();
 const { calendarIntegrations } = useCalendarIntegrations();
 const { pageHeaderClass } = useAppLayout();
 const { preferences } = useClientPreferences();
@@ -90,7 +90,7 @@ const filteredEvents = computed(() => [
 ]);
 
 function hasMealsOn(day: Date) {
-  return mealDatesInRange.value.has(format(day, "yyyy-MM-dd"));
+  return mealDatesInRange.value.has(formatLocalDateKey(day));
 }
 
 function openMealPlanner(date: string) {
@@ -151,7 +151,7 @@ function handleCreateEvent() {
       variant="ghost"
       size="xs"
       aria-label="View meals for this day"
-      @click.stop="openMealPlanner(format(day, 'yyyy-MM-dd'))"
+      @click.stop="openMealPlanner(formatLocalDateKey(day))"
     />
   </DefineMealButton>
   <div
@@ -248,7 +248,10 @@ function handleCreateEvent() {
         ? props.getIntegrationCapabilities(selectedEvent)?.serviceName
         : undefined
     "
-    @close="isEventDialogOpen = false"
+    @close="
+      isEventDialogOpen = false;
+      selectedEvent = null;
+    "
     @save="handleEventSave"
     @delete="handleEventDelete"
   />

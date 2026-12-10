@@ -2,6 +2,7 @@
 import type { CalendarView } from "~/types/calendar";
 import type { MealPlanEntry } from "~/types/integrations";
 
+import { mealEntryDisplayNote } from "~/composables/useMealPlans";
 import { MEAL_ENTRY_TYPE_OPTIONS } from "~/types/ui";
 
 const props = withDefaults(defineProps<{
@@ -24,6 +25,7 @@ const typeOption = computed(() => MEAL_ENTRY_TYPE_OPTIONS[props.entry.entryType]
 const isDetailed = computed(() => props.view === "day" || props.view === "agenda");
 const showRecipeAction = computed(() => isDetailed.value && !!props.entry.recipe && props.canViewRecipe);
 const displayTitle = computed(() => props.entry.title || props.entry.recipe?.name || "");
+const displayNote = computed(() => mealEntryDisplayNote(props.entry));
 const imageUrl = computed(() => imageFailed.value ? null : props.entry.recipe?.imageUrl ?? null);
 
 watch(() => props.entry.recipe?.imageUrl, () => {
@@ -104,8 +106,8 @@ watch(() => props.entry.recipe?.imageUrl, () => {
               <UIcon name="i-lucide-clock" class="size-3 shrink-0" />
               {{ entry.recipe.totalTime }}
             </span>
-            <span v-if="!entry.recipe && entry.text" class="line-clamp-2 text-xs text-muted">
-              {{ entry.text }}
+            <span v-if="displayNote" class="line-clamp-2 text-xs text-muted">
+              {{ displayNote }}
             </span>
           </template>
         </div>

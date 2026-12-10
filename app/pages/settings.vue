@@ -66,6 +66,7 @@ const { preferences, updatePreferences } = useClientPreferences();
 const { isWideLandscape, pageHeaderClass } = useAppLayout();
 const { showError } = useAlertToast();
 const { isLoading } = useGlobalLoading();
+const { getTextColor } = useCalendar();
 const colorMode = useColorMode();
 const route = useRoute();
 const isDemo = computed(() => isDemoMode());
@@ -774,7 +775,7 @@ function getServiceLabel(integration: Integration): string {
                 <img
                   :src="
                     user.avatar
-                      || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=${(user.color || '#06b6d4').replace('#', '')}&color=374151&size=96`
+                      || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=${(user.color || '#06b6d4').replace('#', '')}&color=${getTextColor(user.color || '#06b6d4') === 'white' ? 'FFFFFF' : '000000'}&size=96`
                   "
                   class="w-10 h-10 rounded-full object-cover border border-muted"
                   :alt="user.name"

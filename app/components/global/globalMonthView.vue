@@ -2,7 +2,6 @@
 import type { ComponentPublicInstance } from "vue";
 
 import { useElementSize } from "@vueuse/core";
-import { format } from "date-fns";
 import { computed } from "vue";
 
 import type { CalendarEvent, CalendarEventSlots } from "~/types/calendar";
@@ -35,6 +34,7 @@ const {
   isPlaceholderEvent,
   sortEvents,
   computedEventHeight: getEventHeight,
+  formatLocalDateKey,
 } = useCalendar();
 
 const { getStableDate } = useStableDate();
@@ -124,7 +124,7 @@ const eventsByDay = computed(
   () =>
     new Map(
       props.weeks.flat().map(day => [
-        format(day, "yyyy-MM-dd"),
+        formatLocalDateKey(day),
         sortEvents(getAllEventsForDay(props.events, day)).filter(
           event => !isPlaceholderEvent(event),
         ),
@@ -146,7 +146,7 @@ watch(
 );
 
 function getDayEvents(day: Date): CalendarEvent[] {
-  return eventsByDay.value.get(format(day, "yyyy-MM-dd")) ?? [];
+  return eventsByDay.value.get(formatLocalDateKey(day)) ?? [];
 }
 
 function getVisibleEvents(dayEvents: CalendarEvent[]) {
@@ -191,7 +191,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
         <div
           v-for="(day, dayIndex) in week"
           :key="day.toString()"
-          :data-date="format(day, 'yyyy-MM-dd')"
+          :data-date="formatLocalDateKey(day)"
           class="group flex min-h-0 flex-col border border-default last:border-r-0"
           :class="{
             'bg-muted/25 text-muted': !isCurrentMonth,
