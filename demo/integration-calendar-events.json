@@ -1,0 +1,468 @@
+{
+  "demo-integration-ical": [
+    {
+      "id": "demo-ical-event-1",
+      "title": "Farmers Market",
+      "description": "Downtown square",
+      "start": "2026-06-14T15:00:00.000Z",
+      "end": "2026-06-14T18:00:00.000Z",
+      "allDay": false,
+      "color": "#06b6d4",
+      "location": "Town Square",
+      "integrationId": "demo-integration-ical",
+      "calendarId": "community",
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-ical",
+          "integrationName": "Community Calendar",
+          "calendarId": "community",
+          "calendarName": "Community",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#06b6d4"
+        }
+      ]
+    },
+    {
+      "id": "demo-ical-event-2",
+      "title": "Library story time",
+      "description": "Ages 4–8",
+      "start": "2026-06-18T16:00:00.000Z",
+      "end": "2026-06-18T17:00:00.000Z",
+      "allDay": false,
+      "color": "#06b6d4",
+      "location": "Public Library",
+      "integrationId": "demo-integration-ical",
+      "calendarId": "community",
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-ical",
+          "integrationName": "Community Calendar",
+          "calendarId": "community",
+          "calendarName": "Community",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#06b6d4"
+        }
+      ]
+    },
+    {
+      "id": "demo-ical-event-3",
+      "title": "Neighborhood cleanup",
+      "description": "Meet at the park pavilion",
+      "start": "2026-06-28T14:00:00.000Z",
+      "end": "2026-06-28T17:00:00.000Z",
+      "allDay": false,
+      "color": "#06b6d4",
+      "location": "Riverside Park",
+      "integrationId": "demo-integration-ical",
+      "calendarId": "community",
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-ical",
+          "integrationName": "Community Calendar",
+          "calendarId": "community",
+          "calendarName": "Community",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#06b6d4"
+        }
+      ]
+    },
+    {
+      "id": "demo-ical-event-4",
+      "title": "Outdoor movie night",
+      "description": "Bring blankets",
+      "start": "2026-07-03T01:00:00.000Z",
+      "end": "2026-07-03T03:30:00.000Z",
+      "allDay": false,
+      "color": "#06b6d4",
+      "location": "Town Square",
+      "integrationId": "demo-integration-ical",
+      "calendarId": "community",
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-ical",
+          "integrationName": "Community Calendar",
+          "calendarId": "community",
+          "calendarName": "Community",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#06b6d4"
+        }
+      ]
+    },
+    {
+      "id": "demo-ical-event-5",
+      "title": "Farmers Market",
+      "description": "Downtown square",
+      "start": "2026-07-12T15:00:00.000Z",
+      "end": "2026-07-12T18:00:00.000Z",
+      "allDay": false,
+      "color": "#06b6d4",
+      "location": "Town Square",
+      "integrationId": "demo-integration-ical",
+      "calendarId": "community",
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-ical",
+          "integrationName": "Community Calendar",
+          "calendarId": "community",
+          "calendarName": "Community",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#06b6d4"
+        }
+      ]
+    },
+    {
+      "id": "demo-ical-event-6",
+      "title": "Summer concert series",
+      "description": "Free outdoor concert",
+      "start": "2026-07-18T00:00:00.000Z",
+      "end": "2026-07-18T02:00:00.000Z",
+      "allDay": false,
+      "color": "#06b6d4",
+      "location": "Riverwalk Amphitheater",
+      "integrationId": "demo-integration-ical",
+      "calendarId": "community",
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-ical",
+          "integrationName": "Community Calendar",
+          "calendarId": "community",
+          "calendarName": "Community",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#06b6d4"
+        }
+      ]
+    }
+  ],
+  "demo-integration-shifts": [
+    {
+      "id": "demo-shift-event-1",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-06-09T13:00:00.000Z",
+      "end": "2026-06-09T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    },
+    {
+      "id": "demo-shift-event-2",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-06-11T13:00:00.000Z",
+      "end": "2026-06-11T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    },
+    {
+      "id": "demo-shift-event-3",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-06-16T13:00:00.000Z",
+      "end": "2026-06-16T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    },
+    {
+      "id": "demo-shift-event-4",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-06-18T13:00:00.000Z",
+      "end": "2026-06-18T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    },
+    {
+      "id": "demo-shift-event-5",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-06-23T13:00:00.000Z",
+      "end": "2026-06-23T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    },
+    {
+      "id": "demo-shift-event-6",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-06-25T13:00:00.000Z",
+      "end": "2026-06-25T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    },
+    {
+      "id": "demo-shift-event-7",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-06-30T13:00:00.000Z",
+      "end": "2026-06-30T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    },
+    {
+      "id": "demo-shift-event-8",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-07-02T13:00:00.000Z",
+      "end": "2026-07-02T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    },
+    {
+      "id": "demo-shift-event-9",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-07-07T13:00:00.000Z",
+      "end": "2026-07-07T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    },
+    {
+      "id": "demo-shift-event-10",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-07-09T13:00:00.000Z",
+      "end": "2026-07-09T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    },
+    {
+      "id": "demo-shift-event-11",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-07-14T13:00:00.000Z",
+      "end": "2026-07-14T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    },
+    {
+      "id": "demo-shift-event-12",
+      "title": "Day shift",
+      "description": "Work Shifts",
+      "start": "2026-07-16T13:00:00.000Z",
+      "end": "2026-07-16T21:00:00.000Z",
+      "allDay": false,
+      "color": "#f59e0b",
+      "location": null,
+      "integrationId": "demo-integration-shifts",
+      "calendarId": "shifts",
+      "users": [
+        { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+      ],
+      "sourceCalendars": [
+        {
+          "integrationId": "demo-integration-shifts",
+          "integrationName": "Work Shifts",
+          "calendarId": "shifts",
+          "calendarName": "Shifts",
+          "accessRole": "read",
+          "canEdit": false,
+          "eventColor": "#f59e0b",
+          "userColor": "#0ea5e9"
+        }
+      ]
+    }
+  ]
+}

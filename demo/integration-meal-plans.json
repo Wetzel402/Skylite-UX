@@ -1,0 +1,134 @@
+{
+  "demo-integration-mealie": [
+    {
+      "id": "demo-meal-1",
+      "integrationId": "demo-integration-mealie",
+      "date": "2026-06-15",
+      "entryType": "dinner",
+      "title": "",
+      "text": "",
+      "recipe": {
+        "id": "demo-recipe-1",
+        "slug": "sheet-pan-chicken",
+        "name": "Sheet pan chicken",
+        "description": "Glazed chicken thighs with peppers and onions",
+        "imageUrl": "demo/recipes/sheet-pan-chicken.jpeg",
+        "totalTime": "45 minutes"
+      }
+    },
+    {
+      "id": "demo-meal-2",
+      "integrationId": "demo-integration-mealie",
+      "date": "2026-06-16",
+      "entryType": "breakfast",
+      "title": "Yogurt bowls",
+      "text": "Greek yogurt, berries, granola",
+      "recipe": null
+    },
+    {
+      "id": "demo-meal-3",
+      "integrationId": "demo-integration-mealie",
+      "date": "2026-06-17",
+      "entryType": "dinner",
+      "title": "",
+      "text": "",
+      "recipe": {
+        "id": "demo-recipe-2",
+        "slug": "beef-tacos",
+        "name": "Beef tacos",
+        "description": "Hard-shell tacos with beef, lettuce, and tomato",
+        "imageUrl": "demo/recipes/beef-tacos.jpeg",
+        "totalTime": "30 minutes"
+      }
+    },
+    {
+      "id": "demo-meal-4",
+      "integrationId": "demo-integration-mealie",
+      "date": "2026-06-18",
+      "entryType": "lunch",
+      "title": "Leftover tacos",
+      "text": "From last night",
+      "recipe": null
+    },
+    {
+      "id": "demo-meal-5",
+      "integrationId": "demo-integration-mealie",
+      "date": "2026-06-20",
+      "entryType": "dinner",
+      "title": "",
+      "text": "",
+      "recipe": {
+        "id": "demo-recipe-3",
+        "slug": "homemade-pizza",
+        "name": "Homemade pizza",
+        "description": "Classic pepperoni pizza",
+        "imageUrl": "demo/recipes/homemade-pizza.jpg",
+        "totalTime": "1 hour 15 minutes"
+      }
+    },
+    {
+      "id": "demo-meal-6",
+      "integrationId": "demo-integration-mealie",
+      "date": "2026-06-26",
+      "entryType": "dinner",
+      "title": "",
+      "text": "",
+      "recipe": {
+        "id": "demo-recipe-4",
+        "slug": "pasta-primavera",
+        "name": "Pasta primavera",
+        "description": "Penne with broccoli, tomatoes, and peppers",
+        "imageUrl": "demo/recipes/pasta-primavera.jpg",
+        "totalTime": "35 minutes"
+      }
+    },
+    {
+      "id": "demo-meal-7",
+      "integrationId": "demo-integration-mealie",
+      "date": "2026-07-08",
+      "entryType": "dinner",
+      "title": "",
+      "text": "",
+      "recipe": {
+        "id": "demo-recipe-5",
+        "slug": "grilled-burgers",
+        "name": "Grilled burgers",
+        "description": "Flat-top beef patties for game night",
+        "imageUrl": "demo/recipes/grilled-burgers.jpg",
+        "totalTime": "40 minutes"
+      }
+    },
+    {
+      "id": "demo-meal-8",
+      "integrationId": "demo-integration-mealie",
+      "date": "2026-07-11",
+      "entryType": "dessert",
+      "title": "",
+      "text": "",
+      "recipe": {
+        "id": "demo-recipe-6",
+        "slug": "chocolate-birthday-cake",
+        "name": "Chocolate birthday cake",
+        "description": "Chocolate layer cake with drip ganache and sprinkles",
+        "imageUrl": "demo/recipes/chocolate-birthday-cake.jpg",
+        "totalTime": "1 hour 30 minutes"
+      }
+    },
+    {
+      "id": "demo-meal-9",
+      "integrationId": "demo-integration-mealie",
+      "date": "2026-07-17",
+      "entryType": "dinner",
+      "title": "",
+      "text": "",
+      "recipe": {
+        "id": "demo-recipe-7",
+        "slug": "lemon-garlic-salmon",
+        "name": "Lemon garlic salmon",
+        "description": "Roasted salmon with lemon and herbs",
+        "imageUrl": "demo/recipes/lemon-garlic-salmon.jpeg",
+        "totalTime": "30 minutes"
+      }
+    }
+  ]
+}

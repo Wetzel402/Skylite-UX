@@ -1,0 +1,42 @@
+[
+  {
+    "id": "demo-user-john",
+    "name": "John",
+    "email": "john.doe@example.com",
+    "avatar": null,
+    "color": "#0ea5e9",
+    "todoOrder": 0,
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  },
+  {
+    "id": "demo-user-jane",
+    "name": "Jane",
+    "email": "jane.doe@example.com",
+    "avatar": null,
+    "color": "#22c55e",
+    "todoOrder": 1,
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  },
+  {
+    "id": "demo-user-emma",
+    "name": "Emma",
+    "email": "emma.doe@example.com",
+    "avatar": null,
+    "color": "#a855f7",
+    "todoOrder": 2,
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  },
+  {
+    "id": "demo-user-liam",
+    "name": "Liam",
+    "email": "liam.doe@example.com",
+    "avatar": null,
+    "color": "#f97316",
+    "todoOrder": 3,
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  }
+]

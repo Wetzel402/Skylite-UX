@@ -1,0 +1,983 @@
+[
+  {
+    "id": "demo-event-jane-yoga-1",
+    "title": "Yoga",
+    "description": "Morning class",
+    "start": "2026-06-11T13:00:00.000Z",
+    "end": "2026-06-11T14:00:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Studio Five",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-book-club",
+    "title": "Book club",
+    "description": "Discussing this month's novel",
+    "start": "2026-06-12T00:00:00.000Z",
+    "end": "2026-06-12T02:00:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Harbor Cafe",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-swim-1",
+    "title": "Swim lessons",
+    "description": "Emma and Liam",
+    "start": "2026-06-13T15:00:00.000Z",
+    "end": "2026-06-13T16:00:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Community Pool",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-movie-night",
+    "title": "Family movie night",
+    "description": "Kids pick the film",
+    "start": "2026-06-14T00:00:00.000Z",
+    "end": "2026-06-14T02:00:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Home",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-tutoring-1",
+    "title": "Math tutoring",
+    "description": null,
+    "start": "2026-06-15T21:00:00.000Z",
+    "end": "2026-06-15T22:00:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Library study room",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-family-dinner-1",
+    "title": "Family dinner",
+    "description": "Taco night",
+    "start": "2026-06-15T23:00:00.000Z",
+    "end": "2026-06-16T00:30:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Home",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-soccer-1",
+    "title": "Soccer practice",
+    "description": "Bring water bottle",
+    "start": "2026-06-16T22:00:00.000Z",
+    "end": "2026-06-16T23:30:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "West Field",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-baseball-1",
+    "title": "Baseball practice",
+    "description": null,
+    "start": "2026-06-17T22:00:00.000Z",
+    "end": "2026-06-17T23:30:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Diamond 2",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" },
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+    ]
+  },
+  {
+    "id": "demo-event-parent-teacher",
+    "title": "Parent-teacher conference",
+    "description": "Emma's teacher",
+    "start": "2026-06-18T21:00:00.000Z",
+    "end": "2026-06-18T21:30:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Lincoln Elementary",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-jane-yoga-2",
+    "title": "Yoga",
+    "description": "Morning class",
+    "start": "2026-06-18T13:00:00.000Z",
+    "end": "2026-06-18T14:00:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Studio Five",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-piano-1",
+    "title": "Piano lesson",
+    "description": null,
+    "start": "2026-06-19T21:00:00.000Z",
+    "end": "2026-06-19T22:00:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Ms. Rivera studio",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-dentist",
+    "title": "Dentist",
+    "description": "Cleaning for Emma",
+    "start": "2026-06-19T15:00:00.000Z",
+    "end": "2026-06-19T16:00:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Bright Smile Dental",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-school-play",
+    "title": "School spring play",
+    "description": "Emma has a speaking part",
+    "start": "2026-06-20T00:00:00.000Z",
+    "end": "2026-06-20T02:00:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Lincoln Elementary auditorium",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-swim-2",
+    "title": "Swim lessons",
+    "description": "Emma and Liam",
+    "start": "2026-06-20T15:00:00.000Z",
+    "end": "2026-06-20T16:00:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Community Pool",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-park-day",
+    "title": "Park day",
+    "description": "Picnic and frisbee",
+    "start": "2026-06-21T00:00:00.000Z",
+    "end": "2026-06-22T00:00:00.000Z",
+    "allDay": true,
+    "color": "#22c55e",
+    "location": "Riverside Park",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-tutoring-2",
+    "title": "Math tutoring",
+    "description": null,
+    "start": "2026-06-22T21:00:00.000Z",
+    "end": "2026-06-22T22:00:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Library study room",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-soccer-2",
+    "title": "Soccer practice",
+    "description": null,
+    "start": "2026-06-23T22:00:00.000Z",
+    "end": "2026-06-23T23:30:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "West Field",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+    ]
+  },
+  {
+    "id": "demo-event-science-fair",
+    "title": "Science fair",
+    "description": "Drop off boards at 8am",
+    "start": "2026-06-24T13:00:00.000Z",
+    "end": "2026-06-24T21:00:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Lincoln Elementary gym",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-baseball-2",
+    "title": "Baseball practice",
+    "description": null,
+    "start": "2026-06-24T22:00:00.000Z",
+    "end": "2026-06-24T23:30:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Diamond 2",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-ortho",
+    "title": "Orthodontist",
+    "description": "Adjustment for Liam",
+    "start": "2026-06-25T15:00:00.000Z",
+    "end": "2026-06-25T16:00:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Smile Orthodontics",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" },
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+    ]
+  },
+  {
+    "id": "demo-event-jane-yoga-3",
+    "title": "Yoga",
+    "description": "Morning class",
+    "start": "2026-06-25T13:00:00.000Z",
+    "end": "2026-06-25T14:00:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Studio Five",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-piano-2",
+    "title": "Piano lesson",
+    "description": null,
+    "start": "2026-06-26T21:00:00.000Z",
+    "end": "2026-06-26T22:00:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Ms. Rivera studio",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" }
+    ]
+  },
+  {
+    "id": "demo-event-family-dinner-2",
+    "title": "Family dinner",
+    "description": "Pasta night before camping",
+    "start": "2026-06-26T23:00:00.000Z",
+    "end": "2026-06-27T00:30:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Home",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-camping",
+    "title": "Camping trip",
+    "description": "Pine Lake campground",
+    "start": "2026-06-27T00:00:00.000Z",
+    "end": "2026-06-29T00:00:00.000Z",
+    "allDay": true,
+    "color": "#0ea5e9",
+    "location": "Pine Lake",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-soccer-3",
+    "title": "Soccer practice",
+    "description": null,
+    "start": "2026-06-30T22:00:00.000Z",
+    "end": "2026-06-30T23:30:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "West Field",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-tutoring-3",
+    "title": "Math tutoring",
+    "description": null,
+    "start": "2026-06-29T21:00:00.000Z",
+    "end": "2026-06-29T22:00:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Library study room",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-baseball-3",
+    "title": "Baseball practice",
+    "description": null,
+    "start": "2026-07-01T22:00:00.000Z",
+    "end": "2026-07-01T23:30:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Diamond 2",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" },
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+    ]
+  },
+  {
+    "id": "demo-event-jane-yoga-4",
+    "title": "Yoga",
+    "description": "Morning class",
+    "start": "2026-07-02T13:00:00.000Z",
+    "end": "2026-07-02T14:00:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Studio Five",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-piano-3",
+    "title": "Piano lesson",
+    "description": null,
+    "start": "2026-07-03T21:00:00.000Z",
+    "end": "2026-07-03T22:00:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Ms. Rivera studio",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" }
+    ]
+  },
+  {
+    "id": "demo-event-swim-3",
+    "title": "Swim lessons",
+    "description": "Emma and Liam",
+    "start": "2026-07-04T15:00:00.000Z",
+    "end": "2026-07-04T16:00:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Community Pool",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-beach-day",
+    "title": "Beach day",
+    "description": "Pack sunscreen and towels",
+    "start": "2026-07-05T00:00:00.000Z",
+    "end": "2026-07-06T00:00:00.000Z",
+    "allDay": true,
+    "color": "#22c55e",
+    "location": "North Shore Beach",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-tutoring-4",
+    "title": "Math tutoring",
+    "description": null,
+    "start": "2026-07-06T21:00:00.000Z",
+    "end": "2026-07-06T22:00:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Library study room",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-soccer-4",
+    "title": "Soccer practice",
+    "description": null,
+    "start": "2026-07-07T22:00:00.000Z",
+    "end": "2026-07-07T23:30:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "West Field",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-baseball-4",
+    "title": "Baseball game",
+    "description": "Vs. Riverdale",
+    "start": "2026-07-08T22:00:00.000Z",
+    "end": "2026-07-09T00:00:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Diamond 1",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" },
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-jane-yoga-5",
+    "title": "Yoga",
+    "description": "Morning class",
+    "start": "2026-07-09T13:00:00.000Z",
+    "end": "2026-07-09T14:00:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Studio Five",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-piano-4",
+    "title": "Piano lesson",
+    "description": null,
+    "start": "2026-07-10T21:00:00.000Z",
+    "end": "2026-07-10T22:00:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Ms. Rivera studio",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-birthday",
+    "title": "Emma's birthday party",
+    "description": "Bowling and cake",
+    "start": "2026-07-11T18:00:00.000Z",
+    "end": "2026-07-11T21:00:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Strike Zone Bowling",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-swim-4",
+    "title": "Swim lessons",
+    "description": "Emma and Liam",
+    "start": "2026-07-11T15:00:00.000Z",
+    "end": "2026-07-11T16:00:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Community Pool",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-grandparents",
+    "title": "Dinner with grandparents",
+    "description": null,
+    "start": "2026-07-12T22:00:00.000Z",
+    "end": "2026-07-13T00:00:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Grandma's house",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-tutoring-5",
+    "title": "Math tutoring",
+    "description": null,
+    "start": "2026-07-13T21:00:00.000Z",
+    "end": "2026-07-13T22:00:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Library study room",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-soccer-5",
+    "title": "Soccer game",
+    "description": "Home game",
+    "start": "2026-07-14T22:00:00.000Z",
+    "end": "2026-07-15T00:00:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "West Field",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-baseball-5",
+    "title": "Baseball practice",
+    "description": null,
+    "start": "2026-07-15T22:00:00.000Z",
+    "end": "2026-07-15T23:30:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Diamond 2",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" },
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+    ]
+  },
+  {
+    "id": "demo-event-jane-yoga-6",
+    "title": "Yoga",
+    "description": "Morning class",
+    "start": "2026-07-16T13:00:00.000Z",
+    "end": "2026-07-16T14:00:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Studio Five",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-john-doctor",
+    "title": "Annual checkup",
+    "description": null,
+    "start": "2026-07-16T15:00:00.000Z",
+    "end": "2026-07-16T16:00:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Family Health Clinic",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+    ]
+  },
+  {
+    "id": "demo-event-emma-piano-5",
+    "title": "Piano recital",
+    "description": "Dress rehearsal at 5, recital at 6",
+    "start": "2026-07-17T22:00:00.000Z",
+    "end": "2026-07-18T00:30:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Community Arts Center",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-swim-5",
+    "title": "Swim lessons",
+    "description": "Emma and Liam",
+    "start": "2026-07-18T15:00:00.000Z",
+    "end": "2026-07-18T16:00:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Community Pool",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-museum",
+    "title": "Museum afternoon",
+    "description": "Science museum free Sunday",
+    "start": "2026-07-19T17:00:00.000Z",
+    "end": "2026-07-19T21:00:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "City Science Museum",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-liam-tutoring-6",
+    "title": "Math tutoring",
+    "description": null,
+    "start": "2026-07-20T21:00:00.000Z",
+    "end": "2026-07-20T22:00:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Library study room",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0615-john-standup",
+    "title": "Team standup",
+    "description": null,
+    "start": "2026-06-15T14:00:00.000Z",
+    "end": "2026-06-15T14:30:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Zoom",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0615-jane-groceries",
+    "title": "Grocery run",
+    "description": "Dinner ingredients",
+    "start": "2026-06-15T15:30:00.000Z",
+    "end": "2026-06-15T16:30:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Market Basket",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0615-emma-project",
+    "title": "Science fair meetup",
+    "description": "Group poster work",
+    "start": "2026-06-15T17:00:00.000Z",
+    "end": "2026-06-15T18:30:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "School library",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0615-liam-catch",
+    "title": "Catch in the yard",
+    "description": null,
+    "start": "2026-06-15T19:00:00.000Z",
+    "end": "2026-06-15T19:45:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "Home",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" },
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0615-jane-calls",
+    "title": "Volunteer call",
+    "description": "PTA planning",
+    "start": "2026-06-15T20:00:00.000Z",
+    "end": "2026-06-15T20:30:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": null,
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0615-pack-lunches",
+    "title": "Pack lunches",
+    "description": null,
+    "start": "2026-06-15T22:15:00.000Z",
+    "end": "2026-06-15T22:45:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Home",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0618-oil-change",
+    "title": "Oil change",
+    "description": null,
+    "start": "2026-06-18T14:00:00.000Z",
+    "end": "2026-06-18T15:00:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Quick Lube",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0618-bank",
+    "title": "Bank errand",
+    "description": null,
+    "start": "2026-06-18T16:00:00.000Z",
+    "end": "2026-06-18T16:30:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "First National",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0618-emma-friends",
+    "title": "Study with friends",
+    "description": null,
+    "start": "2026-06-18T17:30:00.000Z",
+    "end": "2026-06-18T19:00:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Maya's house",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0618-liam-homework",
+    "title": "Homework club",
+    "description": null,
+    "start": "2026-06-18T19:30:00.000Z",
+    "end": "2026-06-18T20:30:00.000Z",
+    "allDay": false,
+    "color": "#f97316",
+    "location": "School",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0618-family-walk",
+    "title": "Evening walk",
+    "description": null,
+    "start": "2026-06-18T23:30:00.000Z",
+    "end": "2026-06-19T00:15:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Neighborhood",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0711-cake",
+    "title": "Pick up cake",
+    "description": "Bakery order for Emma",
+    "start": "2026-07-11T14:00:00.000Z",
+    "end": "2026-07-11T14:45:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Sweet Crumb Bakery",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0711-balloons",
+    "title": "Balloon pickup",
+    "description": null,
+    "start": "2026-07-11T15:30:00.000Z",
+    "end": "2026-07-11T16:00:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Party City",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0711-decorate",
+    "title": "Decorate bowling lanes",
+    "description": null,
+    "start": "2026-07-11T16:30:00.000Z",
+    "end": "2026-07-11T17:30:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Strike Zone Bowling",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0711-photos",
+    "title": "Family photos",
+    "description": "Quick snaps before guests",
+    "start": "2026-07-11T17:30:00.000Z",
+    "end": "2026-07-11T17:50:00.000Z",
+    "allDay": false,
+    "color": "#22c55e",
+    "location": "Strike Zone Bowling",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" },
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" },
+      { "id": "demo-user-liam", "name": "Liam", "avatar": null, "color": "#f97316" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0711-gifts",
+    "title": "Open gifts",
+    "description": null,
+    "start": "2026-07-11T21:15:00.000Z",
+    "end": "2026-07-11T21:45:00.000Z",
+    "allDay": false,
+    "color": "#a855f7",
+    "location": "Strike Zone Bowling",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-emma", "name": "Emma", "avatar": null, "color": "#a855f7" }
+    ]
+  },
+  {
+    "id": "demo-event-busy-0711-cleanup",
+    "title": "Party cleanup",
+    "description": null,
+    "start": "2026-07-11T22:00:00.000Z",
+    "end": "2026-07-11T22:45:00.000Z",
+    "allDay": false,
+    "color": "#0ea5e9",
+    "location": "Strike Zone Bowling",
+    "ical_event": null,
+    "users": [
+      { "id": "demo-user-john", "name": "John", "avatar": null, "color": "#0ea5e9" },
+      { "id": "demo-user-jane", "name": "Jane", "avatar": null, "color": "#22c55e" }
+    ]
+  }
+]

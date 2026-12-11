@@ -46,7 +46,9 @@ color_scheme: dark
 
 # Auxiliary links (optional)
 aux_links:
+  Live Demo: /Skylite-UX/demo/
   GitHub: //github.com/wetzel402/Skylite-UX
+aux_links_new_tab: true
 
 # GitHub edit links
 gh_edit_link: true
