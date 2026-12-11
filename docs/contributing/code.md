@@ -134,7 +134,7 @@ How it works:
 - Fixtures live in `demo/*.json` and are loaded by `app/lib/demo.ts` (`createDemoSeed`), which shifts dates relative to “today” so the calendar stays current. Keep IDs consistent across related files (users, columns, integrations, sync payloads).
 - `demo/recipes.json` holds full meal recipes; photos live under `public/demo/recipes/` and are resolved with `app.baseURL` so GitHub Pages subpaths work.
 - `app/plugins/00.demo.client.ts` installs a `fetch` interceptor when `runtimeConfig.public.demo` is set. `app/lib/demoApi.ts` answers first-party `/api/*` CRUD (and thin integration stubs) from an in-memory store. Composables keep calling `$fetch` as usual.
-- Edits are in-memory only and reset on reload. A demo notice toast uses `DEMO_NOTICE_TITLE` / `DEMO_NOTICE_DESCRIPTION`.
+- Sample-data edits are in-memory only and reset on reload; client preferences stored in `localStorage` (color mode, font, etc.) can persist. A demo notice toast uses `DEMO_NOTICE_TITLE` / `DEMO_NOTICE_DESCRIPTION`.
 - Thin core hooks: `03.appInit.ts` prefers the visitor timezone and registers in-memory meal/shopping integration services; `04.syncManager.client.ts` seeds sync caches and skips EventSource.
 
 When changing demo sample data, edit the JSON under `demo/` and re-run `npm run demo` to verify the static build.

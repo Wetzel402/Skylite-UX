@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { createDemoSeed, ensureDemoStore } from "../../../../app/lib/demo";
+import { createDemoSeed, ensureDemoStore, setNuxtData } from "../../../../app/lib/demo";
 import { handleDemoApiRequest, isDemoApiUrl } from "../../../../app/lib/demoApi";
 import { setBrowserTimezone, setTimezoneRegistered } from "~/types/global";
+import { getIntegrationCacheKey } from "~/types/sync";
 
 describe("demoApi handlers", () => {
   beforeEach(() => {
@@ -74,6 +75,40 @@ describe("demoApi handlers", () => {
     expect((created.body as { title: string }).title).toBe("Demo meetup");
   });
 
+  it("expands weekly recurring calendar events on GET", () => {
+    const created = handleDemoApiRequest({
+      method: "POST",
+      url: "/api/calendar-events",
+      body: {
+        title: "Weekly standup",
+        start: "2026-12-10T18:00:00.000Z",
+        end: "2026-12-10T19:00:00.000Z",
+        allDay: false,
+        ical_event: {
+          uid: "demo-weekly-standup",
+          summary: "Weekly standup",
+          description: "",
+          location: "",
+          rrule: { freq: "WEEKLY", interval: 1 },
+        },
+      },
+    });
+    expect(created.status).toBe(200);
+    const masterId = (created.body as { id: string }).id;
+
+    const listed = handleDemoApiRequest({
+      method: "GET",
+      url: "/api/calendar-events?start=2026-12-01T00:00:00.000Z&end=2027-01-15T00:00:00.000Z",
+    });
+    expect(listed.status).toBe(200);
+    const occurrences = (listed.body as { id: string; start: string; title: string }[])
+      .filter(event => event.id === masterId || event.id.startsWith(`${masterId}-`));
+    expect(occurrences.length).toBeGreaterThan(1);
+    expect(occurrences.every(event => event.title === "Weekly standup")).toBe(true);
+    const starts = occurrences.map(event => String(event.start));
+    expect(new Set(starts).size).toBe(starts.length);
+  });
+
   it("updates a user name", () => {
     const users = handleDemoApiRequest({ method: "GET", url: "/api/users" });
     const userId = (users.body as { id: string }[])[0]?.id;
@@ -86,6 +121,146 @@ describe("demoApi handlers", () => {
     });
     expect(updated.status).toBe(200);
     expect((updated.body as { name: string }).name).toBe("Updated Demo User");
+  });
+
+  it("publishes updated user snapshots into the calendar integration cache", () => {
+    const store = ensureDemoStore();
+    const integrationId = "demo-integration-shifts";
+    const cacheKey = getIntegrationCacheKey("calendar", integrationId);
+    const userId = "demo-user-john";
+    const events = store.value.integrationCalendarEvents[integrationId] ?? [];
+    expect(events.some(event => event.users?.some(user => user.id === userId))).toBe(true);
+
+    setNuxtData(cacheKey, events.map(event => ({
+      ...event,
+      users: event.users?.map(user =>
+        user.id === userId
+          ? { ...user, avatar: "stale-avatar.png" }
+          : user,
+      ),
+    })));
+
+    const updated = handleDemoApiRequest({
+      method: "PUT",
+      url: `/api/users/${userId}`,
+      body: { avatar: "fresh-avatar.png" },
+    });
+    expect(updated.status).toBe(200);
+
+    const cachedAfterUpdate = useNuxtApp().payload.data[cacheKey] as {
+      users?: { id: string; avatar: string | null }[]
+    }[];
+    const updatedSnapshots = cachedAfterUpdate
+      .flatMap(event => event.users ?? [])
+      .filter(user => user.id === userId);
+    expect(updatedSnapshots.length).toBeGreaterThan(0);
+    expect(updatedSnapshots.every(user => user.avatar === "fresh-avatar.png")).toBe(true);
+    expect(
+      store.value.integrationCalendarEvents[integrationId]
+        ?.flatMap(event => event.users ?? [])
+        .filter(user => user.id === userId)
+        .every(user => user.avatar === "fresh-avatar.png"),
+    ).toBe(true);
+
+    const deleted = handleDemoApiRequest({
+      method: "DELETE",
+      url: `/api/users/${userId}`,
+    });
+    expect(deleted.status).toBe(200);
+
+    const cachedAfterDelete = useNuxtApp().payload.data[cacheKey] as {
+      users?: { id: string }[]
+    }[];
+    expect(
+      cachedAfterDelete.every(event => !(event.users ?? []).some(user => user.id === userId)),
+    ).toBe(true);
+  });
+
+  it("returns seeded Day cycle slots for rotation GET", () => {
+    const result = handleDemoApiRequest({
+      method: "GET",
+      url: "/api/integrations/demo-integration-shifts/shifts/rotations/demo-rotation-1",
+    });
+    expect(result.status).toBe(200);
+    const slots = (result.body as { slots: { id: string }[] }).slots;
+    expect(slots.map(slot => slot.id)).toEqual([
+      "demo-slot-day-1",
+      "demo-slot-day-3",
+    ]);
+  });
+
+  it("rebuilds and publishes shift calendar events after assignment delete and schedule changes", () => {
+    const store = ensureDemoStore();
+    const integrationId = "demo-integration-shifts";
+    const cacheKey = getIntegrationCacheKey("calendar", integrationId);
+    const assignmentId = "demo-assignment-1";
+
+    setNuxtData(cacheKey, store.value.integrationCalendarEvents[integrationId] ?? []);
+    expect(
+      (useNuxtApp().payload.data[cacheKey] as { id: string }[])
+        .some(event => event.id.startsWith(`shift-${assignmentId}-`)),
+    ).toBe(true);
+
+    const deleted = handleDemoApiRequest({
+      method: "DELETE",
+      url: `/api/integrations/${integrationId}/shifts/assignments/${assignmentId}`,
+    });
+    expect(deleted.status).toBe(200);
+
+    const cachedAfterDelete = useNuxtApp().payload.data[cacheKey] as { id: string }[];
+    expect(cachedAfterDelete.every(event => !event.id.startsWith(`shift-${assignmentId}-`))).toBe(true);
+    expect(
+      (store.value.integrationCalendarEvents[integrationId] ?? [])
+        .every(event => !String(event.id).startsWith(`shift-${assignmentId}-`)),
+    ).toBe(true);
+
+    const trigger = handleDemoApiRequest({
+      method: "POST",
+      url: "/api/sync/trigger",
+      body: { integrationId },
+    });
+    expect(trigger.status).toBe(200);
+    expect(trigger.body).toMatchObject({ success: true });
+    expect(useNuxtApp().payload.data[cacheKey]).toEqual(
+      store.value.integrationCalendarEvents[integrationId],
+    );
+
+    const created = handleDemoApiRequest({
+      method: "POST",
+      url: `/api/integrations/${integrationId}/shifts/rotations`,
+      body: {
+        name: "Night cycle",
+        cycleDays: 7,
+        color: "#6366f1",
+        slots: [
+          {
+            dayIndex: 0,
+            startTime: "22:00",
+            endTime: "06:00",
+            label: "Night shift",
+            order: 0,
+          },
+        ],
+        assignment: {
+          userId: "demo-user-jane",
+          startDate: "2026-12-10T00:00:00.000Z",
+          endDate: null,
+        },
+      },
+    });
+    expect(created.status).toBe(200);
+    const rotationId = (created.body as { id: string }).id;
+    const newAssignmentId = store.value.shiftsAssignments[integrationId]
+      ?.find(assignment => assignment.shiftRotationId === rotationId)
+      ?.id;
+    expect(newAssignmentId).toBeTruthy();
+
+    const cachedAfterCreate = useNuxtApp().payload.data[cacheKey] as { id: string; title: string }[];
+    expect(
+      cachedAfterCreate.some(event =>
+        event.id.startsWith(`shift-${newAssignmentId}-`) && event.title === "Night shift",
+      ),
+    ).toBe(true);
   });
 
   it("returns mealie self for connection checks", () => {

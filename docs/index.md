@@ -58,7 +58,7 @@ Skylite UX was conceived as an open source, self-hosted alternative to commercia
 
 ## Try the demo
 
-Explore a [live demo]({{ '/demo/' | relative_url }}) in your web browser. It runs entirely client-side with sample family data and no install, database, or account are required. Changes stay in memory until you reload.
+Explore a [live demo]({{ '/demo/' | relative_url }}) in your web browser. It runs entirely client-side with sample family data and no install, database, or account are required. Edits to sample data stay in memory until you reload; browser preferences like theme can persist.
 
 ## Features
 

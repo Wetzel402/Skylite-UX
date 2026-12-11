@@ -1,4 +1,4 @@
-import { differenceInCalendarDays, parseISO } from "date-fns";
+import { fromDate, parseDate, toCalendarDate } from "@internationalized/date";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createDemoSeed, getDemoCalendarEvent, resolveDemoAssetUrl, resolveEmbeddedUser } from "../../../../app/lib/demo";
@@ -187,6 +187,12 @@ describe("createDemoSeed", () => {
 
     expect(mealDate).toBe("2026-12-09");
     expect(String(park?.start)).toBe("2026-12-15T00:00:00.000Z");
-    expect(differenceInCalendarDays(parseISO(String(park?.start)), parseISO(String(mealDate)))).toBe(6);
+
+    const zone = "Pacific/Kiritimati";
+    const meal = parseDate(String(mealDate));
+    const parkDay = toCalendarDate(fromDate(new Date(String(park?.start)), zone));
+    const mealUtc = Date.UTC(meal.year, meal.month - 1, meal.day);
+    const parkUtc = Date.UTC(parkDay.year, parkDay.month - 1, parkDay.day);
+    expect(Math.round((parkUtc - mealUtc) / 86_400_000)).toBe(6);
   });
 });

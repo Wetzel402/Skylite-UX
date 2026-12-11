@@ -1,4 +1,4 @@
-import { CalendarDate, fromDate, toCalendarDate } from "@internationalized/date";
+import { CalendarDate, CalendarDateTime, fromDate, toCalendarDate } from "@internationalized/date";
 import { parseISO } from "date-fns";
 import { toRaw } from "vue";
 
@@ -25,7 +25,7 @@ import type {
   ShiftRotationItem,
 } from "~/types/integrations";
 
-import { getBrowserTimezone } from "~/types/global";
+import { DEFAULT_LOCAL_EVENT_COLOR, getBrowserTimezone } from "~/types/global";
 import { getIntegrationCacheKey } from "~/types/sync";
 import { isValidTimezone } from "~/types/ui";
 
@@ -113,10 +113,15 @@ function shiftDates<T>(value: T, dayOffset: number): T {
   return value;
 }
 
-function resolveDemoTimezone() {
+export function resolveDemoTimezone() {
   const registered = getBrowserTimezone();
   if (registered && isValidTimezone(registered))
     return registered;
+  if (import.meta.client) {
+    const visitorTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (visitorTimezone && isValidTimezone(visitorTimezone))
+      return visitorTimezone;
+  }
   try {
     const configured = useRuntimeConfig().public.tz;
     if (typeof configured === "string" && isValidTimezone(configured))
@@ -318,7 +323,7 @@ export function createDemoSeed(now = new Date()): DemoStore {
       }),
     ]),
   );
-  return {
+  const store = {
     users,
     todoColumns,
     todos,
@@ -332,6 +337,8 @@ export function createDemoSeed(now = new Date()): DemoStore {
     shiftsAssignments,
     recipes,
   };
+  rebuildDemoShiftCalendarEvents(store, now);
+  return store;
 }
 
 export function useDemoStore() {
@@ -355,14 +362,193 @@ export function setNuxtData(key: string, value: unknown) {
   }
 }
 
+export function publishDemoCalendarCaches(
+  eventsByIntegration: Record<string, CalendarEvent[]>,
+) {
+  for (const [integrationId, events] of Object.entries(eventsByIntegration))
+    setNuxtData(getIntegrationCacheKey("calendar", integrationId), events);
+}
+
+type DemoShiftSlot = {
+  id: string;
+  dayIndex: number;
+  startTime: string;
+  endTime: string;
+  label: string | null;
+  color: string | null;
+  order: number;
+};
+
+type DemoShiftRotationWithSlots = ShiftRotationItem & {
+  slots?: DemoShiftSlot[];
+};
+
+type DemoShiftsSettings = {
+  eventColor?: string;
+  user?: string[];
+  useUserColors?: boolean;
+};
+
+function parseShiftTimeOfDay(value: string) {
+  const match = value.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match)
+    return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59)
+    return null;
+  return { hour, minute };
+}
+
+function expandDemoShiftEvents(
+  state: DemoStore,
+  integration: Integration,
+  startDate: Date,
+  endDate: Date,
+  timeZone: string,
+) {
+  const settings = (integration.settings ?? null) as DemoShiftsSettings | null;
+  const eventColor = settings?.eventColor ?? DEFAULT_LOCAL_EVENT_COLOR;
+  const userIds = settings?.user;
+  const useUserColors = settings?.useUserColors ?? false;
+  const usersById = new Map(state.users.map(user => [user.id, user]));
+  const rotations = (state.shiftsRotations[integration.id] ?? []) as DemoShiftRotationWithSlots[];
+  const assignments = state.shiftsAssignments[integration.id] ?? [];
+  const events: CalendarEvent[] = [];
+  const oneDayMs = 24 * 60 * 60 * 1000;
+  const windowStart = Date.UTC(
+    startDate.getUTCFullYear(),
+    startDate.getUTCMonth(),
+    startDate.getUTCDate(),
+  );
+
+  for (const rotation of rotations) {
+    const { cycleDays } = rotation;
+    if (cycleDays < 1)
+      continue;
+    const slots = [...(rotation.slots ?? [])].sort((a, b) => a.order - b.order);
+    const rotationAssignments = assignments.filter(
+      assignment => assignment.shiftRotationId === rotation.id,
+    );
+    for (const assignment of rotationAssignments) {
+      const assignmentStartDate = new Date(assignment.startDate);
+      const assignmentStart = Date.UTC(
+        assignmentStartDate.getUTCFullYear(),
+        assignmentStartDate.getUTCMonth(),
+        assignmentStartDate.getUTCDate(),
+      );
+      const assignmentEnd = assignment.endDate
+        ? new Date(assignment.endDate).getTime()
+        : Number.POSITIVE_INFINITY;
+      const assignmentUser = assignment.userId
+        ? usersById.get(assignment.userId) ?? null
+        : null;
+      const user = assignmentUser
+        ? {
+            id: assignmentUser.id,
+            name: assignmentUser.name,
+            avatar: assignmentUser.avatar ?? null,
+            color: assignmentUser.color ?? null,
+          }
+        : assignment.user;
+
+      for (let t = windowStart; t <= endDate.getTime(); t += oneDayMs) {
+        const d = new Date(t);
+        if (t < assignmentStart || t > assignmentEnd)
+          continue;
+
+        const daysSince = Math.floor((t - assignmentStart) / oneDayMs);
+        const dayIndex = daysSince % cycleDays;
+        const slotsForDay = slots.filter(slot => slot.dayIndex === dayIndex);
+
+        for (const slot of slotsForDay) {
+          const startTime = parseShiftTimeOfDay(slot.startTime);
+          const endTime = parseShiftTimeOfDay(slot.endTime);
+          if (!startTime || !endTime)
+            continue;
+          const isOvernight = endTime.hour * 60 + endTime.minute <= startTime.hour * 60 + startTime.minute;
+          const localStart = new CalendarDateTime(
+            d.getUTCFullYear(),
+            d.getUTCMonth() + 1,
+            d.getUTCDate(),
+            startTime.hour,
+            startTime.minute,
+          );
+          const localEnd = localStart
+            .set({ hour: endTime.hour, minute: endTime.minute })
+            .add({ days: isOvernight ? 1 : 0 });
+          const start = localStart.toDate(timeZone);
+          const end = localEnd.toDate(timeZone);
+          const title = slot.label?.trim() || rotation.name;
+          const users = useUserColors && user
+            ? [{ id: user.id, name: user.name, avatar: user.avatar, color: user.color }]
+            : undefined;
+          const color = useUserColors && user?.color
+            ? user.color
+            : (slot.color ?? rotation.color ?? eventColor);
+
+          events.push({
+            id: `shift-${assignment.id}-${slot.id}-${d.getTime()}`,
+            title,
+            description: rotation.name,
+            start,
+            end,
+            allDay: false,
+            color: color ?? eventColor,
+            integrationId: integration.id,
+            users,
+          });
+        }
+      }
+    }
+  }
+
+  if (userIds?.length && !useUserColors) {
+    const users = userIds
+      .map(id => usersById.get(id))
+      .filter((user): user is User => Boolean(user))
+      .map(user => ({
+        id: user.id,
+        name: user.name,
+        avatar: user.avatar ?? null,
+        color: user.color ?? null,
+      }));
+    for (const event of events)
+      event.users = users;
+  }
+
+  return events.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+}
+
+export function rebuildDemoShiftCalendarEvents(state: DemoStore, now = new Date()) {
+  const timeZone = resolveDemoTimezone();
+  const startDate = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
+  const endDate = new Date(now.getFullYear() + 2, now.getMonth(), now.getDate());
+
+  for (const integration of state.integrations) {
+    if (!integration.enabled)
+      continue;
+    if (integration.service !== "shifts")
+      continue;
+    if (!integration.types.includes("calendar"))
+      continue;
+    state.integrationCalendarEvents[integration.id] = expandDemoShiftEvents(
+      state,
+      integration,
+      startDate,
+      endDate,
+      timeZone,
+    );
+  }
+}
+
 export function seedDemoIntegrationCaches() {
   const store = ensureDemoStore();
   for (const [integrationId, meals] of Object.entries(store.value.integrationMealPlans))
     setNuxtData(getIntegrationCacheKey("meal", integrationId), meals);
   for (const [integrationId, lists] of Object.entries(store.value.integrationShoppingLists))
     setNuxtData(getIntegrationCacheKey("shopping", integrationId), lists);
-  for (const [integrationId, events] of Object.entries(store.value.integrationCalendarEvents))
-    setNuxtData(getIntegrationCacheKey("calendar", integrationId), events);
+  publishDemoCalendarCaches(store.value.integrationCalendarEvents);
 }
 
 export function getDemoRecipe(slugOrId: string) {

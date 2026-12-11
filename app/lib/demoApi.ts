@@ -15,11 +15,14 @@ import {
   createDemoSeed,
   ensureDemoStore,
   nextOrder,
+  publishDemoCalendarCaches,
+  rebuildDemoShiftCalendarEvents,
+  resolveDemoTimezone,
   resolveEmbeddedUsers,
 } from "~/lib/demo";
 import { getBaseCalendarEventId } from "~/types/calendar";
 
-import { calculateNextDueDate } from "../../server/utils/rrule";
+import { calculateNextDueDate, expandRecurringEvents, getCalendarSyncWindow } from "../../server/utils/rrule";
 import { sanitizeIntegration } from "../../server/utils/sanitizeIntegration";
 
 export type DemoApiRequest = {
@@ -191,10 +194,6 @@ function compareTodo(a: TodoWithUser, b: TodoWithUser) {
     return Number(Boolean(a.completed)) - Number(Boolean(b.completed));
   }
   return compareOrder(a, b);
-}
-
-function compareDateAsc(a: { start?: unknown }, b: { start?: unknown }) {
-  return new Date(String(a.start)).getTime() - new Date(String(b.start)).getTime();
 }
 
 function compareDateDesc(a: { createdAt?: unknown }, b: { createdAt?: unknown }) {
@@ -438,21 +437,12 @@ function syncState(state: DemoStore) {
     ...event,
     users: toResolvedEventUsers(event.users, usersById),
   })) as CalendarEvent[];
-  state.integrationCalendarEvents = Object.fromEntries(
-    Object.entries(state.integrationCalendarEvents).map(([integrationId, events]) => [
-      integrationId,
-      events.map(event => ({
-        ...event,
-        users: toResolvedEventUsers(event.users, usersById),
-      })),
-    ]),
-  );
   state.shiftsRotations = Object.fromEntries(
     Object.entries(state.shiftsRotations).map(([integrationId, rawRotations]) => {
       const rotations = rawRotations as unknown as DemoShiftRotation[];
       return [
         integrationId,
-        rotations.map(rotation => shiftRotationResponse(state, integrationId, rotation) as unknown as ShiftRotationItem),
+        rotations.map(rotation => shiftRotationResponse(state, integrationId, rotation, true) as unknown as ShiftRotationItem),
       ];
     }),
   );
@@ -462,35 +452,23 @@ function syncState(state: DemoStore) {
       assignments.map(assignment => shiftAssignmentResponse(state, integrationId, assignment)),
     ]),
   );
+  rebuildDemoShiftCalendarEvents(state);
+  state.integrationCalendarEvents = Object.fromEntries(
+    Object.entries(state.integrationCalendarEvents).map(([integrationId, events]) => [
+      integrationId,
+      events.map(event => ({
+        ...event,
+        users: toResolvedEventUsers(event.users, usersById),
+      })),
+    ]),
+  );
+  publishDemoCalendarCaches(state.integrationCalendarEvents);
 }
 
 function findRecurringSeriesStart(state: DemoStore, recurringGroupId: string) {
   return state.todos
     .filter(todo => todo.recurringGroupId === recurringGroupId && todo.dueDate)
     .sort((a, b) => new Date(String(a.createdAt)).getTime() - new Date(String(b.createdAt)).getTime())[0] ?? null;
-}
-
-function filterEventsByRange(
-  events: CalendarEvent[],
-  start: string | null,
-  end: string | null,
-) {
-  const startDate = toDate(start);
-  const endDate = toDate(end);
-  if (!startDate && !endDate) {
-    return events;
-  }
-  return events.filter((event) => {
-    const eventStart = new Date(String(event.start));
-    const eventEnd = new Date(String(event.end));
-    if (startDate && eventEnd < startDate) {
-      return false;
-    }
-    if (endDate && eventStart > endDate) {
-      return false;
-    }
-    return true;
-  });
 }
 
 function removeUserFromSettings(settings: unknown, userId: string) {
@@ -1478,12 +1456,22 @@ export function handleDemoApiRequest(request: DemoApiRequest): DemoApiResult {
   }
 
   if (path === "/api/calendar-events" && method === "GET") {
-    const events = filterEventsByRange(
-      [...state.calendarEvents].sort(compareDateAsc),
-      url.searchParams.get("start"),
-      url.searchParams.get("end"),
+    const syncWindow = getCalendarSyncWindow();
+    const startParam = url.searchParams.get("start");
+    const endParam = url.searchParams.get("end");
+    const startDate = startParam ? new Date(startParam) : syncWindow.start;
+    const endDate = endParam ? new Date(endParam) : syncWindow.end;
+    const expandedEvents = expandRecurringEvents(
+      [...state.calendarEvents],
+      startDate,
+      endDate,
+      resolveDemoTimezone(),
     );
-    return ok(events);
+    return ok(
+      expandedEvents.sort((a, b) =>
+        new Date(String(a.start)).getTime() - new Date(String(b.start)).getTime(),
+      ),
+    );
   }
 
   if (path === "/api/calendar-events" && method === "POST") {
