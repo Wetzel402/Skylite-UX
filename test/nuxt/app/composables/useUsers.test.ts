@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { mockNuxtImport } from "@nuxt/test-utils/runtime";
+import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 
 import type { User, UserWithOrder } from "~/types/database";
 
@@ -223,4 +223,20 @@ describe("useUsers", () => {
     });
   });
 
+  describe("deleteUser", () => {
+    it("refreshes users, todo columns, and integrations after deleting a user", async () => {
+      const cleanup = registerEndpoint("/api/users/user-1", {
+        method: "DELETE",
+        handler: () => ({ success: true }),
+      });
+
+      const { deleteUser } = useUsers();
+      await deleteUser("user-1");
+      expect(mockRefreshNuxtData).toHaveBeenCalledWith("users");
+      expect(mockRefreshNuxtData).toHaveBeenCalledWith("todo-columns");
+      expect(mockRefreshNuxtData).toHaveBeenCalledWith("integrations");
+
+      cleanup();
+    });
+  });
 });

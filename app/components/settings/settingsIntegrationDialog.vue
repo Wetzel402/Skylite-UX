@@ -24,6 +24,8 @@ import {
   writePendingOAuthIntegrationId,
 } from "~/types/integrations";
 
+import { filterExistingUserIds } from "../../../server/utils/sanitizeIntegration";
+
 const props = defineProps<{
   integration: Integration | null;
   isOpen: boolean;
@@ -41,6 +43,7 @@ const emit = defineEmits<{
 
 const { isWideLandscape, dialogPanelClass, dialogBarClass } = useAppLayout();
 const { users, fetchUsers } = useUsers();
+const { data: usersData } = useNuxtData<unknown[]>("users");
 
 const [DefineServiceIcon, ReuseServiceIcon] = createReusableTemplate<{ icon: string; label: string; sizeClass: string }>();
 const INTEGRATION_COLUMN_FIELDS = ["apiKey", "baseUrl"];
@@ -166,6 +169,20 @@ watch(
     }
   },
   { immediate: true },
+);
+
+watch(
+  [() => settingsData.value.user, usersData],
+  () => {
+    const selected = settingsData.value.user;
+    if (!Array.isArray(usersData.value) || !Array.isArray(selected))
+      return;
+    const existingUserIds = new Set(users.value.map(user => user.id));
+    const existing = filterExistingUserIds(selected, existingUserIds);
+    if (existing.length !== selected.length)
+      settingsData.value.user = existing;
+  },
+  { deep: true, immediate: true },
 );
 
 watch(

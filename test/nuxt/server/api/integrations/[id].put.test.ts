@@ -1,6 +1,7 @@
 import { createMockH3Event } from "~~/test/nuxt/mocks/h3Event";
 import { createIntegration } from "~~/test/nuxt/mocks/integration";
 import { useH3TestUtils } from "~~/test/nuxt/setup";
+import type { JsonObject } from "type-fest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import prisma from "~/lib/__mocks__/prisma";
@@ -515,6 +516,72 @@ describe("pUT /api/integrations/[id]", () => {
         where: { id: "integration-1" },
         data: expect.objectContaining({ baseUrl: "https://example.com/cal.ics" }),
       });
+    });
+  });
+});
+
+describe("pUT /api/integrations/[id] deleted user cleanup", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    integrationRegistry.clear();
+  });
+
+  function mockIntegration(settings: JsonObject) {
+    const integration = createIntegration({ settings });
+    prisma.integration.findUnique.mockResolvedValue(integration as Awaited<ReturnType<typeof prisma.integration.findUnique>>);
+    prisma.integration.update.mockImplementation((async (args: { data: Record<string, unknown> }) => ({
+      ...integration,
+      ...args.data,
+    })) as never);
+  }
+
+  it("strips deleted user IDs from settings.user and settings.calendars[].user", async () => {
+    mockIntegration({ user: ["ghost"] });
+    prisma.user.findMany.mockResolvedValue([{ id: "user-2" }] as never);
+
+    await handler(createMockH3Event({
+      method: "PUT",
+      params: { id: "integration-1" },
+      body: {
+        settings: {
+          user: ["ghost", "user-2"],
+          calendars: [
+            { id: "cal-1", user: ["ghost"], useUserColors: true },
+            { id: "cal-2", user: ["user-2"], useUserColors: true },
+          ],
+        },
+      },
+    }));
+
+    expect(prisma.integration.update).toHaveBeenCalledWith({
+      where: { id: "integration-1" },
+      data: expect.objectContaining({
+        settings: {
+          user: ["user-2"],
+          calendars: [
+            { id: "cal-1", user: [], useUserColors: false },
+            { id: "cal-2", user: ["user-2"], useUserColors: true },
+          ],
+        },
+      }),
+    });
+  });
+
+  it("keeps settings unchanged when every referenced user exists", async () => {
+    mockIntegration({});
+    prisma.user.findMany.mockResolvedValue([{ id: "user-1" }] as never);
+
+    await handler(createMockH3Event({
+      method: "PUT",
+      params: { id: "integration-1" },
+      body: { settings: { user: ["user-1"], useUserColors: true } },
+    }));
+
+    expect(prisma.integration.update).toHaveBeenCalledWith({
+      where: { id: "integration-1" },
+      data: expect.objectContaining({
+        settings: { user: ["user-1"], useUserColors: true },
+      }),
     });
   });
 });

@@ -22,6 +22,7 @@ import {
   integrationRegistry,
 } from "../../app/types/integrations";
 import { getSyncIntervalKey } from "../../app/types/sync";
+import { removeMissingUsersFromSettings } from "../utils/sanitizeIntegration";
 
 type SetupIntegrationSyncResult = "ready" | "superseded" | "skipped_reauth";
 
@@ -521,6 +522,27 @@ export const syncManager = {
   getSyncIntervals: () => syncIntervals,
 };
 
+export async function cleanUpPhantomUserReferences(): Promise<number> {
+  const [users, integrations] = await Promise.all([
+    prisma.user.findMany({ select: { id: true } }),
+    prisma.integration.findMany({ select: { id: true, settings: true } }),
+  ]);
+  const existingUserIds = new Set(users.map(user => user.id));
+
+  let updated = 0;
+  for (const integration of integrations) {
+    const settings = removeMissingUsersFromSettings(integration.settings, existingUserIds);
+    if (!settings)
+      continue;
+    await prisma.integration.update({
+      where: { id: integration.id },
+      data: { settings },
+    });
+    updated++;
+  }
+  return updated;
+}
+
 export default defineNitroPlugin(async (nitroApp) => {
   const runtimeConfig = useRuntimeConfig();
   if (runtimeConfig.public.demo) {
@@ -529,6 +551,18 @@ export default defineNitroPlugin(async (nitroApp) => {
   }
 
   consola.start("Sync Manager: Initializing...");
+
+  try {
+    const updated = await cleanUpPhantomUserReferences();
+    if (updated > 0) {
+      consola.info(
+        `Sync Manager: Removed deleted user references from ${updated} integration(s)`,
+      );
+    }
+  }
+  catch (error) {
+    consola.error("Sync Manager: Failed to clean phantom user references:", error);
+  }
 
   bootstrapIntegrationRegistry();
   consola.debug(`Sync Manager: Registered ${integrationRegistry.size} integration providers for server-side sync`);

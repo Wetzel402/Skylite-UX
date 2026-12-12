@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { preserveServerOnlySettings, sanitizeIntegration, sanitizeSettings } from "../../../../server/utils/sanitizeIntegration";
+import {
+  filterExistingUserIds,
+  preserveServerOnlySettings,
+  removeMissingUsersFromSettings,
+  removeUserFromSettings,
+  sanitizeIntegration,
+  sanitizeSettings,
+} from "../../../../server/utils/sanitizeIntegration";
 
 import type { Integration } from "@prisma/client";
 
@@ -153,6 +160,89 @@ describe("sanitizeIntegration", () => {
       const sanitized = sanitizeIntegration(integration);
 
       expect(sanitized.settings).toBe(null);
+    });
+  });
+
+  describe("removeUserFromSettings", () => {
+    it("removes the user from top-level and calendar user lists", () => {
+      const settings = {
+        user: ["user-1", "user-2"],
+        calendars: [
+          { id: "cal-1", user: ["user-1"], useUserColors: true },
+          { id: "cal-2", user: ["user-2"], useUserColors: true },
+        ],
+      };
+
+      expect(removeUserFromSettings(settings, "user-1")).toEqual({
+        user: ["user-2"],
+        calendars: [
+          { id: "cal-1", user: [], useUserColors: false },
+          { id: "cal-2", user: ["user-2"], useUserColors: true },
+        ],
+      });
+    });
+
+    it("returns null when the user is not referenced", () => {
+      expect(removeUserFromSettings({ user: ["user-2"] }, "user-1")).toBeNull();
+      expect(removeUserFromSettings(null, "user-1")).toBeNull();
+    });
+  });
+
+  describe("removeMissingUsersFromSettings", () => {
+    it("removes user IDs that no longer exist", () => {
+      const settings = {
+        eventColor: "#aaa",
+        user: ["ghost", "user-2"],
+        useUserColors: true,
+        calendars: [
+          { id: "cal-1", user: ["ghost"], useUserColors: true },
+          { id: "cal-2", user: ["user-2", "ghost"], useUserColors: true },
+        ],
+      };
+
+      expect(removeMissingUsersFromSettings(settings, new Set(["user-2"]))).toEqual({
+        eventColor: "#aaa",
+        user: ["user-2"],
+        useUserColors: true,
+        calendars: [
+          { id: "cal-1", user: [], useUserColors: false },
+          { id: "cal-2", user: ["user-2"], useUserColors: true },
+        ],
+      });
+    });
+
+    it("returns null when all referenced users exist", () => {
+      const settings = { user: ["user-1"], calendars: [{ id: "cal-1", user: ["user-2"] }] };
+      expect(removeMissingUsersFromSettings(settings, new Set(["user-1", "user-2"]))).toBeNull();
+    });
+
+    it("removes every user ID when no users exist", () => {
+      expect(removeMissingUsersFromSettings({ user: ["ghost"] }, new Set())).toEqual({
+        user: [],
+        useUserColors: false,
+      });
+    });
+
+    it("ignores settings that are not objects and user values that are not arrays", () => {
+      expect(removeMissingUsersFromSettings(null, new Set())).toBeNull();
+      expect(removeMissingUsersFromSettings(["user-1"], new Set())).toBeNull();
+      expect(removeMissingUsersFromSettings({ user: "ghost" }, new Set())).toBeNull();
+    });
+
+    it("is idempotent", () => {
+      const cleaned = removeMissingUsersFromSettings({ user: ["ghost"] }, new Set());
+      expect(cleaned).not.toBeNull();
+      expect(removeMissingUsersFromSettings(cleaned, new Set())).toBeNull();
+    });
+  });
+
+  describe("filterExistingUserIds", () => {
+    it("keeps only existing user IDs", () => {
+      expect(filterExistingUserIds(["ghost", "user-1"], new Set(["user-1"]))).toEqual(["user-1"]);
+    });
+
+    it("returns non-array values unchanged", () => {
+      expect(filterExistingUserIds(undefined, new Set(["user-1"]))).toBeUndefined();
     });
   });
 });

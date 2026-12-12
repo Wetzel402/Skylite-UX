@@ -122,6 +122,7 @@ export function useUsers() {
 
       await refreshNuxtData("users");
       await refreshNuxtData("todo-columns");
+      await refreshNuxtData("integrations");
 
       return true;
     }
