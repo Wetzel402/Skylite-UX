@@ -11,6 +11,11 @@ import type {
 } from "~/types/database";
 import type { IntegrationService } from "~/types/integrations";
 
+import {
+  demoIntegrationUsesFakeService,
+  isDemoMode,
+  registerDemoIntegrationServices,
+} from "~/lib/demo";
 import { setBrowserTimezone, setTimezoneRegistered } from "~/types/global";
 import {
   bootstrapIntegrationRegistry,
@@ -70,7 +75,13 @@ export default defineNuxtPlugin(async () => {
   consola.start("AppInit: Starting up...");
 
   const config = useRuntimeConfig();
-  const browserTimezone = config.public.tz;
+  const configuredTimezone = typeof config.public.tz === "string" ? config.public.tz : "";
+  const visitorTimezone = import.meta.client
+    ? Intl.DateTimeFormat().resolvedOptions().timeZone
+    : undefined;
+  const browserTimezone = isDemoMode() && visitorTimezone && isValidTimezone(visitorTimezone)
+    ? visitorTimezone
+    : configuredTimezone;
 
   if (browserTimezone && isValidTimezone(browserTimezone)) {
     consola.debug(
@@ -161,8 +172,18 @@ export default defineNuxtPlugin(async () => {
 
     consola.debug("AppInit: Local data loaded successfully");
 
-    if (import.meta.client && integrationsResult.data.value)
-      void startClientIntegrationServices(integrationsResult.data.value);
+    if (import.meta.client && integrationsResult.data.value) {
+      if (isDemoMode()) {
+        registerDemoIntegrationServices(integrationServices);
+        const liveIntegrations = integrationsResult.data.value.filter(
+          integration => !demoIntegrationUsesFakeService(integration),
+        );
+        void startClientIntegrationServices(liveIntegrations);
+      }
+      else {
+        void startClientIntegrationServices(integrationsResult.data.value);
+      }
+    }
   }
   catch (error) {
     consola.error("AppInit: Error pre-loading data:", error);

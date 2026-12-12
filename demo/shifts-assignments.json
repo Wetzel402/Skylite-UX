@@ -1,0 +1,23 @@
+{
+  "demo-integration-shifts": [
+    {
+      "id": "demo-assignment-1",
+      "userId": "demo-user-john",
+      "shiftRotationId": "demo-rotation-1",
+      "startDate": "2026-06-08",
+      "endDate": null,
+      "user": {
+        "id": "demo-user-john",
+        "name": "John",
+        "avatar": null,
+        "color": "#0ea5e9"
+      },
+      "shiftRotation": {
+        "id": "demo-rotation-1",
+        "name": "Day cycle",
+        "cycleDays": 7,
+        "color": "#f59e0b"
+      }
+    }
+  ]
+}

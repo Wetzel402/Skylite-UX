@@ -46,6 +46,20 @@ describe("03.appInit plugin", () => {
 
   it("registers the configured timezone without fetching VTIMEZONE data", () => {
     const configuredTz = useRuntimeConfig().public.tz as string | undefined;
+    if (useRuntimeConfig().public.demo) {
+      const visitorTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const expected = visitorTimezone && isValidTimezone(visitorTimezone)
+        ? visitorTimezone
+        : configuredTz;
+      if (expected && isValidTimezone(expected)) {
+        expect(isTimezoneRegistered()).toBe(true);
+        expect(getBrowserTimezone()).toBe(expected);
+      }
+      else {
+        expect(isTimezoneRegistered()).toBe(false);
+      }
+      return;
+    }
     if (configuredTz && isValidTimezone(configuredTz)) {
       expect(isTimezoneRegistered()).toBe(true);
       expect(getBrowserTimezone()).toBe(configuredTz);

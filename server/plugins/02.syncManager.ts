@@ -522,6 +522,12 @@ export const syncManager = {
 };
 
 export default defineNitroPlugin(async (nitroApp) => {
+  const runtimeConfig = useRuntimeConfig();
+  if (runtimeConfig.public.demo) {
+    consola.debug("Sync Manager: Skipping initialization in demo mode");
+    return;
+  }
+
   consola.start("Sync Manager: Initializing...");
 
   bootstrapIntegrationRegistry();

@@ -1,0 +1,83 @@
+[
+  {
+    "id": "demo-column-john",
+    "name": "John",
+    "order": 0,
+    "isDefault": true,
+    "userId": "demo-user-john",
+    "user": {
+      "id": "demo-user-john",
+      "name": "John",
+      "avatar": null
+    },
+    "_count": {
+      "todos": 2
+    },
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  },
+  {
+    "id": "demo-column-jane",
+    "name": "Jane",
+    "order": 1,
+    "isDefault": true,
+    "userId": "demo-user-jane",
+    "user": {
+      "id": "demo-user-jane",
+      "name": "Jane",
+      "avatar": null
+    },
+    "_count": {
+      "todos": 2
+    },
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  },
+  {
+    "id": "demo-column-emma",
+    "name": "Emma",
+    "order": 2,
+    "isDefault": true,
+    "userId": "demo-user-emma",
+    "user": {
+      "id": "demo-user-emma",
+      "name": "Emma",
+      "avatar": null
+    },
+    "_count": {
+      "todos": 2
+    },
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  },
+  {
+    "id": "demo-column-liam",
+    "name": "Liam",
+    "order": 3,
+    "isDefault": true,
+    "userId": "demo-user-liam",
+    "user": {
+      "id": "demo-user-liam",
+      "name": "Liam",
+      "avatar": null
+    },
+    "_count": {
+      "todos": 2
+    },
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  },
+  {
+    "id": "demo-column-shared",
+    "name": "Family",
+    "order": 4,
+    "isDefault": false,
+    "userId": null,
+    "user": null,
+    "_count": {
+      "todos": 3
+    },
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  }
+]

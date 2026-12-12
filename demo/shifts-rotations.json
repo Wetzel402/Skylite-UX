@@ -1,0 +1,35 @@
+{
+  "demo-integration-shifts": [
+    {
+      "id": "demo-rotation-1",
+      "name": "Day cycle",
+      "cycleDays": 7,
+      "color": "#f59e0b",
+      "order": 0,
+      "slots": [
+        {
+          "id": "demo-slot-day-1",
+          "dayIndex": 1,
+          "startTime": "08:00",
+          "endTime": "16:00",
+          "label": "Day shift",
+          "color": null,
+          "order": 0
+        },
+        {
+          "id": "demo-slot-day-3",
+          "dayIndex": 3,
+          "startTime": "08:00",
+          "endTime": "16:00",
+          "label": "Day shift",
+          "color": null,
+          "order": 1
+        }
+      ],
+      "_count": {
+        "slots": 2,
+        "assignments": 1
+      }
+    }
+  ]
+}

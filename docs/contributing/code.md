@@ -41,6 +41,9 @@ npm run dev
 - `DATABASE_URL` (production only) - PostgreSQL connection string format: `postgresql://user:password@host:port/database`. In development, this is handled automatically by the dev container.
 - `NUXT_PUBLIC_TZ` (optional) - Timezone. Default: `America/Chicago` Examples: `America/Chicago`, `Europe/London`, `Asia/Tokyo`
 - `NUXT_PUBLIC_LOG_LEVEL` (optional) - Logging level. Default: `info` Options: `debug`, `info`, `warn`, `error`, `verbose`
+- `NUXT_PUBLIC_DEMO` (demo builds only) - Set to `true` to build the static demo SPA (`ssr: false`, in-browser `/api/*` mock, no Postgres). Used by `npm run demo` and the GitHub Pages workflow.
+- `NUXT_APP_BASE_URL` (demo builds only) - App base path for the static demo. Local `npm run demo` uses `/`; GitHub Pages uses `/Skylite-UX/demo/`.
+- `PAGES_BASE_PATH` (Pages assembly only) - Docs/site base path passed to `scripts/buildPages.js`. Unset defaults to `/Skylite-UX`; an empty value means site root (`/`). CI sets this from `actions/configure-pages`.
 
 **Note:** For production deployments, these environment variables must be set in your Docker Compose file or deployment configuration. See the [Docker installation]({{ '/installation/docker/' | relative_url }}) for production setup examples.
 
@@ -59,17 +62,19 @@ Skylite-UX/
 │   │   └── todos/              # Todo list components
 │   ├── composables/            # Vue composables
 │   ├── integrations/           # Client-side integration configuration and service implementations (iCal, Mealie, etc.)
-│   ├── lib/                    # Library configuration files and singleton instances (e.g., Prisma client)
+│   ├── lib/                    # Library helpers (Prisma client, demo seed/store, demo API handlers)
 │   ├── pages/                  # Application pages (auto-routed)
-│   ├── plugins/                # Nuxt plugins
+│   ├── plugins/                # Nuxt plugins (includes 00.demo.client for the static demo)
 │   ├── types/                  # TypeScript type definitions
 │   ├── app.config.ts           # App configuration
 │   └── app.vue                 # Root Vue component
+├── demo/                       # JSON fixtures for the static GitHub Pages demo
 ├── docs/                       # Github Docs page with detailed documentation
 ├── prisma/                     # Database schema and migrations
 │   ├── migrations/             # Database migration files
 │   └── schema.prisma           # Prisma schema definition
-├── public/                     # Public static assets
+├── public/                     # Public static assets (includes public/demo/recipes/)
+├── scripts/                    # Build helpers (e.g. buildPages.js for docs + demo)
 ├── server/                     # Server-side code
 │   ├── api/                    # API endpoints
 │   │   ├── calendar-events     # Calendar event CRUD API endpoints
@@ -113,6 +118,34 @@ Skylite UX uses Nuxt's file-based API routing system. API endpoints are automati
 - Endpoints use RESTful conventions: GET for read operations, POST for create/update operations
 - API routes are auto-generated from files in `server/api/`
 - See the [Project Structure](#project-structure) section above for the exact location of each endpoint group
+
+## Static demo
+
+The GitHub Pages site ships a client-only demo SPA under `/demo/` so visitors can try the UI without a backend. Locally:
+
+```bash
+npm run demo
+```
+
+Sets `NUXT_PUBLIC_DEMO=true`, runs `nuxt generate` (SPA, `ssr: false`), then serves `.output/public` with a static file server (SPA fallback). Open `http://localhost:3000`.
+
+How it works:
+
+- Fixtures live in `demo/*.json` and are loaded by `app/lib/demo.ts` (`createDemoSeed`), which shifts dates relative to “today” so the calendar stays current. Keep IDs consistent across related files (users, columns, integrations, sync payloads).
+- `demo/recipes.json` holds full meal recipes; photos live under `public/demo/recipes/` and are resolved with `app.baseURL` so GitHub Pages subpaths work.
+- `app/plugins/00.demo.client.ts` installs a `fetch` interceptor when `runtimeConfig.public.demo` is set. `app/lib/demoApi.ts` answers first-party `/api/*` CRUD (and thin integration stubs) from an in-memory store. Composables keep calling `$fetch` as usual.
+- Sample-data edits are in-memory only and reset on reload; client preferences stored in `localStorage` (color mode, font, etc.) can persist. A demo notice toast uses `DEMO_NOTICE_TITLE` / `DEMO_NOTICE_DESCRIPTION`.
+- Thin core hooks: `03.appInit.ts` prefers the visitor timezone and registers in-memory meal/shopping integration services; `04.syncManager.client.ts` seeds sync caches and skips EventSource.
+
+When changing demo sample data, edit the JSON under `demo/` and re-run `npm run demo` to verify the static build.
+
+To preview docs and the demo together with the same `/Skylite-UX/` and `/Skylite-UX/demo/` paths as GitHub Pages:
+
+```bash
+npm run pages
+```
+
+That assembles both into `.pages-preview/`. CI does the same assembly in [`.github/workflows/github_pages.yaml`](https://github.com/wetzel402/Skylite-UX/blob/main/.github/workflows/github_pages.yaml) before deploying. Use `npm run pages:build` to rebuild the artifact without starting the server.
 
 ## Development Workflow
 

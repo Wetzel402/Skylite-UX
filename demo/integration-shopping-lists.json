@@ -1,0 +1,61 @@
+{
+  "demo-integration-mealie": [
+    {
+      "id": "demo-mealie-list-1",
+      "name": "Mealie",
+      "order": 0,
+      "createdAt": "2026-06-01T12:00:00.000Z",
+      "updatedAt": "2026-06-15T12:00:00.000Z",
+      "source": "integration",
+      "integrationId": "demo-integration-mealie",
+      "integrationName": "Mealie",
+      "items": [
+        {
+          "id": "demo-mealie-item-1",
+          "name": "Chicken thighs",
+          "quantity": 2,
+          "unit": "lb",
+          "checked": false,
+          "notes": null,
+          "order": 0,
+          "label": "Meat",
+          "food": "Chicken thighs",
+          "source": "integration",
+          "integrationId": "demo-integration-mealie",
+          "shoppingListId": "demo-mealie-list-1"
+        },
+        {
+          "id": "demo-mealie-item-2",
+          "name": "Bell peppers",
+          "quantity": 2,
+          "unit": null,
+          "checked": false,
+          "notes": null,
+          "order": 1,
+          "label": "Produce",
+          "food": "Bell peppers",
+          "source": "integration",
+          "integrationId": "demo-integration-mealie",
+          "shoppingListId": "demo-mealie-list-1"
+        },
+        {
+          "id": "demo-mealie-item-3",
+          "name": "Yellow onion",
+          "quantity": 1,
+          "unit": null,
+          "checked": true,
+          "notes": null,
+          "order": 2,
+          "label": "Produce",
+          "food": "Yellow onion",
+          "source": "integration",
+          "integrationId": "demo-integration-mealie",
+          "shoppingListId": "demo-mealie-list-1"
+        }
+      ],
+      "_count": {
+        "items": 3
+      }
+    }
+  ]
+}

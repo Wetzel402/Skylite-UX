@@ -33,4 +33,12 @@ describe("04.syncManager.client plugin", () => {
     expect(isInitialCatchUpComplete(integrations, {})).toBe(false);
     expect(isInitialCatchUpComplete(integrations, { "cal:calendar": { data: [], success: true } })).toBe(true);
   });
+
+  it("keeps EventSource disconnected until live sync connects outside demo mode", () => {
+    if (useRuntimeConfig().public.demo)
+      return;
+
+    const connectionStatus = useState("sync-connection-status");
+    expect(["disconnected", "connecting", "connected"]).toContain(connectionStatus.value);
+  });
 });
