@@ -17,34 +17,39 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./docs
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
 
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26.x
+          cache: npm
+
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.1'
+          ruby-version: "3.1"
+          bundler-cache: true
+          working-directory: docs
 
-      - name: Install dependencies
-        run: bundle install
+      - name: Install npm dependencies
+        run: npm ci
 
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v5
 
-      - name: Build with Jekyll
-        run: bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"
+      - name: Build docs and demo
+        run: node scripts/buildPages.js
         env:
-          JEKYLL_ENV: production
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
       - name: Upload Artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: ./docs/_site
+          path: .pages-preview${{ steps.pages.outputs.base_path }}
 
   deploy:
     runs-on: ubuntu-latest

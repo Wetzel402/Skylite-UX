@@ -1,0 +1,49 @@
+[
+  {
+    "id": "demo-integration-ical",
+    "name": "Community Calendar",
+    "types": ["calendar"],
+    "service": "iCal",
+    "apiKey": null,
+    "baseUrl": "https://example.com/community.ics",
+    "icon": null,
+    "enabled": true,
+    "settings": {
+      "eventColor": "#06b6d4",
+      "user": ["demo-user-jane"],
+      "useUserColors": false
+    },
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  },
+  {
+    "id": "demo-integration-shifts",
+    "name": "Work Shifts",
+    "types": ["calendar"],
+    "service": "shifts",
+    "apiKey": null,
+    "baseUrl": null,
+    "icon": null,
+    "enabled": true,
+    "settings": {
+      "eventColor": "#f59e0b",
+      "user": ["demo-user-john"],
+      "useUserColors": true
+    },
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  },
+  {
+    "id": "demo-integration-mealie",
+    "name": "Mealie",
+    "types": ["shopping", "meal"],
+    "service": "mealie",
+    "apiKey": null,
+    "baseUrl": "https://mealie.example.com",
+    "icon": null,
+    "enabled": true,
+    "settings": null,
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-01T12:00:00.000Z"
+  }
+]

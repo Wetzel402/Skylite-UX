@@ -3,10 +3,17 @@ import { useNuxt } from "nuxt/kit";
 
 import pkg from "./package.json";
 
+// eslint-disable-next-line node/no-process-env -- build-time demo/baseURL flags
+const isDemo = process.env.NUXT_PUBLIC_DEMO === "true";
+// eslint-disable-next-line node/no-process-env -- build-time Pages base path
+const appBaseURL = process.env.NUXT_APP_BASE_URL || "/";
+
 export default defineNuxtConfig({
   devtools: {
     enabled: false,
   },
+
+  ssr: !isDemo,
 
   runtimeConfig: {
     public: {
@@ -16,6 +23,7 @@ export default defineNuxtConfig({
       // consola log level. See https://github.com/unjs/consola/blob/main/src/constants.ts
       logLevel: "info", // Default log level, can be overridden by NUXT_PUBLIC_LOG_LEVEL env var
       tz: "America/Chicago", // Default timezone, can be overridden by NUXT_PUBLIC_TZ env var
+      demo: isDemo,
     },
   },
 
@@ -79,7 +87,7 @@ export default defineNuxtConfig({
   },
 
   app: {
-    baseURL: "/",
+    baseURL: appBaseURL,
     head: {
       htmlAttrs: {
         lang: "en",
@@ -161,6 +169,7 @@ export default defineNuxtConfig({
   },
 
   plugins: [
+    "~/plugins/00.demo.client.ts",
     "~/plugins/01.loadingSafety.client.ts",
     "~/plugins/02.logging.ts",
     "~/plugins/03.appInit.ts",

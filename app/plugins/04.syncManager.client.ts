@@ -5,9 +5,11 @@ import type {
   EventSourceStatus,
   IntegrationSyncData,
   SyncConnectionStatus,
+  SyncData,
   SyncEvent,
 } from "~/types/sync";
 
+import { ensureDemoStore, isDemoMode } from "~/lib/demo";
 import { integrationNeedsReauth } from "~/types/integrations";
 import { getSyncIntervalKey } from "~/types/sync";
 
@@ -29,6 +31,49 @@ export function isInitialCatchUpComplete(
   );
 }
 
+function seedDemoSync(
+  syncData: Ref<IntegrationSyncData>,
+  connectionStatus: Ref<SyncConnectionStatus>,
+  lastHeartbeat: Ref<Date | null>,
+  setCachedIntegrationData: (integrationType: string, integrationId: string, data: SyncData) => void,
+) {
+  const store = ensureDemoStore();
+  const now = new Date();
+  const nextSyncData: IntegrationSyncData = {};
+
+  for (const [integrationId, events] of Object.entries(store.value.integrationCalendarEvents)) {
+    nextSyncData[getSyncIntervalKey(integrationId, "calendar")] = {
+      data: events,
+      lastSync: now,
+      success: true,
+    };
+    setCachedIntegrationData("calendar", integrationId, events);
+  }
+
+  for (const [integrationId, lists] of Object.entries(store.value.integrationShoppingLists)) {
+    nextSyncData[getSyncIntervalKey(integrationId, "shopping")] = {
+      data: lists,
+      lastSync: now,
+      success: true,
+    };
+    setCachedIntegrationData("shopping", integrationId, lists);
+  }
+
+  for (const [integrationId, meals] of Object.entries(store.value.integrationMealPlans)) {
+    nextSyncData[getSyncIntervalKey(integrationId, "meal")] = {
+      data: meals,
+      lastSync: now,
+      success: true,
+    };
+    setCachedIntegrationData("meal", integrationId, meals);
+  }
+
+  syncData.value = nextSyncData;
+  connectionStatus.value = "connected";
+  lastHeartbeat.value = now;
+  consola.debug("Sync Manager: Demo sync data seeded");
+}
+
 export default defineNuxtPlugin(() => {
   const { setCachedIntegrationData } = useSyncManager();
   const { getIntegrationLabel } = useIntegrations();
@@ -46,6 +91,12 @@ export default defineNuxtPlugin(() => {
     "sync-last-heartbeat",
     () => null,
   );
+
+  if (isDemoMode()) {
+    seedDemoSync(syncData, connectionStatus, lastHeartbeat, setCachedIntegrationData);
+    return;
+  }
+
   let eventSource: EventSource | null = null;
   const eventSourceData = ref<string | null>(null);
   const eventSourceStatus = ref<EventSourceStatus>("CLOSED");

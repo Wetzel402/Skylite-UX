@@ -1,0 +1,532 @@
+[
+  {
+    "id": "demo-recipe-1",
+    "slug": "sheet-pan-chicken",
+    "name": "Sheet pan chicken",
+    "description": "Glazed chicken thighs roasted with peppers and onions on one pan.\nPhoto: Sheet Pan Chicken Stock photos by Vecteezy — https://www.vecteezy.com/free-photos/sheet-pan-chicken",
+    "imageUrl": "demo/recipes/sheet-pan-chicken.jpeg",
+    "totalTime": "45 minutes",
+    "servings": "4",
+    "prepTime": "15 minutes",
+    "cookTime": "30 minutes",
+    "ingredients": [
+      {
+        "id": "demo-ing-spc-1",
+        "title": null,
+        "text": "2 lb bone-in chicken thighs"
+      },
+      {
+        "id": "demo-ing-spc-2",
+        "title": null,
+        "text": "2 bell peppers, chopped"
+      },
+      {
+        "id": "demo-ing-spc-3",
+        "title": null,
+        "text": "1 yellow onion, chopped"
+      },
+      {
+        "id": "demo-ing-spc-4",
+        "title": null,
+        "text": "3 tbsp olive oil"
+      },
+      {
+        "id": "demo-ing-spc-5",
+        "title": null,
+        "text": "2 tbsp soy sauce"
+      },
+      {
+        "id": "demo-ing-spc-6",
+        "title": null,
+        "text": "1 tbsp honey"
+      },
+      {
+        "id": "demo-ing-spc-7",
+        "title": null,
+        "text": "1 tsp garlic powder"
+      },
+      {
+        "id": "demo-ing-spc-8",
+        "title": null,
+        "text": "Salt and black pepper to taste"
+      },
+      {
+        "id": "demo-ing-spc-9",
+        "title": null,
+        "text": "Fresh parsley for garnish"
+      }
+    ],
+    "instructions": [
+      {
+        "id": "demo-step-spc-1",
+        "title": null,
+        "text": "Preheat the oven to 425°F (220°C). Line a sheet pan with parchment."
+      },
+      {
+        "id": "demo-step-spc-2",
+        "title": null,
+        "text": "Whisk oil, soy sauce, honey, garlic powder, salt, and pepper. Toss chicken and vegetables to coat."
+      },
+      {
+        "id": "demo-step-spc-3",
+        "title": null,
+        "text": "Arrange chicken skin-side up with peppers and onions around it."
+      },
+      {
+        "id": "demo-step-spc-4",
+        "title": null,
+        "text": "Roast 25–30 minutes until the chicken is cooked through and glazed."
+      },
+      {
+        "id": "demo-step-spc-5",
+        "title": null,
+        "text": "Scatter chopped parsley over the pan and serve."
+      }
+    ]
+  },
+  {
+    "id": "demo-recipe-2",
+    "slug": "beef-tacos",
+    "name": "Beef tacos",
+    "description": "Crispy hard-shell tacos with seasoned beef, lettuce, tomato, and cilantro.\nPhoto: Beef Taco Stock photos by Vecteezy — https://www.vecteezy.com/free-photos/beef-taco",
+    "imageUrl": "demo/recipes/beef-tacos.jpeg",
+    "totalTime": "30 minutes",
+    "servings": "4",
+    "prepTime": "10 minutes",
+    "cookTime": "20 minutes",
+    "ingredients": [
+      {
+        "id": "demo-ing-taco-1",
+        "title": null,
+        "text": "1 lb ground beef"
+      },
+      {
+        "id": "demo-ing-taco-2",
+        "title": null,
+        "text": "1 packet taco seasoning"
+      },
+      {
+        "id": "demo-ing-taco-3",
+        "title": null,
+        "text": "8 hard taco shells"
+      },
+      {
+        "id": "demo-ing-taco-4",
+        "title": null,
+        "text": "1 cup shredded lettuce"
+      },
+      {
+        "id": "demo-ing-taco-5",
+        "title": null,
+        "text": "1 cup diced tomatoes"
+      },
+      {
+        "id": "demo-ing-taco-6",
+        "title": null,
+        "text": "1/4 cup diced white onion"
+      },
+      {
+        "id": "demo-ing-taco-7",
+        "title": null,
+        "text": "1/4 cup chopped cilantro"
+      }
+    ],
+    "instructions": [
+      {
+        "id": "demo-step-taco-1",
+        "title": null,
+        "text": "Brown the ground beef in a skillet over medium heat; drain excess fat."
+      },
+      {
+        "id": "demo-step-taco-2",
+        "title": null,
+        "text": "Stir in taco seasoning and water per the packet; simmer until thickened."
+      },
+      {
+        "id": "demo-step-taco-3",
+        "title": null,
+        "text": "Warm hard taco shells, then fill with beef, lettuce, tomato, onion, and cilantro."
+      }
+    ]
+  },
+  {
+    "id": "demo-recipe-3",
+    "slug": "homemade-pizza",
+    "name": "Homemade pizza",
+    "description": "Classic pepperoni pizza with a blistered crust and melted mozzarella.\nPhoto: Homemade Pizza Stock photos by Vecteezy — https://www.vecteezy.com/free-photos/homemade-pizza",
+    "imageUrl": "demo/recipes/homemade-pizza.jpg",
+    "totalTime": "1 hour 15 minutes",
+    "servings": "4",
+    "prepTime": "45 minutes",
+    "cookTime": "15 minutes",
+    "ingredients": [
+      {
+        "id": "demo-ing-pizza-1",
+        "title": "Dough",
+        "text": "1 lb pizza dough"
+      },
+      {
+        "id": "demo-ing-pizza-2",
+        "title": null,
+        "text": "1 cup pizza sauce"
+      },
+      {
+        "id": "demo-ing-pizza-3",
+        "title": null,
+        "text": "2 cups shredded mozzarella"
+      },
+      {
+        "id": "demo-ing-pizza-4",
+        "title": "Toppings",
+        "text": "4 oz pepperoni slices"
+      },
+      {
+        "id": "demo-ing-pizza-5",
+        "title": null,
+        "text": "1 tbsp olive oil"
+      },
+      {
+        "id": "demo-ing-pizza-6",
+        "title": null,
+        "text": "Cornmeal or flour for dusting"
+      }
+    ],
+    "instructions": [
+      {
+        "id": "demo-step-pizza-1",
+        "title": null,
+        "text": "Preheat oven to 475°F (245°C). Stretch dough on a lightly oiled or dusted peel or sheet."
+      },
+      {
+        "id": "demo-step-pizza-2",
+        "title": null,
+        "text": "Spread sauce, cover with mozzarella, and top with pepperoni."
+      },
+      {
+        "id": "demo-step-pizza-3",
+        "title": null,
+        "text": "Bake 12–15 minutes until the crust is blistered and cheese is bubbling."
+      },
+      {
+        "id": "demo-step-pizza-4",
+        "title": null,
+        "text": "Rest 2 minutes, slice, and serve."
+      }
+    ]
+  },
+  {
+    "id": "demo-recipe-4",
+    "slug": "pasta-primavera",
+    "name": "Pasta primavera",
+    "description": "Penne with broccoli, tomatoes, peppers, and zucchini in a light herb sauce.\nPhoto: Pasta Primavera Stock photos by Vecteezy — https://www.vecteezy.com/free-photos/pasta-primavera",
+    "imageUrl": "demo/recipes/pasta-primavera.jpg",
+    "totalTime": "35 minutes",
+    "servings": "4",
+    "prepTime": "15 minutes",
+    "cookTime": "20 minutes",
+    "ingredients": [
+      {
+        "id": "demo-ing-pasta-1",
+        "title": null,
+        "text": "12 oz penne pasta"
+      },
+      {
+        "id": "demo-ing-pasta-2",
+        "title": null,
+        "text": "1 zucchini, sliced"
+      },
+      {
+        "id": "demo-ing-pasta-3",
+        "title": null,
+        "text": "1 cup chopped tomatoes"
+      },
+      {
+        "id": "demo-ing-pasta-4",
+        "title": null,
+        "text": "1 yellow bell pepper, chopped"
+      },
+      {
+        "id": "demo-ing-pasta-5",
+        "title": null,
+        "text": "1 cup broccoli florets"
+      },
+      {
+        "id": "demo-ing-pasta-6",
+        "title": null,
+        "text": "3 cloves garlic, minced"
+      },
+      {
+        "id": "demo-ing-pasta-7",
+        "title": null,
+        "text": "1/4 cup olive oil"
+      },
+      {
+        "id": "demo-ing-pasta-8",
+        "title": null,
+        "text": "1/2 cup grated Parmesan"
+      },
+      {
+        "id": "demo-ing-pasta-9",
+        "title": null,
+        "text": "Fresh basil for garnish"
+      }
+    ],
+    "instructions": [
+      {
+        "id": "demo-step-pasta-1",
+        "title": null,
+        "text": "Cook penne in salted water until al dente; reserve 1/2 cup pasta water."
+      },
+      {
+        "id": "demo-step-pasta-2",
+        "title": null,
+        "text": "Sauté garlic in olive oil, then add broccoli, pepper, and zucchini until just tender."
+      },
+      {
+        "id": "demo-step-pasta-3",
+        "title": null,
+        "text": "Toss pasta with vegetables, tomatoes, pasta water, and Parmesan. Garnish with basil."
+      }
+    ]
+  },
+  {
+    "id": "demo-recipe-5",
+    "slug": "grilled-burgers",
+    "name": "Grilled burgers",
+    "description": "Beef patties seared on a hot flat-top, finished with cheese and classic toppings.\nPhoto: Grilled Burgers Stock photos by Vecteezy — https://www.vecteezy.com/free-photos/grilled-burgers",
+    "imageUrl": "demo/recipes/grilled-burgers.jpg",
+    "totalTime": "40 minutes",
+    "servings": "4",
+    "prepTime": "15 minutes",
+    "cookTime": "15 minutes",
+    "ingredients": [
+      {
+        "id": "demo-ing-burger-1",
+        "title": null,
+        "text": "1.5 lb ground beef"
+      },
+      {
+        "id": "demo-ing-burger-2",
+        "title": null,
+        "text": "4 burger buns"
+      },
+      {
+        "id": "demo-ing-burger-3",
+        "title": null,
+        "text": "4 slices cheddar"
+      },
+      {
+        "id": "demo-ing-burger-4",
+        "title": null,
+        "text": "1 tomato, sliced"
+      },
+      {
+        "id": "demo-ing-burger-5",
+        "title": null,
+        "text": "Lettuce leaves"
+      },
+      {
+        "id": "demo-ing-burger-6",
+        "title": null,
+        "text": "Salt and black pepper"
+      },
+      {
+        "id": "demo-ing-burger-7",
+        "title": null,
+        "text": "1 tbsp oil for the griddle"
+      }
+    ],
+    "instructions": [
+      {
+        "id": "demo-step-burger-1",
+        "title": null,
+        "text": "Form beef into 4 patties; season generously with salt and pepper."
+      },
+      {
+        "id": "demo-step-burger-2",
+        "title": null,
+        "text": "Heat a flat-top or skillet over medium-high; oil lightly and sear patties 3–4 minutes per side."
+      },
+      {
+        "id": "demo-step-burger-3",
+        "title": null,
+        "text": "Melt cheese on top, toast buns, and assemble with lettuce and tomato."
+      }
+    ]
+  },
+  {
+    "id": "demo-recipe-6",
+    "slug": "chocolate-birthday-cake",
+    "name": "Chocolate birthday cake",
+    "description": "Emma's chocolate layer cake with drip ganache, curls, and birthday sprinkles.\nPhoto: Chocolate Birthday Cake Stock photos by Vecteezy — https://www.vecteezy.com/free-photos/chocolate-birthday-cake",
+    "imageUrl": "demo/recipes/chocolate-birthday-cake.jpg",
+    "totalTime": "1 hour 30 minutes",
+    "servings": "12",
+    "prepTime": "30 minutes",
+    "cookTime": "35 minutes",
+    "ingredients": [
+      {
+        "id": "demo-ing-cake-1",
+        "title": "Cake",
+        "text": "2 cups all-purpose flour"
+      },
+      {
+        "id": "demo-ing-cake-2",
+        "title": null,
+        "text": "1.75 cups sugar"
+      },
+      {
+        "id": "demo-ing-cake-3",
+        "title": null,
+        "text": "3/4 cup cocoa powder"
+      },
+      {
+        "id": "demo-ing-cake-4",
+        "title": null,
+        "text": "2 tsp baking soda"
+      },
+      {
+        "id": "demo-ing-cake-5",
+        "title": null,
+        "text": "2 eggs"
+      },
+      {
+        "id": "demo-ing-cake-6",
+        "title": null,
+        "text": "1 cup buttermilk"
+      },
+      {
+        "id": "demo-ing-cake-7",
+        "title": null,
+        "text": "1/2 cup vegetable oil"
+      },
+      {
+        "id": "demo-ing-cake-8",
+        "title": "Frosting",
+        "text": "1/2 cup butter, softened"
+      },
+      {
+        "id": "demo-ing-cake-9",
+        "title": null,
+        "text": "3 cups powdered sugar"
+      },
+      {
+        "id": "demo-ing-cake-10",
+        "title": null,
+        "text": "1/2 cup cocoa powder"
+      },
+      {
+        "id": "demo-ing-cake-11",
+        "title": null,
+        "text": "1/4 cup milk"
+      },
+      {
+        "id": "demo-ing-cake-12",
+        "title": "Finish",
+        "text": "1/2 cup chocolate ganache"
+      },
+      {
+        "id": "demo-ing-cake-13",
+        "title": null,
+        "text": "Chocolate curls or shavings"
+      },
+      {
+        "id": "demo-ing-cake-14",
+        "title": null,
+        "text": "Rainbow sprinkles"
+      }
+    ],
+    "instructions": [
+      {
+        "id": "demo-step-cake-1",
+        "title": null,
+        "text": "Preheat oven to 350°F (175°C). Grease two 9-inch pans."
+      },
+      {
+        "id": "demo-step-cake-2",
+        "title": null,
+        "text": "Mix dry ingredients, then whisk in eggs, buttermilk, and oil until smooth."
+      },
+      {
+        "id": "demo-step-cake-3",
+        "title": null,
+        "text": "Bake 30–35 minutes; cool completely."
+      },
+      {
+        "id": "demo-step-cake-4",
+        "title": null,
+        "text": "Frost the layers, drip ganache down the sides, and top with chocolate curls and sprinkles."
+      }
+    ]
+  },
+  {
+    "id": "demo-recipe-7",
+    "slug": "lemon-garlic-salmon",
+    "name": "Lemon garlic salmon",
+    "description": "Roasted salmon with lemon slices, garlic butter, and fresh herbs.\nPhoto: Lemon Garlic Salmon Stock photos by Vecteezy — https://www.vecteezy.com/free-photos/lemon-garlic-salmon",
+    "imageUrl": "demo/recipes/lemon-garlic-salmon.jpeg",
+    "totalTime": "30 minutes",
+    "servings": "4",
+    "prepTime": "10 minutes",
+    "cookTime": "20 minutes",
+    "ingredients": [
+      {
+        "id": "demo-ing-salmon-1",
+        "title": null,
+        "text": "4 salmon fillets"
+      },
+      {
+        "id": "demo-ing-salmon-2",
+        "title": null,
+        "text": "2 lemons, sliced"
+      },
+      {
+        "id": "demo-ing-salmon-3",
+        "title": null,
+        "text": "4 cloves garlic, minced"
+      },
+      {
+        "id": "demo-ing-salmon-4",
+        "title": null,
+        "text": "2 tbsp butter"
+      },
+      {
+        "id": "demo-ing-salmon-5",
+        "title": null,
+        "text": "1 tbsp olive oil"
+      },
+      {
+        "id": "demo-ing-salmon-6",
+        "title": null,
+        "text": "Fresh parsley, chopped"
+      },
+      {
+        "id": "demo-ing-salmon-7",
+        "title": null,
+        "text": "Fresh rosemary for garnish"
+      },
+      {
+        "id": "demo-ing-salmon-8",
+        "title": null,
+        "text": "Salt and black pepper"
+      }
+    ],
+    "instructions": [
+      {
+        "id": "demo-step-salmon-1",
+        "title": null,
+        "text": "Preheat oven to 400°F (200°C). Brush a baking dish with olive oil."
+      },
+      {
+        "id": "demo-step-salmon-2",
+        "title": null,
+        "text": "Season salmon with salt and pepper; top with butter, garlic, and lemon slices."
+      },
+      {
+        "id": "demo-step-salmon-3",
+        "title": null,
+        "text": "Roast 15–18 minutes until the salmon flakes easily. Finish with parsley and rosemary."
+      }
+    ]
+  }
+]

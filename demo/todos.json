@@ -1,0 +1,247 @@
+[
+  {
+    "id": "demo-todo-1",
+    "title": "Submit expense report",
+    "description": "Include last week's mileage",
+    "completed": false,
+    "priority": "HIGH",
+    "dueDate": "2026-06-16T00:00:00.000Z",
+    "order": 0,
+    "todoColumnId": "demo-column-john",
+    "recurringGroupId": null,
+    "rrule": null,
+    "createdAt": "2026-06-10T12:00:00.000Z",
+    "updatedAt": "2026-06-10T12:00:00.000Z",
+    "todoColumn": {
+      "id": "demo-column-john",
+      "name": "John",
+      "user": {
+        "id": "demo-user-john",
+        "name": "John",
+        "avatar": null
+      }
+    }
+  },
+  {
+    "id": "demo-todo-2",
+    "title": "Oil change appointment",
+    "description": "Drop off before shift",
+    "completed": false,
+    "priority": "MEDIUM",
+    "dueDate": "2026-06-22T00:00:00.000Z",
+    "order": 1,
+    "todoColumnId": "demo-column-john",
+    "recurringGroupId": null,
+    "rrule": null,
+    "createdAt": "2026-06-10T12:00:00.000Z",
+    "updatedAt": "2026-06-10T12:00:00.000Z",
+    "todoColumn": {
+      "id": "demo-column-john",
+      "name": "John",
+      "user": {
+        "id": "demo-user-john",
+        "name": "John",
+        "avatar": null
+      }
+    }
+  },
+  {
+    "id": "demo-todo-3",
+    "title": "Pack soccer snacks",
+    "description": "Orange slices and water",
+    "completed": false,
+    "priority": "MEDIUM",
+    "dueDate": "2026-06-16T00:00:00.000Z",
+    "order": 0,
+    "todoColumnId": "demo-column-jane",
+    "recurringGroupId": null,
+    "rrule": null,
+    "createdAt": "2026-06-10T12:00:00.000Z",
+    "updatedAt": "2026-06-10T12:00:00.000Z",
+    "todoColumn": {
+      "id": "demo-column-jane",
+      "name": "Jane",
+      "user": {
+        "id": "demo-user-jane",
+        "name": "Jane",
+        "avatar": null
+      }
+    }
+  },
+  {
+    "id": "demo-todo-4",
+    "title": "RSVP to book club",
+    "description": null,
+    "completed": true,
+    "priority": "LOW",
+    "dueDate": "2026-06-12T00:00:00.000Z",
+    "order": 1,
+    "todoColumnId": "demo-column-jane",
+    "recurringGroupId": null,
+    "rrule": null,
+    "createdAt": "2026-06-08T12:00:00.000Z",
+    "updatedAt": "2026-06-11T12:00:00.000Z",
+    "todoColumn": {
+      "id": "demo-column-jane",
+      "name": "Jane",
+      "user": {
+        "id": "demo-user-jane",
+        "name": "Jane",
+        "avatar": null
+      }
+    }
+  },
+  {
+    "id": "demo-todo-5",
+    "title": "Finish science fair poster",
+    "description": "Need photos printed",
+    "completed": false,
+    "priority": "HIGH",
+    "dueDate": "2026-06-23T00:00:00.000Z",
+    "order": 0,
+    "todoColumnId": "demo-column-emma",
+    "recurringGroupId": null,
+    "rrule": null,
+    "createdAt": "2026-06-10T12:00:00.000Z",
+    "updatedAt": "2026-06-10T12:00:00.000Z",
+    "todoColumn": {
+      "id": "demo-column-emma",
+      "name": "Emma",
+      "user": {
+        "id": "demo-user-emma",
+        "name": "Emma",
+        "avatar": null
+      }
+    }
+  },
+  {
+    "id": "demo-todo-6",
+    "title": "Practice piano song",
+    "description": "Recital piece",
+    "completed": false,
+    "priority": "MEDIUM",
+    "dueDate": "2026-06-19T00:00:00.000Z",
+    "order": 1,
+    "todoColumnId": "demo-column-emma",
+    "recurringGroupId": null,
+    "rrule": null,
+    "createdAt": "2026-06-10T12:00:00.000Z",
+    "updatedAt": "2026-06-10T12:00:00.000Z",
+    "todoColumn": {
+      "id": "demo-column-emma",
+      "name": "Emma",
+      "user": {
+        "id": "demo-user-emma",
+        "name": "Emma",
+        "avatar": null
+      }
+    }
+  },
+  {
+    "id": "demo-todo-7",
+    "title": "Read chapter 4",
+    "description": "For tutoring",
+    "completed": false,
+    "priority": "MEDIUM",
+    "dueDate": "2026-06-15T00:00:00.000Z",
+    "order": 0,
+    "todoColumnId": "demo-column-liam",
+    "recurringGroupId": null,
+    "rrule": null,
+    "createdAt": "2026-06-10T12:00:00.000Z",
+    "updatedAt": "2026-06-10T12:00:00.000Z",
+    "todoColumn": {
+      "id": "demo-column-liam",
+      "name": "Liam",
+      "user": {
+        "id": "demo-user-liam",
+        "name": "Liam",
+        "avatar": null
+      }
+    }
+  },
+  {
+    "id": "demo-todo-8",
+    "title": "Pack baseball bag",
+    "description": "Glove, helmet, cleats",
+    "completed": false,
+    "priority": "LOW",
+    "dueDate": "2026-06-17T00:00:00.000Z",
+    "order": 1,
+    "todoColumnId": "demo-column-liam",
+    "recurringGroupId": null,
+    "rrule": null,
+    "createdAt": "2026-06-10T12:00:00.000Z",
+    "updatedAt": "2026-06-10T12:00:00.000Z",
+    "todoColumn": {
+      "id": "demo-column-liam",
+      "name": "Liam",
+      "user": {
+        "id": "demo-user-liam",
+        "name": "Liam",
+        "avatar": null
+      }
+    }
+  },
+  {
+    "id": "demo-todo-9",
+    "title": "Plan camping menu",
+    "description": "Two breakfasts, two dinners",
+    "completed": false,
+    "priority": "MEDIUM",
+    "dueDate": "2026-06-25T00:00:00.000Z",
+    "order": 0,
+    "todoColumnId": "demo-column-shared",
+    "recurringGroupId": null,
+    "rrule": null,
+    "createdAt": "2026-06-10T12:00:00.000Z",
+    "updatedAt": "2026-06-10T12:00:00.000Z",
+    "todoColumn": {
+      "id": "demo-column-shared",
+      "name": "Family",
+      "user": null
+    }
+  },
+  {
+    "id": "demo-todo-10",
+    "title": "Take out recycling",
+    "description": null,
+    "completed": false,
+    "priority": "MEDIUM",
+    "dueDate": "2026-06-18T00:00:00.000Z",
+    "order": 1,
+    "todoColumnId": "demo-column-shared",
+    "recurringGroupId": null,
+    "rrule": null,
+    "createdAt": "2026-06-10T12:00:00.000Z",
+    "updatedAt": "2026-06-10T12:00:00.000Z",
+    "todoColumn": {
+      "id": "demo-column-shared",
+      "name": "Family",
+      "user": null
+    }
+  },
+  {
+    "id": "demo-todo-11",
+    "title": "Take out trash",
+    "description": "Bins to the curb before 7am",
+    "completed": false,
+    "priority": "MEDIUM",
+    "dueDate": "2026-06-15T00:00:00.000Z",
+    "order": 2,
+    "todoColumnId": "demo-column-shared",
+    "recurringGroupId": "demo-recurring-trash",
+    "rrule": {
+      "freq": "WEEKLY",
+      "interval": 1,
+      "byday": ["MO"]
+    },
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "updatedAt": "2026-06-10T12:00:00.000Z",
+    "todoColumn": {
+      "id": "demo-column-shared",
+      "name": "Family",
+      "user": null
+    }
+  }
+]
