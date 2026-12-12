@@ -1,7 +1,13 @@
 import { fromDate, parseDate, toCalendarDate } from "@internationalized/date";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createDemoSeed, getDemoCalendarEvent, resolveDemoAssetUrl, resolveEmbeddedUser } from "../../../../app/lib/demo";
+import {
+  createDemoSeed,
+  getDemoCalendarEvent,
+  rebuildDemoShiftCalendarEvents,
+  resolveDemoAssetUrl,
+  resolveEmbeddedUser,
+} from "../../../../app/lib/demo";
 import { getBrowserTimezone, isTimezoneRegistered, setBrowserTimezone, setTimezoneRegistered } from "~/types/global";
 
 function registerTimezone(timezone: string) {
@@ -194,5 +200,96 @@ describe("createDemoSeed", () => {
     const mealUtc = Date.UTC(meal.year, meal.month - 1, meal.day);
     const parkUtc = Date.UTC(parkDay.year, parkDay.month - 1, parkDay.day);
     expect(Math.round((parkUtc - mealUtc) / 86_400_000)).toBe(6);
+  });
+});
+
+describe("rebuildDemoShiftCalendarEvents", () => {
+  const previousTimezone = getBrowserTimezone();
+  const previousRegistered = isTimezoneRegistered();
+
+  afterEach(() => {
+    setBrowserTimezone(previousTimezone ?? "");
+    setTimezoneRegistered(previousRegistered);
+  });
+
+  it("skips Chicago spring-forward gap slots and keeps the prior day", () => {
+    registerTimezone("America/Chicago");
+    const integrationId = "demo-integration-shifts-dst";
+    const store = {
+      users: [],
+      todoColumns: [],
+      todos: [],
+      shoppingLists: [],
+      calendarEvents: [],
+      integrations: [{
+        id: integrationId,
+        name: "DST Shifts",
+        types: ["calendar"],
+        service: "shifts",
+        apiKey: null,
+        baseUrl: null,
+        icon: null,
+        enabled: true,
+        settings: { eventColor: "#f59e0b" },
+        createdAt: new Date("2027-01-01T00:00:00.000Z"),
+        updatedAt: new Date("2027-01-01T00:00:00.000Z"),
+      }],
+      integrationCalendarEvents: {},
+      integrationShoppingLists: {},
+      integrationMealPlans: {},
+      shiftsRotations: {
+        [integrationId]: [{
+          id: "dst-rotation",
+          name: "Gap slot",
+          cycleDays: 1,
+          color: "#f59e0b",
+          order: 0,
+          slots: [{
+            id: "dst-slot",
+            dayIndex: 0,
+            startTime: "02:30",
+            endTime: "03:00",
+            label: "Gap shift",
+            color: null,
+            order: 0,
+          }],
+          _count: { slots: 1, assignments: 1 },
+        }],
+      },
+      shiftsAssignments: {
+        [integrationId]: [{
+          id: "dst-assignment",
+          userId: null,
+          shiftRotationId: "dst-rotation",
+          startDate: "2027-03-01",
+          endDate: "2027-03-20",
+          user: null,
+          shiftRotation: {
+            id: "dst-rotation",
+            name: "Gap slot",
+            cycleDays: 1,
+            color: "#f59e0b",
+          },
+        }],
+      },
+      recipes: [],
+    };
+
+    rebuildDemoShiftCalendarEvents(store, new Date("2027-03-14T12:00:00Z"));
+    const events = store.integrationCalendarEvents[integrationId] ?? [];
+    const zone = "America/Chicago";
+    const byLocalDay = (year: number, month: number, day: number) =>
+      events.filter((event) => {
+        const local = toCalendarDate(fromDate(new Date(event.start), zone));
+        return local.year === year && local.month === month && local.day === day;
+      });
+
+    expect(events.every(event => new Date(event.end).getTime() > new Date(event.start).getTime())).toBe(true);
+    expect(byLocalDay(2027, 3, 14)).toHaveLength(0);
+
+    const prior = byLocalDay(2027, 3, 13);
+    expect(prior).toHaveLength(1);
+    expect(new Date(prior[0]!.start).toISOString()).toBe("2027-03-13T08:30:00.000Z");
+    expect(new Date(prior[0]!.end).toISOString()).toBe("2027-03-13T09:00:00.000Z");
   });
 });

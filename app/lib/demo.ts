@@ -479,6 +479,8 @@ function expandDemoShiftEvents(
             .add({ days: isOvernight ? 1 : 0 });
           const start = localStart.toDate(timeZone);
           const end = localEnd.toDate(timeZone);
+          if (end.getTime() <= start.getTime())
+            continue;
           const title = slot.label?.trim() || rotation.name;
           const users = useUserColors && user
             ? [{ id: user.id, name: user.name, avatar: user.avatar, color: user.color }]
