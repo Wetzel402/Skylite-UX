@@ -38,7 +38,10 @@ const selectedIngredients = computed(() =>
   props.recipe.ingredients.filter(ingredient => selectedIngredientIds.value.includes(ingredient.id)),
 );
 const modalUi = computed(() => ({
-  content: isFullscreen.value ? fullscreenDialogClass : `${panelClass.value} max-w-none`,
+  overlay: "z-[110]",
+  content: isFullscreen.value
+    ? `${fullscreenDialogClass} z-[110]`
+    : `${panelClass.value} max-w-none z-[110]`,
   header: `shrink-0 justify-between gap-2 border-b border-default ${dialogBarClass.value}`,
   body: "flex-1 min-h-0 overflow-y-auto p-4 space-y-4",
   footer: `shrink-0 justify-between gap-2 border-t border-default ${dialogBarClass.value}`,

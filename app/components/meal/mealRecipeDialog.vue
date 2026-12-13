@@ -146,7 +146,7 @@ function openIngredientsDialog() {
             @error="imageFailed = true"
           >
           <div class="min-w-0 flex-1 space-y-3">
-            <p v-if="recipe.description" class="text-sm text-muted">
+            <p v-if="recipe.description" class="whitespace-pre-line text-sm text-muted">
               {{ recipe.description }}
             </p>
             <div v-if="recipeDetails.length" class="flex flex-wrap gap-2">

@@ -166,6 +166,64 @@ describe("Tandoor meal planning", () => {
     expect(created.id).toBe("10");
   });
 
+  it("saves and returns a distinct note on a recipe-backed meal", async () => {
+    rawFetch
+      .mockResolvedValueOnce(json({ results: [{ id: 3, name: "Dinner", order: 2, time: "17:30:00" }] }))
+      .mockResolvedValueOnce(json({ ...recipeOverview, steps: [] }))
+      .mockResolvedValueOnce(json(plan({ note: "No onions" })));
+
+    const created = await service().createMealPlan({
+      date: "2026-11-05",
+      entryType: "dinner",
+      title: "",
+      text: "No onions",
+      recipeId: "7",
+    });
+
+    expect(requestBody(2)).toMatchObject({
+      recipe: { id: 7, name: "Soup" },
+      note: "No onions",
+    });
+    expect(created.text).toBe("No onions");
+    expect(created.recipe?.id).toBe("7");
+  });
+
+  it("updates a recipe-backed meal without dropping its note", async () => {
+    rawFetch
+      .mockResolvedValueOnce(json({ results: [{ id: 3, name: "Dinner", order: 2, time: "18:00:00" }] }))
+      .mockResolvedValueOnce(json(plan({ note: "Warm" })))
+      .mockResolvedValueOnce(json(plan({ note: "No onions" })));
+
+    const entry: MealPlanEntry = {
+      id: "10",
+      integrationId: "int-1",
+      date: "2026-11-05",
+      entryType: "dinner",
+      title: "Soup",
+      text: "Warm",
+      recipe: { id: "7", slug: "7", name: "Soup", description: null, imageUrl: null, totalTime: null },
+      integrationData: {
+        mealTypeId: 3,
+      },
+    };
+
+    const updated = await service().updateMealPlan(entry, {
+      date: "2026-11-05",
+      entryType: "dinner",
+      title: "",
+      text: "No onions",
+      recipeId: "7",
+    });
+
+    expect((rawFetch.mock.calls[2] as [string, RequestInit])[1].method).toBe("PATCH");
+    expect(requestBody(2)).toMatchObject({
+      recipe: { id: 7, name: "Soup" },
+      note: "No onions",
+    });
+    expect(updated.text).toBe("No onions");
+    expect(updated.recipe?.id).toBe("7");
+  });
+
   it("uses the slot fallback without changing an existing meal type that has no time", async () => {
     rawFetch
       .mockResolvedValueOnce(json({ results: [{ id: 3, name: "Dinner", order: 2, time: null }] }))

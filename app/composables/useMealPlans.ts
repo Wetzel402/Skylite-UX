@@ -66,11 +66,26 @@ export function sortMealEntries(entries: MealPlanEntry[]): MealPlanEntry[] {
   });
 }
 
+export function mealEntryDisplayTitle(entry: Pick<MealPlanEntry, "title" | "recipe">) {
+  return entry.title || entry.recipe?.name || "";
+}
+
+export function mealEntryDisplayNote(entry: Pick<MealPlanEntry, "text" | "recipe" | "title">) {
+  const text = entry.text.trim();
+  if (!text)
+    return "";
+  const duplicates = [entry.recipe?.name, entry.recipe?.description, entry.title]
+    .flatMap(value => value ? [value.trim().toLowerCase()] : []);
+  if (duplicates.includes(text.toLowerCase()))
+    return "";
+  return text;
+}
+
 export function mealEntryToCalendarEvent(entry: MealPlanEntry): CalendarEvent {
   return {
     id: getMealEventId(entry),
-    title: entry.title,
-    description: entry.text,
+    title: mealEntryDisplayTitle(entry),
+    description: mealEntryDisplayNote(entry),
     ...getAllDayRange(entry.date),
     integrationId: entry.integrationId,
   };
@@ -96,9 +111,9 @@ export function mealDayToCalendarEvent(date: string, entries: MealPlanEntry[]): 
   const sorted = sortMealEntries(entries);
   return {
     id: `${MEAL_SUMMARY_EVENT_PREFIX}${date}`,
-    title: sorted.map(entry => entry.title).join(" · "),
+    title: sorted.map(entry => mealEntryDisplayTitle(entry)).join(" · "),
     description: sorted
-      .map(entry => `${MEAL_ENTRY_TYPE_OPTIONS[entry.entryType]?.label ?? entry.entryType}: ${entry.title}`)
+      .map(entry => `${MEAL_ENTRY_TYPE_OPTIONS[entry.entryType]?.label ?? entry.entryType}: ${mealEntryDisplayTitle(entry)}`)
       .join("\n"),
     ...getAllDayRange(date),
   };

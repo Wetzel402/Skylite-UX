@@ -55,6 +55,7 @@ import {
   getMealSummaryDate,
   isMealSummaryEvent,
   mealDayToCalendarEvent,
+  mealEntryDisplayNote,
   mealEntryToCalendarEvent,
   sortMealEntries,
   useMealPlans,
@@ -114,6 +115,39 @@ describe("useMealPlans helpers", () => {
     expect(event.start.toISOString()).toBe("2026-03-08T00:00:00.000Z");
     expect(event.end.toISOString()).toBe("2026-03-09T00:00:00.000Z");
     expect(event.integrationId).toBe("meal-1");
+  });
+
+  it("keeps distinct notes on recipe-backed calendar events", () => {
+    const event = mealEntryToCalendarEvent(createEntry({
+      title: "",
+      text: "Make a double batch",
+      recipe: {
+        id: "r1",
+        slug: "soup",
+        name: "Soup",
+        description: "Brothy and warm",
+        imageUrl: null,
+        totalTime: null,
+      },
+    }));
+    expect(event.title).toBe("Soup");
+    expect(event.description).toBe("Make a double batch");
+  });
+
+  it("suppresses notes that duplicate recipe name, description, or title", () => {
+    const recipe = {
+      id: "r1",
+      slug: "soup",
+      name: "Soup",
+      description: "Brothy and warm",
+      imageUrl: null,
+      totalTime: null,
+    };
+    expect(mealEntryDisplayNote(createEntry({ title: "", text: "Soup", recipe }))).toBe("");
+    expect(mealEntryDisplayNote(createEntry({ title: "", text: "Brothy and warm", recipe }))).toBe("");
+    expect(mealEntryDisplayNote(createEntry({ title: "Leftovers", text: "Leftovers", recipe: null }))).toBe("");
+    expect(mealEntryDisplayNote(createEntry({ title: "", text: "  Make a double batch  ", recipe }))).toBe("Make a double batch");
+    expect(mealEntryDisplayNote(createEntry({ title: "Tacos", text: "  ", recipe: null }))).toBe("");
   });
 
   it("keeps all-day bounds on consecutive UTC midnights across US spring-forward", () => {

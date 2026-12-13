@@ -139,7 +139,7 @@ describe("MealieService", () => {
   });
 
   it("should POST new meal plan entries", async () => {
-    const input = { date: "2026-01-02", entryType: "dinner" as const, title: "", text: "", recipeId: "recipe-1" };
+    const input = { date: "2026-01-02", entryType: "dinner" as const, title: "", text: "No onions", recipeId: "recipe-1" };
     const service = new MealieService("int-1");
     await service.createMealPlan(input);
 
@@ -147,6 +147,7 @@ describe("MealieService", () => {
     expect(url).toContain("api/households/mealplans");
     expect(options?.method).toBe("POST");
     expect(options?.body).toBe(JSON.stringify(input));
+    expect(JSON.parse(options?.body as string)).toMatchObject({ text: "No onions", recipeId: "recipe-1" });
   });
 
   it("should PUT meal plan updates with id and ownership", async () => {
@@ -155,8 +156,8 @@ describe("MealieService", () => {
       date: "2026-01-02",
       entryType: "lunch",
       title: "Soup",
-      text: "",
-      recipeId: null,
+      text: "No onions",
+      recipeId: "recipe-1",
       groupId: "group-1",
       userId: "user-1",
     });
@@ -164,7 +165,14 @@ describe("MealieService", () => {
     const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain("api/households/mealplans/7");
     expect(options?.method).toBe("PUT");
-    expect(JSON.parse(options?.body as string)).toMatchObject({ id: 7, groupId: "group-1", userId: "user-1", title: "Soup" });
+    expect(JSON.parse(options?.body as string)).toMatchObject({
+      id: 7,
+      groupId: "group-1",
+      userId: "user-1",
+      title: "Soup",
+      text: "No onions",
+      recipeId: "recipe-1",
+    });
   });
 
   it("should DELETE meal plan entries", async () => {
