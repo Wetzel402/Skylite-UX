@@ -532,8 +532,16 @@ export function useCalendar() {
     return result;
   }
 
-  function lightenColor(hex: string, amount: number = 0.3): string {
+  function expandHex(hex: string) {
     const color = hex.replace("#", "");
+    if (color.length === 3) {
+      return color.split("").map(c => c + c).join("");
+    }
+    return color;
+  }
+
+  function lightenColor(hex: string, amount: number = 0.3): string {
+    const color = expandHex(hex);
 
     const r = Number.parseInt(color.substring(0, 2), 16);
     const g = Number.parseInt(color.substring(2, 4), 16);
@@ -547,25 +555,8 @@ export function useCalendar() {
     return `#${toHex(lightenedR)}${toHex(lightenedG)}${toHex(lightenedB)}`;
   }
 
-  function getTextColor(hex: string): string {
-    const color = hex.replace("#", "");
-
-    const r = Number.parseInt(color.substring(0, 2), 16);
-    const g = Number.parseInt(color.substring(2, 4), 16);
-    const b = Number.parseInt(color.substring(4, 6), 16);
-
-    const sRGB = [r, g, b].map((c) => {
-      c = c / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-
-    const luminance = 0.2126 * sRGB[0]! + 0.7152 * sRGB[1]! + 0.0722 * sRGB[2]!;
-
-    return luminance > 0.5 ? "black" : "white";
-  }
-
   function getLuminance(hex: string): number {
-    const color = hex.replace("#", "");
+    const color = expandHex(hex);
 
     const r = Number.parseInt(color.substring(0, 2), 16);
     const g = Number.parseInt(color.substring(2, 4), 16);
@@ -577,6 +568,19 @@ export function useCalendar() {
     });
 
     return 0.2126 * sRGB[0]! + 0.7152 * sRGB[1]! + 0.0722 * sRGB[2]!;
+  }
+
+  function contrastRatio(bgLuminance: number, fgLuminance: number) {
+    const lighter = Math.max(bgLuminance, fgLuminance);
+    const darker = Math.min(bgLuminance, fgLuminance);
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  function getTextColor(hex: string): string {
+    const luminance = getLuminance(hex);
+    const whiteContrast = contrastRatio(luminance, 1);
+    const blackContrast = contrastRatio(luminance, 0);
+    return blackContrast > whiteContrast ? "black" : "white";
   }
 
   function getAverageTextColor(colors: string[]): string {
@@ -591,8 +595,9 @@ export function useCalendar() {
     }, 0);
 
     const averageLuminance = totalLuminance / validColors.length;
-
-    return averageLuminance > 0.2 ? "black" : "white";
+    const whiteContrast = contrastRatio(averageLuminance, 1);
+    const blackContrast = contrastRatio(averageLuminance, 0);
+    return blackContrast > whiteContrast ? "black" : "white";
   }
 
   function getEventColorClasses(

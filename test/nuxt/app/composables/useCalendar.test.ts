@@ -238,11 +238,27 @@ describe("useCalendar", () => {
       expect(getTextColor("#ffffff")).toBe("black");
     });
 
+    it("should expand shorthand hex when choosing text color", () => {
+      const { getTextColor } = useCalendar();
+
+      expect(getTextColor("#fff")).toBe("black");
+      expect(getTextColor("#000")).toBe("white");
+    });
+
+    it("should choose the higher-contrast foreground for mid-tone colors", () => {
+      const { getTextColor } = useCalendar();
+
+      expect(getTextColor("#06b6d4")).toBe("black");
+      expect(getTextColor("#3b82f6")).toBe("black");
+    });
+
     it("should return numeric luminance for hex", () => {
       const { getLuminance } = useCalendar();
 
       expect(getLuminance("#000000")).toBe(0);
       expect(getLuminance("#ffffff")).toBeGreaterThan(0.9);
+      expect(getLuminance("#fff")).toBeGreaterThan(0.9);
+      expect(getLuminance("#000")).toBe(0);
     });
 
     it("should return white for empty or invalid colors in getAverageTextColor", () => {
@@ -252,11 +268,12 @@ describe("useCalendar", () => {
       expect(getAverageTextColor(["invalid", "nothex"])).toBe("white");
     });
 
-    it("should return black or white by luminance for valid hexes in getAverageTextColor", () => {
+    it("should return black or white by contrast for valid hexes in getAverageTextColor", () => {
       const { getAverageTextColor } = useCalendar();
 
-      const result = getAverageTextColor(["#ffffff"]);
-      expect(["black", "white"]).toContain(result);
+      expect(getAverageTextColor(["#ffffff"])).toBe("black");
+      expect(getAverageTextColor(["#06b6d4"])).toBe("black");
+      expect(getAverageTextColor(["#000000"])).toBe("white");
     });
   });
 
