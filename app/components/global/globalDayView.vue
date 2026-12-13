@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { createReusableTemplate } from "@vueuse/core";
-import { isSameMonth } from "date-fns";
 
 import type { CalendarEvent, CalendarEventSlots } from "~/types/calendar";
 
 import { useCalendar } from "~/composables/useCalendar";
+import {
+  formatAppDateKey,
+  formatAppDayNumeric,
+  formatAppInstant,
+  isSameAppMonth,
+} from "~/lib/appTimezone";
 
 const props = withDefaults(defineProps<{
   currentDate: Date;
@@ -55,7 +60,7 @@ function getChipColor(
   | "warning"
   | "neutral"
   | undefined {
-  return isSameMonth(day, props.currentDate) ? "primary" : "secondary";
+  return isSameAppMonth(day, props.currentDate) ? "primary" : "secondary";
 }
 
 function isSelectedDate(date: Date) {
@@ -77,11 +82,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
     <div class="p-4">
       <div class="flex items-center justify-center mb-4">
         <h2 class="text-lg font-semibold text-highlighted">
-          <NuxtTime
-            :datetime="currentDate"
-            month="long"
-            year="numeric"
-          />
+          {{ formatAppInstant(currentDate, { month: "long", year: "numeric" }) }}
         </h2>
       </div>
       <div class="grid grid-cols-7 gap-1 mb-2">
@@ -97,7 +98,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
       <div class="grid grid-cols-7 gap-1">
         <template
           v-for="day in miniCalendarWeeks.flat()"
-          :key="day.toISOString()"
+          :key="formatAppDateKey(day)"
         >
           <div
             class="bg-muted rounded-lg shadow-sm border border-default aspect-square"
@@ -114,9 +115,9 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
                 type="button"
                 class="w-full h-full flex items-center justify-center text-sm transition-colors rounded-md hover:bg-accented"
                 :class="{
-                  'text-dimmed': !isSameMonth(day, currentDate),
+                  'text-dimmed': !isSameAppMonth(day, currentDate),
                   'text-highlighted':
-                    isSameMonth(day, currentDate)
+                    isSameAppMonth(day, currentDate)
                     && !isToday(day)
                     && !isSelectedDate(day),
                   'bg-primary text-white font-semibold': isSelectedDate(day),
@@ -125,7 +126,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
                 }"
                 @click="handleDateSelect(day)"
               >
-                <NuxtTime :datetime="day" day="numeric" />
+                {{ formatAppDayNumeric(day) }}
               </button>
             </UChip>
 
@@ -134,9 +135,9 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
               type="button"
               class="w-full h-full flex items-center justify-center text-sm transition-colors rounded-md hover:bg-accented"
               :class="{
-                'text-dimmed': !isSameMonth(day, currentDate),
+                'text-dimmed': !isSameAppMonth(day, currentDate),
                 'text-highlighted':
-                  isSameMonth(day, currentDate)
+                  isSameAppMonth(day, currentDate)
                   && !isToday(day)
                   && !isSelectedDate(day),
                 'bg-primary text-white font-semibold': isSelectedDate(day),
@@ -145,7 +146,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
               }"
               @click="handleDateSelect(day)"
             >
-              <NuxtTime :datetime="day" day="numeric" />
+              {{ formatAppDayNumeric(day) }}
             </button>
           </div>
         </template>
@@ -179,11 +180,11 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
                 'bg-muted text-muted': !isToday(currentDate),
               }"
             >
-              <NuxtTime :datetime="currentDate" day="numeric" />
+              {{ formatAppDayNumeric(currentDate) }}
             </div>
             <div>
               <h3 class="text-base font-semibold text-highlighted">
-                <NuxtTime :datetime="currentDate" weekday="long" />
+                {{ formatAppInstant(currentDate, { weekday: "long" }) }}
               </h3>
             </div>
           </div>

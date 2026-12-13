@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { createReusableTemplate } from "@vueuse/core";
-import { addDays, format } from "date-fns";
+import { addDays } from "date-fns";
 
 import type { CalendarEvent, CalendarView } from "~/types/calendar";
 import type { Integration } from "~/types/database";
@@ -17,6 +17,7 @@ import {
   mealDayToCalendarEvent,
   useMealPlans,
 } from "~/composables/useMealPlans";
+import { formatAppDateKey } from "~/lib/appTimezone";
 import { DEFAULT_LOCAL_EVENT_COLOR } from "~/types/global";
 
 const props = defineProps<{
@@ -90,7 +91,7 @@ const filteredEvents = computed(() => [
 ]);
 
 function hasMealsOn(day: Date) {
-  return mealDatesInRange.value.has(format(day, "yyyy-MM-dd"));
+  return mealDatesInRange.value.has(formatAppDateKey(day));
 }
 
 function openMealPlanner(date: string) {
@@ -151,7 +152,7 @@ function handleCreateEvent() {
       variant="ghost"
       size="xs"
       aria-label="View meals for this day"
-      @click.stop="openMealPlanner(format(day, 'yyyy-MM-dd'))"
+      @click.stop="openMealPlanner(formatAppDateKey(day))"
     />
   </DefineMealButton>
   <div

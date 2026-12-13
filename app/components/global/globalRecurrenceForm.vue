@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { DateValue } from "@internationalized/date";
 
-import { getLocalTimeZone } from "@internationalized/date";
 import { computed } from "vue";
 
 import type { RecurrenceState } from "~/types/recurrence";
+
+import { getAppTimezone } from "~/lib/appTimezone";
 
 const props = defineProps<{
   state: RecurrenceState;
@@ -375,8 +376,9 @@ function toggleRecurrenceDay(day: number) {
               <NuxtTime
                 v-if="state.recurrenceUntil.value"
                 :datetime="
-                  state.recurrenceUntil.value.toDate(getLocalTimeZone())
+                  state.recurrenceUntil.value.toDate(getAppTimezone())
                 "
+                :time-zone="getAppTimezone()"
                 year="numeric"
                 month="short"
                 day="numeric"

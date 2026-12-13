@@ -1,14 +1,21 @@
+import { CalendarDate } from "@internationalized/date";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import type { CalendarEvent } from "~/types/calendar";
 import { getBaseCalendarEventId } from "~/types/calendar";
 import { useCalendar } from "../../../../app/composables/useCalendar";
+import { fromAppCalendarDate } from "../../../../app/lib/appTimezone";
 import {
   getBrowserTimezone,
   isTimezoneRegistered,
   setBrowserTimezone,
   setTimezoneRegistered,
 } from "../../../../app/types/global";
+
+function registerTimezone(timezone: string) {
+  setTimezoneRegistered(true);
+  setBrowserTimezone(timezone);
+}
 
 describe("getBaseCalendarEventId", () => {
   it("returns the id unchanged when there is no occurrence suffix", () => {
@@ -38,6 +45,8 @@ describe("useCalendar", () => {
 
     afterEach(() => {
       vi.useRealTimers();
+      setTimezoneRegistered(false);
+      setBrowserTimezone("");
     });
 
     it("should test timezone conversion functions exist", () => {
@@ -57,12 +66,12 @@ describe("useCalendar", () => {
     });
 
     it("should check if two dates are the same local day for all-day events", () => {
+      registerTimezone("America/Chicago");
       const calendar = useCalendar();
-      const date1 = new Date("2025-01-15T00:00:00Z");
-      const date2 = new Date("2025-01-15T23:59:59Z");
+      const cell = fromAppCalendarDate(new CalendarDate(2025, 1, 15));
+      const eventStart = new Date("2025-01-15T00:00:00Z");
 
-      const result = calendar.isSameLocalDay(date1, date2, true);
-      expect(result).toBe(true);
+      expect(calendar.isSameLocalDay(cell, eventStart, true)).toBe(true);
     });
 
     it("should check if two dates are the same local day for timed events", () => {
@@ -75,13 +84,38 @@ describe("useCalendar", () => {
     });
 
     it("should check if a day is in local range for all-day events", () => {
+      registerTimezone("America/Chicago");
       const calendar = useCalendar();
-      const day = new Date("2025-01-15T00:00:00Z");
+      const day = fromAppCalendarDate(new CalendarDate(2025, 1, 15));
       const start = new Date("2025-01-10T00:00:00Z");
       const end = new Date("2025-01-20T00:00:00Z");
 
-      const result = calendar.isLocalDayInRange(day, start, end, true);
-      expect(result).toBe(true);
+      expect(calendar.isLocalDayInRange(day, start, end, true)).toBe(true);
+    });
+
+    it("places UTC all-day events on the matching Asia/Tokyo app cell", () => {
+      registerTimezone("Asia/Tokyo");
+      const calendar = useCalendar();
+      const jan15Cell = fromAppCalendarDate(new CalendarDate(2026, 1, 15));
+      const jan16Cell = fromAppCalendarDate(new CalendarDate(2026, 1, 16));
+      const start = new Date("2026-01-15T00:00:00.000Z");
+      const end = new Date("2026-01-16T00:00:00.000Z");
+
+      expect(jan15Cell.toISOString()).toBe("2026-01-14T15:00:00.000Z");
+      expect(calendar.isSameLocalDay(jan15Cell, start, true)).toBe(true);
+      expect(calendar.isLocalDayInRange(jan15Cell, start, end, true)).toBe(true);
+      expect(calendar.isSameLocalDay(jan16Cell, start, true)).toBe(false);
+      expect(calendar.isLocalDayInRange(jan16Cell, start, end, true)).toBe(false);
+
+      const events = [{
+        id: "all-day-1",
+        title: "Holiday",
+        start,
+        end,
+        allDay: true,
+      }] as CalendarEvent[];
+      expect(calendar.getAllEventsForDay(events, jan15Cell)).toHaveLength(1);
+      expect(calendar.getAllEventsForDay(events, jan16Cell)).toHaveLength(0);
     });
 
     it("should check if a day is in local range for timed events", () => {
@@ -277,7 +311,8 @@ describe("useCalendar", () => {
 
     beforeEach(() => {
       wasTimezoneRegistered = isTimezoneRegistered();
-      setTimezoneRegistered(false);
+      setTimezoneRegistered(true);
+      setBrowserTimezone("UTC");
       useNuxtData("integrations").data.value = [
         { id: "int-shifts", types: ["calendar"], service: "shifts" },
         { id: "int-ical", types: ["calendar"], service: "iCal" },

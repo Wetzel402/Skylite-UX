@@ -3,6 +3,7 @@ import { createError, defineEventHandler, getQuery } from "h3";
 
 import type { CalendarEvent } from "~/types/calendar";
 
+import { getAppTimezone } from "~/lib/appTimezone";
 import prisma from "~/lib/prisma";
 
 import { expandShiftsToEvents } from "../../../integrations/shifts/expandShifts";
@@ -45,7 +46,7 @@ export default defineEventHandler(async (event) => {
       settings as Parameters<typeof expandShiftsToEvents>[1],
       startDate,
       endDate,
-      useRuntimeConfig().public.tz,
+      getAppTimezone(),
     );
     return { events };
   }

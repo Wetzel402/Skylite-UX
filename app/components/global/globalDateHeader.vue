@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
 
-import { isSameMonth, startOfWeek } from "date-fns";
-
 import type { CalendarView } from "~/types/calendar";
 import type { TodoDueRange, TodoSortMode } from "~/types/ui";
 
 import { useStableDate } from "~/composables/useStableDate";
+import {
+  formatAppInstant,
+  fromAppCalendarDate,
+  isSameAppMonth,
+  startOfAppWeek,
+  toAppCalendarDate,
+} from "~/lib/appTimezone";
 import { TODO_DUE_RANGE_OPTIONS, TODO_SORT_OPTIONS } from "~/types/ui";
 
 const props = defineProps<{
@@ -97,7 +102,7 @@ const viewTitle = computed(() => {
     return "day";
   }
   else if (view.value === "agenda") {
-    if (isSameMonth(agendaRange.value.start, agendaRange.value.end)) {
+    if (isSameAppMonth(agendaRange.value.start, agendaRange.value.end)) {
       return "agenda-same-month";
     }
     else {
@@ -161,21 +166,15 @@ function handleToday() {
           class="font-semibold text-highlighted whitespace-nowrap"
           :class="compact ? 'text-lg' : 'text-xl'"
         >
-          <NuxtTime
-            :datetime="now"
-            hour="numeric"
-            minute="2-digit"
-            :hour12="true"
-          />
+          {{ formatAppInstant(now, { hour: "numeric", minute: "2-digit", hour12: true }) }}
         </h1>
       </div>
       <div class="text-sm text-muted whitespace-nowrap">
-        <NuxtTime
-          :datetime="now"
-          :weekday="compact ? 'short' : 'long'"
-          :month="compact ? 'short' : 'long'"
-          day="numeric"
-        />
+        {{ formatAppInstant(now, {
+          weekday: compact ? 'short' : 'long',
+          month: compact ? 'short' : 'long',
+          day: 'numeric',
+        }) }}
       </div>
     </div>
 
@@ -188,45 +187,28 @@ function handleToday() {
         class="font-semibold text-highlighted whitespace-nowrap"
         :class="compact ? 'text-base' : 'text-lg'"
       >
-        <NuxtTime
-          v-if="viewTitle === 'month'"
-          :datetime="currentDate"
-          month="long"
-          year="numeric"
-        />
-        <NuxtTime
-          v-else-if="viewTitle === 'week'"
-          :datetime="startOfWeek(currentDate, { weekStartsOn: 0 })"
-          month="long"
-          year="numeric"
-        />
-        <NuxtTime
-          v-else-if="viewTitle === 'day'"
-          :datetime="currentDate"
-          month="long"
-          day="numeric"
-          year="numeric"
-        />
-        <NuxtTime
-          v-else-if="viewTitle === 'agenda-same-month'"
-          :datetime="agendaRange.start"
-          month="long"
-          year="numeric"
-        />
+        <template v-if="viewTitle === 'month'">
+          {{ formatAppInstant(currentDate, { month: "long", year: "numeric" }) }}
+        </template>
+        <template v-else-if="viewTitle === 'week'">
+          {{ formatAppInstant(
+            fromAppCalendarDate(startOfAppWeek(toAppCalendarDate(currentDate))),
+            { month: "long", year: "numeric" },
+          ) }}
+        </template>
+        <template v-else-if="viewTitle === 'day'">
+          {{ formatAppInstant(currentDate, { month: "long", day: "numeric", year: "numeric" }) }}
+        </template>
+        <template v-else-if="viewTitle === 'agenda-same-month'">
+          {{ formatAppInstant(agendaRange.start, { month: "long", year: "numeric" }) }}
+        </template>
         <span v-else-if="viewTitle === 'agenda-different-months'">
-          <NuxtTime :datetime="agendaRange.start" month="short" /> -
-          <NuxtTime
-            :datetime="agendaRange.end"
-            month="short"
-            year="numeric"
-          />
+          {{ formatAppInstant(agendaRange.start, { month: "short" }) }} -
+          {{ formatAppInstant(agendaRange.end, { month: "short", year: "numeric" }) }}
         </span>
-        <NuxtTime
-          v-else
-          :datetime="currentDate"
-          month="long"
-          year="numeric"
-        />
+        <template v-else>
+          {{ formatAppInstant(currentDate, { month: "long", year: "numeric" }) }}
+        </template>
       </h2>
     </div>
 

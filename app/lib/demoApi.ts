@@ -10,6 +10,7 @@ import type {
 } from "~/types/database";
 import type { ShiftAssignmentItem, ShiftRotationItem } from "~/types/integrations";
 
+import { parseAppDateInput, startOfAppCalendarDay } from "~/lib/appTimezone";
 import {
   createDemoId,
   createDemoSeed,
@@ -172,14 +173,6 @@ function toIsoString(value: unknown) {
   }
   const date = new Date(value as string | number);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-function toDate(value: unknown) {
-  if (value === null || value === undefined || value === "") {
-    return null;
-  }
-  const date = value instanceof Date ? value : new Date(value as string | number);
-  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function compareOrder(a: { order?: number | null }, b: { order?: number | null }) {
@@ -1103,8 +1096,9 @@ export function handleDemoApiRequest(request: DemoApiRequest): DemoApiResult {
     if (rrule) {
       recurringGroupId = createDemoId("demo-recurring");
       if (!dueDate) {
-        const referenceDate = toDate(body.clientDate) ?? new Date();
-        referenceDate.setHours(0, 0, 0, 0);
+        const referenceDate = body.clientDate != null
+          ? parseAppDateInput(String(body.clientDate))
+          : parseAppDateInput(new Date());
         dueDate = calculateNextDueDate(
           rrule as ICalEvent["rrule"],
           referenceDate,
@@ -1198,13 +1192,11 @@ export function handleDemoApiRequest(request: DemoApiRequest): DemoApiResult {
       ) {
         const firstTodo = findRecurringSeriesStart(state, todo.recurringGroupId);
         if (firstTodo?.dueDate) {
-          const originalStart = new Date(String(firstTodo.dueDate));
-          originalStart.setHours(0, 0, 0, 0);
+          const originalStart = startOfAppCalendarDay(new Date(String(firstTodo.dueDate)));
           const previousDueDate = todo.dueDate ? new Date(String(todo.dueDate)) : null;
-          const referenceDate = toDate(body.clientDate);
-          if (referenceDate) {
-            referenceDate.setHours(0, 0, 0, 0);
-          }
+          const referenceDate = body.clientDate != null
+            ? parseAppDateInput(String(body.clientDate))
+            : null;
           const nextDueDate = calculateNextDueDate(
             nextRrule,
             originalStart,

@@ -1,6 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import { useTimePicker } from "../../../../app/composables/useTimePicker";
+import {
+  setBrowserTimezone,
+  setTimezoneRegistered,
+} from "../../../../app/types/global";
+
+function registerTimezone(timezone: string) {
+  setTimezoneRegistered(true);
+  setBrowserTimezone(timezone);
+}
 
 describe("useTimePicker", () => {
   beforeEach(() => {
@@ -9,6 +18,8 @@ describe("useTimePicker", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    setTimezoneRegistered(false);
+    setBrowserTimezone("");
   });
 
   it("should convert 12h to 24h for PM", () => {
@@ -107,26 +118,26 @@ describe("useTimePicker", () => {
     expect(roundToNearest5Minutes(58)).toBe(60);
   });
 
-  it("should return current time in 12h format", () => {
+  it("should return current time in 12h format in the app timezone", () => {
+    registerTimezone("America/Chicago");
     vi.setSystemTime(new Date("2026-01-26T14:32:00Z"));
     const { getCurrentTime12Hour } = useTimePicker();
     const result = getCurrentTime12Hour();
-    expect(result).toHaveProperty("hour");
-    expect(result).toHaveProperty("minute");
-    expect(result).toHaveProperty("amPm");
-    expect(["AM", "PM"]).toContain(result.amPm);
-    expect(result.hour).toBeGreaterThanOrEqual(1);
-    expect(result.hour).toBeLessThanOrEqual(12);
-    expect(result.minute).toBeGreaterThanOrEqual(0);
-    expect(result.minute).toBeLessThan(60);
+    expect(result).toEqual({ hour: 8, minute: 30, amPm: "AM" });
   });
 
   it("should roll minute to 0 and hour when getCurrentTime12Hour minutes round to 60", () => {
+    registerTimezone("America/Chicago");
     vi.setSystemTime(new Date("2026-01-26T14:59:00Z"));
     const { getCurrentTime12Hour } = useTimePicker();
     const result = getCurrentTime12Hour();
-    expect(result.minute).toBe(0);
-    expect(result.hour).toBe(3);
-    expect(result.amPm).toBe("PM");
+    expect(result).toEqual({ hour: 9, minute: 0, amPm: "AM" });
+  });
+
+  it("uses app timezone wall clock when host TZ differs", () => {
+    registerTimezone("America/Chicago");
+    vi.setSystemTime(new Date("2026-12-12T15:00:00Z"));
+    const { getCurrentTime12Hour } = useTimePicker();
+    expect(getCurrentTime12Hour()).toEqual({ hour: 9, minute: 0, amPm: "AM" });
   });
 });

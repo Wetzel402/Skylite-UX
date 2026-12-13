@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DateValue } from "@internationalized/date";
 
-import { getLocalTimeZone } from "@internationalized/date";
+import { getAppTimezone } from "~/lib/appTimezone";
 
 defineProps<{
   label: string;
@@ -42,7 +42,8 @@ function handleDateUpdate(value: DateValue | null) {
         >
           <NuxtTime
             v-if="date"
-            :datetime="date.toDate(getLocalTimeZone())"
+            :datetime="date.toDate(getAppTimezone())"
+            :time-zone="getAppTimezone()"
             year="numeric"
             month="short"
             day="numeric"

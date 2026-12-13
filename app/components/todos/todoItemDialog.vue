@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import type { DateValue } from "@internationalized/date";
 
-import {
-  CalendarDate,
-  getLocalTimeZone,
-  parseDate,
-} from "@internationalized/date";
+import { CalendarDate } from "@internationalized/date";
 
 import type { ICalEvent } from "~/types/calendar";
 import type { Priority, TodoColumnBasic, TodoListItem } from "~/types/database";
@@ -17,6 +13,12 @@ import {
   useRecurrence,
 } from "~/composables/useRecurrence";
 import { useStableDate } from "~/composables/useStableDate";
+import {
+  endOfAppCalendarDay,
+  fromAppCalendarDate,
+  getAppTimezone,
+  toAppCalendarDate,
+} from "~/lib/appTimezone";
 
 const props = defineProps<{
   todo: TodoListItem | null;
@@ -162,6 +164,8 @@ const priorityOptions = [
   { label: "Urgent", value: "URGENT" },
 ];
 
+const showDeleteConfirm = ref(false);
+
 watch(
   () => [props.isOpen, props.todo],
   ([isOpen, todo]) => {
@@ -177,7 +181,7 @@ watch(
               = todo.dueDate instanceof Date
                 ? todo.dueDate
                 : parseStableDate(todo.dueDate);
-            todoDueDate.value = parseDate(date.toISOString().split("T")[0]!);
+            todoDueDate.value = toAppCalendarDate(date);
           }
         }
         if ("todoColumnId" in todo) {
@@ -185,17 +189,19 @@ watch(
         }
         if ("rrule" in todo && todo.rrule) {
           const rrule = todo.rrule as ICalEvent["rrule"];
+          const dueAppDay = todoDueDate.value instanceof CalendarDate
+            ? todoDueDate.value
+            : toAppCalendarDate(new Date());
+          const dueIso = fromAppCalendarDate(dueAppDay)
+            .toISOString()
+            .replace(/\.\d{3}Z$/, "Z");
           const icalEvent: ICalEvent = {
             type: "VEVENT",
             uid: todo.id || "",
             summary: todo.name || "",
             description: todo.description || undefined,
-            dtstart: todo.dueDate
-              ? new Date(todo.dueDate).toISOString().replace(/\.\d{3}Z$/, "Z")
-              : new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
-            dtend: todo.dueDate
-              ? new Date(todo.dueDate).toISOString().replace(/\.\d{3}Z$/, "Z")
-              : new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+            dtstart: dueIso,
+            dtend: dueIso,
             rrule,
           };
           parseRecurrenceFromICal(icalEvent, recurrenceState);
@@ -207,8 +213,6 @@ watch(
   },
   { immediate: true },
 );
-
-const showDeleteConfirm = ref(false);
 
 function resetForm() {
   todoTitle.value = "";
@@ -269,7 +273,7 @@ function handleSave() {
   let rrule: ICalEvent["rrule"] | null = null;
   if (isRecurring.value) {
     const startDate = todoDueDate.value
-      ? todoDueDate.value.toDate(getLocalTimeZone())
+      ? todoDueDate.value.toDate(getAppTimezone())
       : new Date();
     rrule = generateRecurrenceRule(recurrenceState, startDate);
   }
@@ -280,11 +284,11 @@ function handleSave() {
     description: todoDescription.value.trim() || null,
     priority: todoPriority.value,
     dueDate: todoDueDate.value
-      ? (() => {
-          const date = todoDueDate.value!.toDate(getLocalTimeZone());
-          date.setHours(23, 59, 59, 999);
-          return date;
-        })()
+      ? endOfAppCalendarDay(new CalendarDate(
+          todoDueDate.value.year,
+          todoDueDate.value.month,
+          todoDueDate.value.day,
+        ))
       : null,
     todoColumnId:
       todoColumnId.value
@@ -415,7 +419,8 @@ function confirmDeleteAndStop() {
                 >
                   <NuxtTime
                     v-if="todoDueDate"
-                    :datetime="todoDueDate.toDate(getLocalTimeZone())"
+                    :datetime="todoDueDate.toDate(getAppTimezone())"
+                    :time-zone="getAppTimezone()"
                     year="numeric"
                     month="short"
                     day="numeric"

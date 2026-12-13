@@ -2,12 +2,19 @@
 import type { ComponentPublicInstance } from "vue";
 
 import { createReusableTemplate, useElementSize } from "@vueuse/core";
-import { addDays } from "date-fns";
 
 import type { CalendarEvent, CalendarEventSlots } from "~/types/calendar";
 
 import { useCalendar } from "~/composables/useCalendar";
 import { useStableDate } from "~/composables/useStableDate";
+import {
+  addAppDays,
+  formatAppDateKey,
+  formatAppDayNumeric,
+  formatAppWeekdayShort,
+  fromAppCalendarDate,
+  toAppCalendarDate,
+} from "~/lib/appTimezone";
 import { getBaseCalendarEventId } from "~/types/calendar";
 
 const props = withDefaults(defineProps<{
@@ -65,13 +72,16 @@ const cellClass = computed(() => {
   return "h-[300px]";
 });
 const itemHeight = computed(() => getEventHeight("week", props.eventHeight));
-const weekStart = computed(() => {
-  const start = props.startDate || getStableDate();
-  return addDays(start, -start.getDay());
+const weekAnchor = computed(() => props.startDate || getStableDate());
+const weekDays = computed(() => getLocalWeekDays(weekAnchor.value));
+const nextWeekDays = computed(() => {
+  const firstDay = weekDays.value[0];
+  if (!firstDay)
+    return [];
+  return getLocalWeekDays(
+    fromAppCalendarDate(addAppDays(toAppCalendarDate(firstDay), 7)),
+  );
 });
-const nextWeekStart = computed(() => addDays(weekStart.value, 7));
-const weekDays = computed(() => getLocalWeekDays(weekStart.value));
-const nextWeekDays = computed(() => getLocalWeekDays(nextWeekStart.value));
 const firstRow = computed(() => weekDays.value.slice(0, 4));
 const secondRow = computed(() => {
   const currentWeekDays = weekDays.value.slice(4, 7);
@@ -85,7 +95,7 @@ const eventsByDay = computed(
   () =>
     new Map(
       [...firstRow.value, ...secondRow.value].map(day => [
-        day.toISOString(),
+        formatAppDateKey(day),
         getAllEventsForDay(props.events, day),
       ]),
     ),
@@ -123,7 +133,7 @@ function getVisibleEvents(dayEvents: CalendarEvent[]) {
 }
 
 function getDayEvents(day: Date): CalendarEvent[] {
-  return eventsByDay.value.get(day.toISOString()) ?? [];
+  return eventsByDay.value.get(formatAppDateKey(day)) ?? [];
 }
 
 function handleEventClick(event: CalendarEvent, e: MouseEvent) {
@@ -131,7 +141,8 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
 }
 
 function isLastDay(day: Date) {
-  return day.toISOString() === nextWeekDays.value[0]?.toISOString();
+  const nextFirst = nextWeekDays.value[0];
+  return !!nextFirst && formatAppDateKey(day) === formatAppDateKey(nextFirst);
 }
 </script>
 
@@ -142,7 +153,7 @@ function isLastDay(day: Date) {
     >
       <div class="flex items-center gap-1">
         <div class="text-sm font-medium text-muted">
-          <NuxtTime :datetime="day" weekday="short" />
+          {{ formatAppWeekdayShort(day) }}
         </div>
         <div
           class="inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold"
@@ -151,7 +162,7 @@ function isLastDay(day: Date) {
             'text-muted': !isToday(day),
           }"
         >
-          <NuxtTime :datetime="day" day="numeric" />
+          {{ formatAppDayNumeric(day) }}
         </div>
       </div>
       <slot name="day-header" :day="day" />

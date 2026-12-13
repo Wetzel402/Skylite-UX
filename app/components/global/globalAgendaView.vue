@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { format } from "date-fns";
-
 import type { CalendarEvent, CalendarEventSlots } from "~/types/calendar";
 
 import { useCalendar } from "~/composables/useCalendar";
 import { useStableDate } from "~/composables/useStableDate";
+import {
+  formatAppDateKey,
+  formatAppDayNumeric,
+  formatAppInstant,
+} from "~/lib/appTimezone";
 
 const props = withDefaults(defineProps<{
   days: Date[];
@@ -77,7 +80,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
         <div
           v-for="day in days"
           :key="day.toString()"
-          :data-date="format(day, 'yyyy-MM-dd')"
+          :data-date="formatAppDateKey(day)"
           class="border-default relative my-12 border-t border-r"
         >
           <span
@@ -90,7 +93,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
                 'text-muted': !isToday(day),
               }"
             >
-              <NuxtTime :datetime="day" day="numeric" />
+              {{ formatAppDayNumeric(day) }}
             </span>
             <span
               :class="{
@@ -98,11 +101,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
                 'text-muted': !isToday(day),
               }"
             >
-              <NuxtTime
-                :datetime="day"
-                month="short"
-                weekday="long"
-              />
+              {{ formatAppInstant(day, { month: "short", weekday: "long" }) }}
             </span>
           </span>
           <span

@@ -1,5 +1,6 @@
 import type { CalendarEvent } from "~/types/calendar";
 
+import { getAppTimezone } from "~/lib/appTimezone";
 import prisma from "~/lib/prisma";
 
 import type { ICalEvent } from "../../../app/types/calendar";
@@ -59,7 +60,7 @@ export default defineEventHandler(async (event) => {
       mappedEvents,
       startDate,
       endDate,
-      useRuntimeConfig().public.tz,
+      getAppTimezone(),
     );
 
     return expandedEvents.sort((a, b) =>

@@ -1,6 +1,8 @@
 import { consola } from "consola";
 import { createError, defineEventHandler, getQuery } from "h3";
 
+import { getAppTimezone } from "~/lib/appTimezone";
+
 import { convertToCalendarEvent, createGoogleCalendarService, findGoogleCalendarIntegration, getUsedGoogleAuthCredentials, throwIfGoogleReauthRequired } from "../../../../integrations/google_calendar";
 import { toLoggableError, toPublicError } from "../../../../utils/errors";
 import { expandRecurringEvents, getCalendarSyncWindow } from "../../../../utils/rrule";
@@ -43,7 +45,7 @@ export default defineEventHandler(async (event) => {
       calendarEvents,
       startDate,
       endDate,
-      useRuntimeConfig().public.tz,
+      getAppTimezone(),
     );
 
     return { events: expandedEvents, calendars: settings.calendars || [] };

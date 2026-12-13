@@ -7,6 +7,7 @@ import type {
 } from "~/types/database";
 import type { ReorderDirectionEvent, ToggleEvent } from "~/types/ui";
 
+import { getAppTimezone } from "~/lib/appTimezone";
 import { getPriorityColor } from "~/types/ui";
 
 defineProps<{
@@ -94,6 +95,7 @@ function isTodoItem(
         >
           <NuxtTime
             :datetime="item.dueDate"
+            :time-zone="getAppTimezone()"
             year="numeric"
             month="short"
             day="numeric"

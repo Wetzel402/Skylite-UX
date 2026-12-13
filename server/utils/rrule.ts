@@ -1,8 +1,17 @@
-import { CalendarDateTime, fromDate } from "@internationalized/date";
+import { CalendarDate, CalendarDateTime, fromDate, getDayOfWeek } from "@internationalized/date";
 import consola from "consola";
 import ical from "ical.js";
 
 import type { ICalEvent } from "../../app/types/calendar";
+
+import {
+  addAppDays,
+  endOfAppCalendarDay,
+  fromAppCalendarDate,
+  getAppTimezone,
+  startOfAppCalendarDay,
+  toAppCalendarDate,
+} from "../../app/lib/appTimezone";
 
 function normalizeUntil(value: string): string {
   if (value.includes("-")) {
@@ -33,7 +42,15 @@ function parseUntilToDate(until: string | undefined): Date | null {
     return null;
   }
   try {
-    return ical.Time.fromString(until, undefined).toJSDate();
+    const untilICal = ical.Time.fromString(until, undefined);
+    if (untilICal.isDate) {
+      return endOfAppCalendarDay(new CalendarDate(
+        untilICal.year,
+        untilICal.month,
+        untilICal.day,
+      ));
+    }
+    return untilICal.toJSDate();
   }
   catch {
     return null;
@@ -82,11 +99,11 @@ function advancePastDate(
   if (intervalDays <= 0) {
     throw new Error("intervalDays must be positive");
   }
-  let nextDate = new Date(startDate);
+  let nextDate = startOfAppCalendarDay(startDate);
+  const pass = startOfAppCalendarDay(dateToPass);
 
-  while (nextDate <= dateToPass) {
-    nextDate = new Date(nextDate);
-    nextDate.setDate(nextDate.getDate() + intervalDays);
+  while (nextDate <= pass) {
+    nextDate = fromAppCalendarDate(addAppDays(toAppCalendarDate(nextDate), intervalDays));
   }
 
   return nextDate;
@@ -109,13 +126,13 @@ function calculateFastPathApproximate(
     return d;
   };
 
-  const today = referenceDate ? new Date(referenceDate) : new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = startOfAppCalendarDay(referenceDate ? new Date(referenceDate) : new Date());
 
-  const baseDate = previousDueDate
-    ? new Date(previousDueDate)
-    : new Date(today);
-  baseDate.setHours(0, 0, 0, 0);
+  const baseDate = startOfAppCalendarDay(
+    previousDueDate
+      ? new Date(previousDueDate)
+      : new Date(today),
+  );
 
   const freq = rrule.freq.toUpperCase();
   const interval = rrule.interval || 1;
@@ -161,45 +178,41 @@ function calculateFastPathApproximate(
     }
 
     const latestSelectedDay = daysOfWeek[daysOfWeek.length - 1] ?? 0;
-    const setDay = (input: Date, dayOfWeek: number): Date => {
-      const newDate = new Date(input);
-      const currentDay = input.getDay();
-      const diff = dayOfWeek - currentDay;
-      newDate.setDate(newDate.getDate() + diff);
-      return newDate;
-    };
+    const appWeekday = (input: Date) => getDayOfWeek(toAppCalendarDate(input), "en-US");
+    const addAppCalendarDays = (input: Date, days: number) =>
+      fromAppCalendarDate(addAppDays(toAppCalendarDate(input), days));
+    const setDay = (input: Date, dayOfWeek: number) =>
+      addAppCalendarDays(input, dayOfWeek - appWeekday(input));
 
     const endOfCurrentWeek = setDay(today, latestSelectedDay);
     const startOfCurrentWeek = setDay(today, 0);
 
     const canUseCurrentWeek
-      = baseDate.getDay() !== 6
-        && today.getDay() <= latestSelectedDay
-        && baseDate.getDay() < latestSelectedDay
+      = appWeekday(baseDate) !== 6
+        && appWeekday(today) <= latestSelectedDay
+        && appWeekday(baseDate) < latestSelectedDay
         && baseDate >= startOfCurrentWeek
         && baseDate < endOfCurrentWeek;
 
     let nextDate = new Date(baseDate);
 
     if (canUseCurrentWeek) {
-      nextDate.setDate(nextDate.getDate() + 1);
+      nextDate = addAppCalendarDays(nextDate, 1);
       nextDate = new Date(Math.max(nextDate.getTime(), today.getTime()));
     }
     else {
       nextDate = setDay(nextDate, 0);
-      nextDate.setDate(nextDate.getDate() + interval * 7);
+      nextDate = addAppCalendarDays(nextDate, interval * 7);
       let currentDate = new Date(nextDate);
       while (currentDate < today) {
-        currentDate = new Date(currentDate);
-        currentDate.setDate(currentDate.getDate() + interval * 7);
+        currentDate = addAppCalendarDays(currentDate, interval * 7);
       }
       nextDate = currentDate;
     }
 
     let currentDate = new Date(nextDate);
-    while (!daysOfWeek.includes(currentDate.getDay())) {
-      currentDate = new Date(currentDate);
-      currentDate.setDate(currentDate.getDate() + 1);
+    while (!daysOfWeek.includes(appWeekday(currentDate))) {
+      currentDate = addAppCalendarDays(currentDate, 1);
     }
     nextDate = currentDate;
 
@@ -207,32 +220,27 @@ function calculateFastPathApproximate(
   }
 
   if (freq === "MONTHLY") {
-    let nextDate = new Date(baseDate);
+    const base = toAppCalendarDate(baseDate);
+    const todayCal = toAppCalendarDate(today);
     const bymonthday = rrule.bymonthday?.[0];
-    const targetDay = bymonthday || nextDate.getDate();
+    const targetDay = bymonthday || base.day;
 
-    const addMonths = (date: Date, months: number): Date => {
-      const newDate = new Date(date);
-      newDate.setDate(1);
-      newDate.setMonth(newDate.getMonth() + months);
-      const maxDay = new Date(
-        newDate.getFullYear(),
-        newDate.getMonth() + 1,
-        0,
-      ).getDate();
-      newDate.setDate(Math.min(targetDay, maxDay));
-      return newDate;
+    const addMonths = (date: CalendarDate, months: number) => {
+      const monthStart = new CalendarDate(date.year, date.month, 1).add({ months });
+      const maxDay = monthStart.add({ months: 1 }).subtract({ days: 1 }).day;
+      return new CalendarDate(
+        monthStart.year,
+        monthStart.month,
+        Math.min(targetDay, maxDay),
+      );
     };
 
-    nextDate = addMonths(nextDate, interval);
-
-    let currentDate = new Date(nextDate);
-    while (currentDate < today) {
-      currentDate = addMonths(currentDate, interval);
+    let next = addMonths(base, interval);
+    while (next.compare(todayCal) < 0) {
+      next = addMonths(next, interval);
     }
-    nextDate = currentDate;
 
-    return capAtUntil(nextDate);
+    return capAtUntil(fromAppCalendarDate(next));
   }
 
   if (freq === "YEARLY") {
@@ -432,6 +440,35 @@ export function expandRecurringEvents<T extends {
   return expandedEvents;
 }
 
+function resolveFallbackDueDate(
+  rrule: ICalEvent["rrule"],
+  fastPathApproximate: Date,
+  comparePoint: Date,
+  referenceDate: Date | null,
+): Date | null {
+  const untilDate = parseUntilToDate(rrule?.until ?? undefined);
+  let candidate = fastPathApproximate;
+  if (untilDate && candidate > untilDate) {
+    return null;
+  }
+  if (candidate <= comparePoint) {
+    candidate = startOfAppCalendarDay(
+      calculateFastPathApproximate(
+        rrule,
+        comparePoint,
+        referenceDate ?? comparePoint,
+      ),
+    );
+  }
+  if (untilDate && candidate > untilDate) {
+    return null;
+  }
+  if (candidate <= comparePoint) {
+    return null;
+  }
+  return endOfAppCalendarDay(candidate);
+}
+
 export function calculateNextDueDate(
   rrule: ICalEvent["rrule"],
   originalDTSTART: Date,
@@ -442,31 +479,38 @@ export function calculateNextDueDate(
     throw new Error("Invalid rrule: freq is required");
   }
 
-  const today = referenceDate ? new Date(referenceDate) : new Date();
-  today.setHours(0, 0, 0, 0);
+  const seriesStart = startOfAppCalendarDay(originalDTSTART);
+  const today = startOfAppCalendarDay(referenceDate ? new Date(referenceDate) : new Date());
 
-  const comparePoint = previousDueDate
-    ? new Date(Math.max(previousDueDate.getTime(), today.getTime()))
-    : today;
-  comparePoint.setHours(0, 0, 0, 0);
-
-  const fastPathApproximate = calculateFastPathApproximate(
-    rrule,
-    previousDueDate,
-    referenceDate,
+  const comparePoint = startOfAppCalendarDay(
+    previousDueDate
+      ? new Date(Math.max(previousDueDate.getTime(), today.getTime()))
+      : today,
   );
+
+  const fastPathApproximate = startOfAppCalendarDay(
+    calculateFastPathApproximate(
+      rrule,
+      previousDueDate,
+      referenceDate,
+    ),
+  );
+  const zone = getAppTimezone();
 
   try {
     const vevent = new ical.Component(["vevent", [], []]);
     vevent.addPropertyWithValue("uid", "temp");
     vevent.addPropertyWithValue("summary", "temp");
 
-    const dtstart = ical.Time.fromJSDate(originalDTSTART, true);
+    const dtstart = toFloatingTime(seriesStart, zone);
     vevent.addPropertyWithValue("dtstart", dtstart);
 
     const { seriesDtstart: _seriesDtstart, ...icalRrule } = rrule;
     const rruleProperty = new ical.Property("rrule", vevent);
-    rruleProperty.setValue(icalRrule);
+    rruleProperty.setValue({
+      ...icalRrule,
+      until: untilInZone(icalRrule.until, zone),
+    });
     vevent.addProperty(rruleProperty);
 
     const expansion = new ical.RecurExpansion({
@@ -479,12 +523,10 @@ export function calculateNextDueDate(
     const maxIterations = 100;
 
     while (currentTime && iterations < maxIterations) {
-      const currentDate = currentTime.toJSDate();
-      currentDate.setHours(0, 0, 0, 0);
+      const currentDate = startOfAppCalendarDay(fromFloatingTime(currentTime, zone));
 
       if (currentDate >= fastPathApproximate && currentDate > comparePoint) {
-        currentDate.setHours(23, 59, 59, 999);
-        return currentDate;
+        return endOfAppCalendarDay(currentDate);
       }
 
       currentTime = expansion.next();
@@ -499,20 +541,12 @@ export function calculateNextDueDate(
         approximateDate: fastPathApproximate.toISOString(),
         iterations,
       });
-    }
-
-    if (iterations >= maxIterations) {
-      const untilDate = parseUntilToDate(rrule.until ?? undefined);
-      if (untilDate && fastPathApproximate > untilDate) {
-        return null;
-      }
-      fastPathApproximate.setHours(0, 0, 0, 0);
-      comparePoint.setHours(0, 0, 0, 0);
-      if (fastPathApproximate < comparePoint) {
-        return null;
-      }
-      fastPathApproximate.setHours(23, 59, 59, 999);
-      return fastPathApproximate;
+      return resolveFallbackDueDate(
+        rrule,
+        fastPathApproximate,
+        comparePoint,
+        referenceDate,
+      );
     }
 
     return null;
@@ -523,16 +557,11 @@ export function calculateNextDueDate(
       rrule,
       originalDTSTART: originalDTSTART.toISOString(),
     });
-    const untilDate = parseUntilToDate(rrule.until ?? undefined);
-    if (untilDate && fastPathApproximate > untilDate) {
-      return null;
-    }
-    fastPathApproximate.setHours(0, 0, 0, 0);
-    comparePoint.setHours(0, 0, 0, 0);
-    if (fastPathApproximate < comparePoint) {
-      return null;
-    }
-    fastPathApproximate.setHours(23, 59, 59, 999);
-    return fastPathApproximate;
+    return resolveFallbackDueDate(
+      rrule,
+      fastPathApproximate,
+      comparePoint,
+      referenceDate,
+    );
   }
 }

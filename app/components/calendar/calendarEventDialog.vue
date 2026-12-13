@@ -1,14 +1,8 @@
 <script setup lang="ts">
 import type { DateValue } from "@internationalized/date";
 
-import {
-  CalendarDate,
-  CalendarDateTime,
-  getLocalTimeZone,
-  parseDate,
-} from "@internationalized/date";
+import { CalendarDate } from "@internationalized/date";
 import { consola } from "consola";
-import { isBefore } from "date-fns";
 import ical from "ical.js";
 
 import type { CalendarEvent, ICalEvent, SourceCalendar } from "~/types/calendar";
@@ -26,8 +20,13 @@ import {
 import { useStableDate } from "~/composables/useStableDate";
 import { useTimePicker } from "~/composables/useTimePicker";
 import { useUsers } from "~/composables/useUsers";
+import {
+  fromAppCalendarDate,
+  getAppTimezone,
+  toAppCalendarDate,
+} from "~/lib/appTimezone";
 import { getBaseCalendarEventId } from "~/types/calendar";
-import { DEFAULT_LOCAL_EVENT_COLOR, getBrowserTimezone, isTimezoneRegistered } from "~/types/global";
+import { DEFAULT_LOCAL_EVENT_COLOR } from "~/types/global";
 import { getIntegrationCapabilities } from "~/types/integrations";
 
 const props = defineProps<{
@@ -51,7 +50,6 @@ const { isShortScreen, isWideLandscape, dialogPanelClass, dialogBarClass } = use
 const {
   getEventStartTimeForInput,
   getEventEndTimeForInput,
-  getLocalTimeFromUTC,
 } = useCalendar();
 const { tryParseStableDate } = useStableDate();
 const { getCalendarEvent } = useCalendarIntegrations();
@@ -667,30 +665,23 @@ watch(
         return;
       }
 
-      let startLocal, endLocal;
-
       if (newEvent.allDay) {
-        startLocal = new Date(
+        startDate.value = new CalendarDate(
           start.getUTCFullYear(),
-          start.getUTCMonth(),
+          start.getUTCMonth() + 1,
           start.getUTCDate(),
         );
-        endLocal = new Date(
+        const endExclusive = new CalendarDate(
           end.getUTCFullYear(),
-          end.getUTCMonth(),
-          end.getUTCDate() - 1,
+          end.getUTCMonth() + 1,
+          end.getUTCDate(),
         );
+        endDate.value = endExclusive.subtract({ days: 1 });
       }
       else {
-        startLocal = getLocalTimeFromUTC(start);
-        endLocal = getLocalTimeFromUTC(end);
+        startDate.value = toAppCalendarDate(start);
+        endDate.value = toAppCalendarDate(end);
       }
-
-      const startDateStr = startLocal.toLocaleDateString("en-CA");
-      const endDateStr = endLocal.toLocaleDateString("en-CA");
-
-      startDate.value = parseDate(startDateStr);
-      endDate.value = parseDate(endDateStr);
 
       const startTimeStr = getEventStartTimeForInput(newEvent);
       const endTimeStr = getEventEndTimeForInput(newEvent);
@@ -1043,8 +1034,8 @@ function updateEndTime() {
     return;
 
   if (
-    startDate.value.toDate(getLocalTimeZone()).getTime()
-    === endDate.value.toDate(getLocalTimeZone()).getTime()
+    startDate.value.toDate(getAppTimezone()).getTime()
+    === endDate.value.toDate(getAppTimezone()).getTime()
     && isStartTimeAfterEndTime()
   ) {
     const endTime = addMinutes(
@@ -1075,8 +1066,8 @@ function updateStartTime() {
     return;
 
   if (
-    startDate.value.toDate(getLocalTimeZone()).getTime()
-    === endDate.value.toDate(getLocalTimeZone()).getTime()
+    startDate.value.toDate(getAppTimezone()).getTime()
+    === endDate.value.toDate(getAppTimezone()).getTime()
     && isEndTimeBeforeStartTime()
   ) {
     const startTime = subtractMinutes(
@@ -1104,8 +1095,8 @@ function updateStartTime() {
 
 function isStartTimeAfterEndTime(): boolean {
   if (
-    startDate.value.toDate(getLocalTimeZone()).getTime()
-    === endDate.value.toDate(getLocalTimeZone()).getTime()
+    startDate.value.toDate(getAppTimezone()).getTime()
+    === endDate.value.toDate(getAppTimezone()).getTime()
   ) {
     return isTimeAfter(
       startHour.value,
@@ -1338,9 +1329,6 @@ function convertFormToEventDates(): { start: Date; end: Date } | null {
       return { start: startUTC, end: endUTC };
     }
 
-    const startLocal = startDate.value.toDate(getLocalTimeZone());
-    const endLocal = endDate.value.toDate(getLocalTimeZone());
-
     const startHours24 = convert12To24(startHour.value, startAmPm.value);
     const endHours24 = convert12To24(endHour.value, endAmPm.value);
 
@@ -1354,22 +1342,21 @@ function convertFormToEventDates(): { start: Date; end: Date } | null {
       return null;
     }
 
-    startLocal.setHours(startHours24, startMinute.value, 0, 0);
-    endLocal.setHours(endHours24, endMinute.value, 0, 0);
+    if (!(startDate.value instanceof CalendarDate) || !(endDate.value instanceof CalendarDate)) {
+      error.value = "Invalid event dates";
+      return null;
+    }
 
-    const browserTimezone = getBrowserTimezone();
-    const timezone = isTimezoneRegistered() && browserTimezone
-      ? browserTimezone
-      : getLocalTimeZone();
-    const toUtc = (local: Date) => new CalendarDateTime(
-      local.getFullYear(),
-      local.getMonth() + 1,
-      local.getDate(),
-      local.getHours(),
-      local.getMinutes(),
-    ).toDate(timezone);
-
-    return { start: toUtc(startLocal), end: toUtc(endLocal) };
+    return {
+      start: fromAppCalendarDate(startDate.value, {
+        hour: startHours24,
+        minute: startMinute.value,
+      }),
+      end: fromAppCalendarDate(endDate.value, {
+        hour: endHours24,
+        minute: endMinute.value,
+      }),
+    };
   }
   catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : String(err);
@@ -1465,18 +1452,10 @@ function handleSave() {
     return;
   }
 
-  const startDateOnly = new Date(
-    dates.start.getFullYear(),
-    dates.start.getMonth(),
-    dates.start.getDate(),
-  );
-  const endDateOnly = new Date(
-    dates.end.getFullYear(),
-    dates.end.getMonth(),
-    dates.end.getDate(),
-  );
-
-  if (isBefore(endDateOnly, startDateOnly)) {
+  const endBeforeStart = allDay.value
+    ? dates.end.getTime() <= dates.start.getTime()
+    : dates.end.getTime() < dates.start.getTime();
+  if (endBeforeStart) {
     error.value = "End date cannot be before start date";
     return;
   }

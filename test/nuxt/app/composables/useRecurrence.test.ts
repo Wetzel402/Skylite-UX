@@ -1,6 +1,7 @@
 import { CalendarDate, type DateValue } from "@internationalized/date";
+import ical from "ical.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ref, type Ref } from "vue";
-import { describe, it, expect, vi } from "vitest";
 
 import type { RecurrenceState } from "../../../../app/types/recurrence";
 import {
@@ -8,6 +9,11 @@ import {
   getDefaultRecurrenceUntil,
   useRecurrence,
 } from "../../../../app/composables/useRecurrence";
+import { endOfAppCalendarDay } from "../../../../app/lib/appTimezone";
+import {
+  setBrowserTimezone,
+  setTimezoneRegistered,
+} from "../../../../app/types/global";
 
 vi.mock("consola", () => ({
   consola: {
@@ -210,10 +216,12 @@ describe("useRecurrence", () => {
       state.recurrenceUntil.value = new CalendarDate(2025, 12, 31);
 
       const result = generateRecurrenceRule(state, new Date());
+      const expected = ical.Time.fromJSDate(
+        endOfAppCalendarDay(new CalendarDate(2025, 12, 31)),
+        true,
+      ).toString();
 
-      expect(result?.until).toBeDefined();
-      expect(typeof result?.until).toBe("string");
-      expect(result?.until).toContain("2025");
+      expect(result?.until).toBe(expected);
     });
   });
 
@@ -266,6 +274,58 @@ describe("useRecurrence", () => {
 
       expect(() => parseRecurrenceFromICal(icalData, state)).not.toThrow();
       expect(state.isRecurring.value).toBe(false);
+    });
+
+    describe("America/Chicago Until", () => {
+      afterEach(() => {
+        setTimezoneRegistered(false);
+        setBrowserTimezone("");
+      });
+
+      it("decodes app end-of-day Until as the selected calendar day", () => {
+        setTimezoneRegistered(true);
+        setBrowserTimezone("America/Chicago");
+        const { parseRecurrenceFromICal } = useRecurrence();
+        const state = createRecurrenceState();
+        parseRecurrenceFromICal({
+          type: "VEVENT",
+          rrule: { freq: "DAILY", until: "2026-12-11T04:59:59Z" },
+        }, state);
+
+        expect(state.recurrenceEndType.value).toBe("until");
+        expect(state.recurrenceUntil.value).toEqual(new CalendarDate(2026, 12, 10));
+      });
+
+      it("preserves a date-only Until calendar day under America/Chicago", () => {
+        setTimezoneRegistered(true);
+        setBrowserTimezone("America/Chicago");
+        const { parseRecurrenceFromICal } = useRecurrence();
+        const state = createRecurrenceState();
+        parseRecurrenceFromICal({
+          type: "VEVENT",
+          rrule: { freq: "DAILY", until: "2026-12-10" },
+        }, state);
+
+        expect(state.recurrenceEndType.value).toBe("until");
+        expect(state.recurrenceUntil.value).toEqual(new CalendarDate(2026, 12, 10));
+      });
+
+      it("round-trips Until through generate and parse", () => {
+        setTimezoneRegistered(true);
+        setBrowserTimezone("America/Chicago");
+        const { generateRecurrenceRule, parseRecurrenceFromICal } = useRecurrence();
+        const state = createRecurrenceState();
+        state.recurrenceType.value = "daily";
+        state.recurrenceEndType.value = "until";
+        state.recurrenceUntil.value = new CalendarDate(2026, 12, 10);
+
+        const rule = generateRecurrenceRule(state, new Date());
+        expect(rule?.until).toBeDefined();
+
+        const reopened = createRecurrenceState();
+        parseRecurrenceFromICal({ type: "VEVENT", rrule: rule }, reopened);
+        expect(reopened.recurrenceUntil.value).toEqual(new CalendarDate(2026, 12, 10));
+      });
     });
   });
 });

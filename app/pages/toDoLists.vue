@@ -27,24 +27,13 @@ import { useStableDate } from "~/composables/useStableDate";
 import { useTodoColumns } from "~/composables/useTodoColumns";
 import { useTodoPreferences } from "~/composables/useTodoPreferences";
 import { useTodos } from "~/composables/useTodos";
-import { getBrowserTimezone, isTimezoneRegistered } from "~/types/global";
+import { getAppTimezone } from "~/lib/appTimezone";
 import { getDueRangeCutoff, isTodoWithinDueRange } from "~/types/ui";
 
 const { getStableDate, parseStableDate } = useStableDate();
 const { todoDueRange, todoSortBy, setTodoDueRange, setTodoSortBy } = useTodoPreferences();
 const { showSuccess, showError } = useAlertToast();
 const { pageHeaderClass } = useAppLayout();
-
-function getAppTimezone(): string {
-  if (isTimezoneRegistered()) {
-    const registeredTimezone = getBrowserTimezone();
-    if (registeredTimezone) {
-      return registeredTimezone;
-    }
-  }
-
-  return "UTC";
-}
 
 const PRIORITY_ORDER: Record<string, number> = {
   URGENT: 0,

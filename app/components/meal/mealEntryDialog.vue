@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DateValue } from "@internationalized/date";
 
-import { CalendarDate, getLocalTimeZone, parseDate } from "@internationalized/date";
+import { CalendarDate, parseDate } from "@internationalized/date";
 import { watchDebounced } from "@vueuse/core";
 import { consola } from "consola";
 
@@ -9,6 +9,7 @@ import type { Integration } from "~/types/database";
 import type { MealEntryType, MealPlanEntry, MealPlanInput, MealRecipeSummary } from "~/types/integrations";
 
 import { createRequestGeneration, useMealPlans } from "~/composables/useMealPlans";
+import { getAppTimezone } from "~/lib/appTimezone";
 import { MEAL_ENTRY_TYPES } from "~/types/integrations";
 import { MEAL_ENTRY_TYPE_OPTIONS } from "~/types/ui";
 
@@ -320,7 +321,8 @@ function handleSave() {
               >
                 <span :id="dateValueId">
                   <NuxtTime
-                    :datetime="mealDate.toDate(getLocalTimeZone())"
+                    :datetime="mealDate.toDate(getAppTimezone())"
+                    :time-zone="getAppTimezone()"
                     year="numeric"
                     month="short"
                     day="numeric"

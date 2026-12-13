@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 
+import { parseAppDateInput } from "~/lib/appTimezone";
 import prisma from "~/lib/prisma";
 
 import type { ICalEvent } from "../../../app/types/calendar";
@@ -33,9 +34,8 @@ export default defineEventHandler(async (event) => {
       }
       else {
         const referenceDate = body.clientDate
-          ? new Date(body.clientDate)
-          : new Date();
-        referenceDate.setHours(0, 0, 0, 0);
+          ? parseAppDateInput(body.clientDate)
+          : parseAppDateInput(new Date());
 
         const firstOccurrence = calculateNextDueDate(
           rrule,

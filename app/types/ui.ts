@@ -227,13 +227,21 @@ export function isActivePath(currentPath: string, path: string) {
   return currentPath.toLowerCase() === path.toLowerCase();
 }
 
+const timezoneValidityCache = new Map<string, boolean>();
+
 export function isValidTimezone(timezone: string): boolean {
+  const cached = timezoneValidityCache.get(timezone);
+  if (cached !== undefined)
+    return cached;
+  let valid = false;
   try {
-    return Intl.DateTimeFormat("en-US", { timeZone: timezone }).resolvedOptions().timeZone.length > 0;
+    valid = Intl.DateTimeFormat("en-US", { timeZone: timezone }).resolvedOptions().timeZone.length > 0;
   }
   catch {
-    return false;
+    valid = false;
   }
+  timezoneValidityCache.set(timezone, valid);
+  return valid;
 }
 
 export function getDueRangeCutoff(

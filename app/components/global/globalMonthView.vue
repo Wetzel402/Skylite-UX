@@ -2,13 +2,16 @@
 import type { ComponentPublicInstance } from "vue";
 
 import { useElementSize } from "@vueuse/core";
-import { format } from "date-fns";
 import { computed } from "vue";
 
 import type { CalendarEvent, CalendarEventSlots } from "~/types/calendar";
 
 import { useCalendar } from "~/composables/useCalendar";
 import { useStableDate } from "~/composables/useStableDate";
+import {
+  formatAppDateKey,
+  formatAppDayNumeric,
+} from "~/lib/appTimezone";
 
 const props = withDefaults(defineProps<{
   weeks: Date[][];
@@ -124,7 +127,7 @@ const eventsByDay = computed(
   () =>
     new Map(
       props.weeks.flat().map(day => [
-        format(day, "yyyy-MM-dd"),
+        formatAppDateKey(day),
         sortEvents(getAllEventsForDay(props.events, day)).filter(
           event => !isPlaceholderEvent(event),
         ),
@@ -146,7 +149,7 @@ watch(
 );
 
 function getDayEvents(day: Date): CalendarEvent[] {
-  return eventsByDay.value.get(format(day, "yyyy-MM-dd")) ?? [];
+  return eventsByDay.value.get(formatAppDateKey(day)) ?? [];
 }
 
 function getVisibleEvents(dayEvents: CalendarEvent[]) {
@@ -191,7 +194,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
         <div
           v-for="(day, dayIndex) in week"
           :key="day.toString()"
-          :data-date="format(day, 'yyyy-MM-dd')"
+          :data-date="formatAppDateKey(day)"
           class="group flex min-h-0 flex-col border border-default last:border-r-0"
           :class="{
             'bg-muted/25 text-muted': !isCurrentMonth,
@@ -209,7 +212,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
                 'text-muted': !isToday(day),
               }"
             >
-              <NuxtTime :datetime="day" day="numeric" />
+              {{ formatAppDayNumeric(day) }}
             </div>
           </div>
           <div class="border-b border-default mb-1" />
@@ -220,7 +223,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
           >
             <div
               v-for="event in getVisibleEvents(getDayEvents(day))"
-              :key="`${event.id}-${day.toISOString().slice(0, 10)}`"
+              :key="`${event.id}-${formatAppDateKey(day)}`"
               class="rounded overflow-hidden shrink-0"
               :style="{ height: `${itemHeight}px` }"
             >

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { getDueRangeCutoff, getPriorityColor, isTodoWithinDueRange, isValidTimezone, resolveNavigation } from "~/types/ui";
 
@@ -78,6 +78,26 @@ describe("getDueRangeCutoff", () => {
   it("validates IANA timezone names", () => {
     expect(isValidTimezone("America/Chicago")).toBe(true);
     expect(isValidTimezone("Not/AZone")).toBe(false);
+  });
+
+  it("constructs Intl.DateTimeFormat once per timezone string", () => {
+    const spy = vi.spyOn(Intl, "DateTimeFormat");
+    spy.mockClear();
+
+    const validZone = "Pacific/Honolulu";
+    const invalidZone = "Definitely/NotAZone";
+
+    expect(isValidTimezone(validZone)).toBe(true);
+    expect(isValidTimezone(validZone)).toBe(true);
+    expect(isValidTimezone(invalidZone)).toBe(false);
+    expect(isValidTimezone(invalidZone)).toBe(false);
+
+    const validCalls = spy.mock.calls.filter(call => call[1]?.timeZone === validZone);
+    const invalidCalls = spy.mock.calls.filter(call => call[1]?.timeZone === invalidZone);
+    expect(validCalls).toHaveLength(1);
+    expect(invalidCalls).toHaveLength(1);
+
+    spy.mockRestore();
   });
 
   it("produces the same cutoff regardless of how many times it is evaluated for the same inputs (SSR and client parity)", () => {

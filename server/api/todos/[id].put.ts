@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 
+import { parseAppDateInput, startOfAppCalendarDay } from "~/lib/appTimezone";
 import prisma from "~/lib/prisma";
 
 import type { ICalEvent } from "../../../app/types/calendar";
@@ -102,13 +103,10 @@ export default defineEventHandler(async (event) => {
         });
       }
 
-      const originalDTSTART = new Date(firstTodo.dueDate);
-      originalDTSTART.setHours(0, 0, 0, 0);
-
-      const referenceDate = body.clientDate ? new Date(body.clientDate) : null;
-      if (referenceDate) {
-        referenceDate.setHours(0, 0, 0, 0);
-      }
+      const originalDTSTART = startOfAppCalendarDay(new Date(firstTodo.dueDate));
+      const referenceDate = body.clientDate
+        ? parseAppDateInput(body.clientDate)
+        : null;
 
       const nextDueDate = calculateNextDueDate(
         todoRrule,

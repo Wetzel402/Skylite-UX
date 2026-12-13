@@ -1,3 +1,5 @@
+import { toAppZoned } from "~/lib/appTimezone";
+
 export function useTimePicker() {
   function convert12To24(hour: number, amPm: string): number {
     if (amPm === "PM" && hour !== 12) {
@@ -115,16 +117,15 @@ export function useTimePicker() {
     minute: number;
     amPm: string;
   } {
-    const now = new Date();
-    const currentMinutes = now.getMinutes();
-    const roundedMinutes = roundToNearest5Minutes(currentMinutes);
+    const local = toAppZoned(new Date());
+    const roundedMinutes = roundToNearest5Minutes(local.minute);
 
-    let currentHour = now.getHours();
+    let currentHour = local.hour;
     let adjustedMinutes = roundedMinutes;
 
     if (adjustedMinutes === 60) {
       adjustedMinutes = 0;
-      currentHour += 1;
+      currentHour = (currentHour + 1) % 24;
     }
 
     const { hour, amPm } = convert24To12(currentHour);
