@@ -30,7 +30,7 @@ import {
   parseRRuleString,
   rruleObjectToString,
 } from "../../../../server/utils/rrule";
-import { endOfAppCalendarDay } from "../../../../app/lib/appTimezone";
+import { endOfAppCalendarDay, fromAppCalendarDate } from "../../../../app/lib/appTimezone";
 import {
   setBrowserTimezone,
   setTimezoneRegistered,
@@ -82,9 +82,9 @@ describe("calculateNextDueDate", () => {
   describe("early completion with custom reference date", () => {
     it("should advance daily when completed before due date", () => {
       const rrule: ICalEvent["rrule"] = { freq: "DAILY", interval: 1 };
-      const originalDTSTART = new Date("2025-01-14T00:00:00");
-      const previousDueDate = new Date("2025-01-16T23:59:59.999");
-      const referenceDate = new Date("2025-01-14T00:00:00");
+      const originalDTSTART = fromAppCalendarDate(new CalendarDate(2025, 1, 14));
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2025, 1, 16));
+      const referenceDate = fromAppCalendarDate(new CalendarDate(2025, 1, 14));
 
       const result = calculateNextDueDate(
         rrule,
@@ -93,8 +93,7 @@ describe("calculateNextDueDate", () => {
         referenceDate,
       );
 
-      expect(result).not.toBeNull();
-      expect(result!.toISOString()).toBe(endOfAppCalendarDay(new CalendarDate(2025, 1, 17)).toISOString());
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2025, 1, 17)));
     });
 
     it("returns America/Los_Angeles end-of-day for the next due", () => {
@@ -757,9 +756,9 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         count: 3,
       };
-      const originalDTSTART = new Date("2025-12-12T00:00:00");
-      const previousDueDate = new Date("2025-12-12T23:59:59.999");
-      const referenceDate = new Date("2025-12-12T00:00:00");
+      const originalDTSTART = fromAppCalendarDate(new CalendarDate(2025, 12, 12));
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2025, 12, 12));
+      const referenceDate = fromAppCalendarDate(new CalendarDate(2025, 12, 12));
 
       const result = calculateNextDueDate(
         rrule,
@@ -768,8 +767,7 @@ describe("calculateNextDueDate", () => {
         referenceDate,
       );
 
-      expect(result).not.toBeNull();
-      expect(result?.toISOString().split("T")[0]).toBe("2025-12-19");
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2025, 12, 19)));
     });
 
     it("returns null after the last counted occurrence", () => {
@@ -778,9 +776,9 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         count: 3,
       };
-      const originalDTSTART = new Date("2025-12-12T00:00:00");
-      const previousDueDate = new Date("2025-12-26T23:59:59.999");
-      const referenceDate = new Date("2025-12-26T00:00:00");
+      const originalDTSTART = fromAppCalendarDate(new CalendarDate(2025, 12, 12));
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2025, 12, 26));
+      const referenceDate = fromAppCalendarDate(new CalendarDate(2025, 12, 26));
 
       const result = calculateNextDueDate(
         rrule,
@@ -798,13 +796,13 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         count: 3,
       };
-      const originalDTSTART = new Date("2025-12-12T00:00:00");
+      const originalDTSTART = fromAppCalendarDate(new CalendarDate(2025, 12, 12));
 
       const afterFirst = calculateNextDueDate(
         rrule,
         originalDTSTART,
-        new Date("2025-12-12T23:59:59.999"),
-        new Date("2025-12-12T00:00:00"),
+        endOfAppCalendarDay(new CalendarDate(2025, 12, 12)),
+        fromAppCalendarDate(new CalendarDate(2025, 12, 12)),
       );
       const afterSecond = calculateNextDueDate(
         rrule,
@@ -819,8 +817,8 @@ describe("calculateNextDueDate", () => {
         afterSecond,
       );
 
-      expect(afterFirst?.toISOString().split("T")[0]).toBe("2025-12-19");
-      expect(afterSecond?.toISOString().split("T")[0]).toBe("2025-12-26");
+      expect(afterFirst).toEqual(endOfAppCalendarDay(new CalendarDate(2025, 12, 19)));
+      expect(afterSecond).toEqual(endOfAppCalendarDay(new CalendarDate(2025, 12, 26)));
       expect(afterThird).toBeNull();
     });
   });
@@ -832,9 +830,9 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         until: "2025-01-20",
       };
-      const originalDTSTART = new Date("2025-01-10T00:00:00");
-      const previousDueDate = new Date("2025-01-18T23:59:59.999");
-      const referenceDate = new Date("2025-01-15T00:00:00");
+      const originalDTSTART = fromAppCalendarDate(new CalendarDate(2025, 1, 10));
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2025, 1, 18));
+      const referenceDate = fromAppCalendarDate(new CalendarDate(2025, 1, 15));
 
       const result = calculateNextDueDate(
         rrule,
@@ -843,8 +841,7 @@ describe("calculateNextDueDate", () => {
         referenceDate,
       );
 
-      expect(result).not.toBeNull();
-      expect(result?.toISOString().split("T")[0]).toBe("2025-01-19");
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2025, 1, 19)));
     });
 
     it("returns null when completing the last occurrence (previous due equals until)", () => {

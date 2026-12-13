@@ -139,14 +139,14 @@ describe("getPriorityColor", () => {
 });
 
 describe("isTodoWithinDueRange", () => {
-  const cutoff = new Date("2026-08-19T23:59:59");
+  const cutoff = new Date("2026-08-19T23:59:59.000Z");
 
   it("returns true when cutoff is null (no filter applied)", () => {
-    expect(isTodoWithinDueRange(new Date("2099-01-01"), false, null)).toBe(true);
+    expect(isTodoWithinDueRange(new Date("2099-01-01T00:00:00.000Z"), false, null)).toBe(true);
   });
 
   it("returns true for a completed todo past the cutoff", () => {
-    expect(isTodoWithinDueRange(new Date("2099-01-01"), true, cutoff)).toBe(true);
+    expect(isTodoWithinDueRange(new Date("2099-01-01T00:00:00.000Z"), true, cutoff)).toBe(true);
   });
 
   it("returns true for an undated todo", () => {
@@ -154,7 +154,7 @@ describe("isTodoWithinDueRange", () => {
   });
 
   it("returns true when the due date is before the cutoff", () => {
-    expect(isTodoWithinDueRange(new Date("2026-08-18"), false, cutoff)).toBe(true);
+    expect(isTodoWithinDueRange(new Date("2026-08-18T00:00:00.000Z"), false, cutoff)).toBe(true);
   });
 
   it("returns true when the due date is exactly at the cutoff", () => {
@@ -162,7 +162,7 @@ describe("isTodoWithinDueRange", () => {
   });
 
   it("returns false when the due date is after the cutoff", () => {
-    expect(isTodoWithinDueRange(new Date("2026-08-20"), false, cutoff)).toBe(false);
+    expect(isTodoWithinDueRange(new Date("2026-08-20T00:00:00.000Z"), false, cutoff)).toBe(false);
   });
 });
 
