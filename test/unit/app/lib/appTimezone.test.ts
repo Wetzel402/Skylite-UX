@@ -269,6 +269,17 @@ describe("enumerateAppDateKeys", () => {
       "2026-11-12",
     ]);
   });
+
+  it("terminates when the inclusive end is the maximum CalendarDate", () => {
+    registerTimezone("UTC");
+    expect(enumerateAppDateKeys("9999-12-30", "9999-12-31")).toEqual([
+      "9999-12-30",
+      "9999-12-31",
+    ]);
+    expect(enumerateAppDateKeys("9999-12-31", "9999-12-31")).toEqual([
+      "9999-12-31",
+    ]);
+  });
 });
 
 describe("appDayUtcOrdinal / utcDayOrdinal", () => {

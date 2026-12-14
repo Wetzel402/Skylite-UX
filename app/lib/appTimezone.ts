@@ -228,6 +228,8 @@ export function enumerateAppDateKeys(startDate: string, endDate: string) {
   const last = calendarDateFromKey(endDate);
   while (cursor.compare(last) <= 0) {
     dates.push(formatAppDateKey(cursor));
+    if (cursor.compare(last) === 0)
+      break;
     cursor = addAppDays(cursor, 1);
   }
   return dates;
