@@ -168,14 +168,6 @@ export function formatAppInstant(
   }).format(instant);
 }
 
-export function formatAppTime(instant: Date, locale?: string) {
-  return formatAppInstant(instant, {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }, locale);
-}
-
 export function getAppHourMinute(instant: Date) {
   const zoned = toAppZoned(instant);
   return { hour: zoned.hour, minute: zoned.minute };

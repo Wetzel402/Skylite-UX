@@ -10,7 +10,6 @@ import {
   enumerateAppDateKeys,
   formatAppDateKey,
   formatAppInstant,
-  formatAppTime,
   fromAppCalendarDate,
   getAppHourMinute,
   getAppISOWeek,
@@ -156,15 +155,6 @@ describe("app calendar conversions under host TZ mismatch", () => {
       minute: "2-digit",
       hour12: false,
     }, "en-US")).toMatch(/01\/14\/2026/);
-  });
-
-  it("formats event times in the app timezone", () => {
-    registerTimezone("America/Chicago");
-
-    const lateNight = new Date("2026-12-17T05:00:00.000Z");
-    expect(formatAppTime(lateNight, "en-US")).toMatch(/^11:00\s+PM$/);
-    expect(formatAppTime(new Date("2026-12-17T06:00:00.000Z"), "en-US")).toMatch(/^12:00\s+AM$/);
-    expect(formatAppTime(new Date("2026-07-02T04:15:00.000Z"), "en-US")).toMatch(/^11:15\s+PM$/);
   });
 
   it("reads hour and minute in the app timezone", () => {

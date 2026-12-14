@@ -101,6 +101,9 @@ vi.mock("~/composables/useMealPlans", async importOriginal => ({
   }),
 }));
 
+const pendingNavigations: Promise<unknown>[] = [];
+let replaceSpy: ReturnType<typeof vi.spyOn> | undefined;
+
 beforeEach(() => {
   capabilities.clear();
   ALL_MEAL_CAPABILITIES.forEach(capability => capabilities.add(capability));
@@ -111,6 +114,20 @@ beforeEach(() => {
     [`${entry.integrationId}:${entry.id}`, entry],
     [`${otherEntry.integrationId}:${otherEntry.id}`, otherEntry],
   ]);
+  pendingNavigations.length = 0;
+  const router = useRouter();
+  const replace = router.replace.bind(router);
+  replaceSpy = vi.spyOn(router, "replace").mockImplementation((to) => {
+    const navigation = replace(to);
+    pendingNavigations.push(navigation);
+    return navigation;
+  });
+});
+
+afterEach(async () => {
+  await Promise.allSettled(pendingNavigations.splice(0));
+  replaceSpy?.mockRestore();
+  replaceSpy = undefined;
 });
 
 function setCapabilities(list: string[]) {
