@@ -364,7 +364,7 @@ describe("ICalServerService", () => {
         expect(e.uid).toMatch(/1231/);
         const d = new Date(e.dtstart);
         expect(d.getUTCMonth()).toBe(11);
-        expect([30, 31]).toContain(d.getUTCDate());
+        expect(d.getUTCDate()).toBe(31);
       }
     });
 
