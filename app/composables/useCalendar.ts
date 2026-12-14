@@ -165,18 +165,6 @@ export function useCalendar() {
     }
   }
 
-  function getLocalTimeFromUTC(utcDate: Date) {
-    const local = toAppZoned(utcDate);
-    return new Date(
-      local.year,
-      local.month - 1,
-      local.day,
-      local.hour,
-      local.minute,
-      local.second,
-    );
-  }
-
   function getEventStartTimeForInput(event: CalendarEvent) {
     const start = parseStableDate(event.start);
     const localStart = toAppZoned(start);
@@ -1020,7 +1008,6 @@ export function useCalendar() {
     getEventUserColors,
 
     getAppTimezone,
-    getLocalTimeFromUTC,
     getEventStartTimeForInput,
     getEventEndTimeForInput,
     isSameLocalDay,

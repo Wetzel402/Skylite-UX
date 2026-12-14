@@ -7,12 +7,10 @@ import {
   removeUserFromSettings,
   sanitizeIntegration,
   sanitizeSettings,
-} from "../../../../server/utils/sanitizeIntegration";
-
-import type { Integration } from "@prisma/client";
+} from "../../../../shared/sanitizeIntegration";
 
 describe("sanitizeIntegration", () => {
-  const createBaseIntegration = (overrides = {}): Integration => ({
+  const createBaseIntegration = (overrides = {}) => ({
     id: "integration-1",
     name: "Test Integration",
     types: ["calendar"],
@@ -25,7 +23,7 @@ describe("sanitizeIntegration", () => {
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
-  } as Integration);
+  });
 
   describe("sanitizeSettings", () => {
     it("returns settings as-is when not an object", () => {

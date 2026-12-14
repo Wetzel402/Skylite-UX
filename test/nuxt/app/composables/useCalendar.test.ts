@@ -4,7 +4,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { CalendarEvent } from "~/types/calendar";
 import { getBaseCalendarEventId } from "~/types/calendar";
 import { useCalendar } from "../../../../app/composables/useCalendar";
-import { fromAppCalendarDate } from "../../../../app/lib/appTimezone";
+import {
+  fromAppCalendarDate,
+  getAppHourMinute,
+  toAppCalendarDate,
+} from "../../../../app/lib/appTimezone";
 import {
   getBrowserTimezone,
   isTimezoneRegistered,
@@ -47,22 +51,6 @@ describe("useCalendar", () => {
       vi.useRealTimers();
       setTimezoneRegistered(false);
       setBrowserTimezone("");
-    });
-
-    it("should test timezone conversion functions exist", () => {
-      const calendar = useCalendar();
-
-      expect(calendar.getLocalTimeFromUTC).toBeDefined();
-      expect(typeof calendar.getLocalTimeFromUTC).toBe("function");
-    });
-
-    it("should convert UTC time to local time with various timezones", () => {
-      const calendar = useCalendar();
-      const utcDate = new Date("2025-01-15T12:00:00Z");
-      const localTime = calendar.getLocalTimeFromUTC(utcDate);
-
-      expect(localTime).toBeInstanceOf(Date);
-      expect(localTime.getTime()).toBeDefined();
     });
 
     it("should check if two dates are the same local day for all-day events", () => {
@@ -128,16 +116,6 @@ describe("useCalendar", () => {
       expect(typeof result).toBe("boolean");
     });
 
-    it("should handle timezone conversion failures gracefully", () => {
-      const calendar = useCalendar();
-      const utcDate = new Date("2025-01-15T12:00:00Z");
-
-      vi.spyOn(console, "warn").mockImplementation(() => {});
-
-      const localTime = calendar.getLocalTimeFromUTC(utcDate);
-      expect(localTime).toBeInstanceOf(Date);
-    });
-
     it("should handle DST transition edge cases for same local day check", () => {
       const calendar = useCalendar();
       const date1 = new Date("2025-03-09T06:00:00Z");
@@ -167,16 +145,14 @@ describe("useCalendar", () => {
         const calendar = useCalendar();
         expect(calendar.isSameLocalDay(new Date("2026-11-01T05:00:00Z"), new Date("2026-11-01T22:00:00Z"))).toBe(true);
         expect(calendar.isSameLocalDay(new Date("2026-11-01T04:00:00Z"), new Date("2026-11-01T05:00:00Z"))).toBe(false);
-        expect(calendar.getLocalTimeFromUTC(new Date("2026-11-01T05:00:00Z")).getDate()).toBe(1);
-        expect(calendar.getLocalTimeFromUTC(new Date("2026-11-01T04:00:00Z")).getHours()).toBe(23);
+        expect(toAppCalendarDate(new Date("2026-11-01T05:00:00Z")).day).toBe(1);
+        expect(getAppHourMinute(new Date("2026-11-01T04:00:00Z")).hour).toBe(23);
       });
 
       it("keeps standard time until the spring-forward instant", () => {
-        const calendar = useCalendar();
-        const local = calendar.getLocalTimeFromUTC(new Date("2026-03-08T05:00:00Z"));
-        expect(local.getDate()).toBe(7);
-        expect(local.getHours()).toBe(23);
-        expect(calendar.getLocalTimeFromUTC(new Date("2026-03-08T08:00:00Z")).getHours()).toBe(3);
+        expect(toAppCalendarDate(new Date("2026-03-08T05:00:00Z")).day).toBe(7);
+        expect(getAppHourMinute(new Date("2026-03-08T05:00:00Z")).hour).toBe(23);
+        expect(getAppHourMinute(new Date("2026-03-08T08:00:00Z")).hour).toBe(3);
       });
 
       it("matches local day range across the fall-back day", () => {

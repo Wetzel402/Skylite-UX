@@ -1,4 +1,5 @@
 import { CalendarDate } from "@internationalized/date";
+import { getISOWeek } from "date-fns";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -9,7 +10,10 @@ import {
   enumerateAppDateKeys,
   formatAppDateKey,
   formatAppInstant,
+  formatAppTime,
   fromAppCalendarDate,
+  getAppHourMinute,
+  getAppISOWeek,
   getAppTimezone,
   isSameAppDay,
   parseAppDateInput,
@@ -152,6 +156,35 @@ describe("app calendar conversions under host TZ mismatch", () => {
       minute: "2-digit",
       hour12: false,
     }, "en-US")).toMatch(/01\/14\/2026/);
+  });
+
+  it("formats event times in the app timezone", () => {
+    registerTimezone("America/Chicago");
+
+    const lateNight = new Date("2026-12-17T05:00:00.000Z");
+    expect(formatAppTime(lateNight, "en-US")).toMatch(/^11:00\s+PM$/);
+    expect(formatAppTime(new Date("2026-12-17T06:00:00.000Z"), "en-US")).toMatch(/^12:00\s+AM$/);
+    expect(formatAppTime(new Date("2026-07-02T04:15:00.000Z"), "en-US")).toMatch(/^11:15\s+PM$/);
+  });
+
+  it("reads hour and minute in the app timezone", () => {
+    registerTimezone("America/Chicago");
+
+    const lateNight = new Date("2026-12-17T05:00:00.000Z");
+    expect(getAppHourMinute(lateNight)).toEqual({ hour: 23, minute: 0 });
+    expect(getAppHourMinute(new Date("2026-12-17T06:00:00.000Z"))).toEqual({ hour: 0, minute: 0 });
+  });
+
+  it("computes the ISO week from the app-zone calendar date", () => {
+    registerTimezone("America/Chicago");
+
+    const lateNight = new Date("2026-12-17T05:00:00.000Z");
+    expect(getAppISOWeek(lateNight)).toBe(51);
+    expect(getAppISOWeek(new Date("2027-01-04T05:30:00.000Z"))).toBe(53);
+    for (const [y, m, d] of [[2026, 0, 1], [2024, 11, 30], [2021, 0, 3], [2026, 5, 15]]) {
+      const noon = new Date(Date.UTC(y!, m!, d!, 18));
+      expect(getAppISOWeek(noon)).toBe(getISOWeek(new Date(y!, m!, d!, 12)));
+    }
   });
 
   it("exposes zoned fields for the app timezone", () => {

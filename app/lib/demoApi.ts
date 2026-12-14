@@ -24,7 +24,7 @@ import {
 import { getBaseCalendarEventId } from "~/types/calendar";
 
 import { calculateNextDueDate, expandRecurringEvents, getCalendarSyncWindow } from "../../server/utils/rrule";
-import { sanitizeIntegration } from "../../server/utils/sanitizeIntegration";
+import { sanitizeIntegration } from "../../shared/sanitizeIntegration";
 
 export type DemoApiRequest = {
   method: string;

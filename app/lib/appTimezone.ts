@@ -168,6 +168,28 @@ export function formatAppInstant(
   }).format(instant);
 }
 
+export function formatAppTime(instant: Date, locale?: string) {
+  return formatAppInstant(instant, {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }, locale);
+}
+
+export function getAppHourMinute(instant: Date) {
+  const zoned = toAppZoned(instant);
+  return { hour: zoned.hour, minute: zoned.minute };
+}
+
+export function getAppISOWeek(instant: Date) {
+  const app = toAppCalendarDate(instant);
+  const date = new Date(Date.UTC(app.year, app.month - 1, app.day));
+  const dayOfWeek = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - dayOfWeek);
+  const yearStart = Date.UTC(date.getUTCFullYear(), 0, 1);
+  return Math.ceil(((date.getTime() - yearStart) / 86_400_000 + 1) / 7);
+}
+
 export function formatAppDateKey(date: CalendarDate | Date) {
   const calendarDate = asCalendarDate(date);
   const month = String(calendarDate.month).padStart(2, "0");
