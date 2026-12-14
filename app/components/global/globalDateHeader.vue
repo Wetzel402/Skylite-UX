@@ -36,7 +36,7 @@ const emit = defineEmits<{
   (e: "todoDueRangeChange", range: TodoDueRange): void;
 }>();
 
-const { getStableDate } = useStableDate();
+const { getStableDate, stableDate } = useStableDate();
 const { isShortScreen, isPhone } = useAppLayout();
 const { getLocalAgendaDays } = useCalendar();
 
@@ -83,6 +83,10 @@ const todoDueRangeItems: DropdownMenuItem[][] = [
 ];
 
 const now = ref(new Date());
+
+watch(stableDate, () => {
+  now.value = new Date();
+});
 
 const compact = computed(() => isShortScreen.value || isPhone.value);
 const currentDate = computed(() => props.currentDate || getStableDate());
