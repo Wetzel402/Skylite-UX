@@ -58,6 +58,7 @@ const isSaving = ref(false);
 const settingsData = ref<Record<string, string | string[] | boolean>>({});
 const pendingOAuthIntegrationId = ref<string | null>(null);
 const formSessionId = ref(0);
+const usersRefreshReady = ref(false);
 
 const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 const isTestingConnection = computed(() => {
@@ -111,10 +112,13 @@ watch(
   () => props.isOpen,
   async (isOpen) => {
     if (!isOpen) {
+      usersRefreshReady.value = false;
       resetForm();
       return;
     }
+    usersRefreshReady.value = false;
     await fetchUsers();
+    usersRefreshReady.value = true;
     if (!props.integration?.id)
       pendingOAuthIntegrationId.value = readPendingOAuthIntegrationId();
   },
@@ -172,8 +176,10 @@ watch(
 );
 
 watch(
-  [() => settingsData.value.user, usersData],
+  [() => settingsData.value.user, usersData, usersRefreshReady],
   () => {
+    if (!usersRefreshReady.value)
+      return;
     const selected = settingsData.value.user;
     if (!Array.isArray(usersData.value) || !Array.isArray(selected))
       return;

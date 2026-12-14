@@ -35,8 +35,11 @@ const availableCalendars = ref<CalendarListItem[]>([]);
 const calendarConfigs = ref<CalendarConfig[]>([]);
 const originalCalendarConfigs = ref<CalendarConfig[]>([]);
 const error = ref<string | null>(null);
+const usersRefreshReady = ref(false);
 
 function pruneDeletedUsers() {
+  if (!usersRefreshReady.value)
+    return;
   if (!Array.isArray(usersData.value))
     return;
   const existingUserIds = new Set(users.value.map(user => user.id));
@@ -52,7 +55,7 @@ function pruneDeletedUsers() {
 const panelClass = computed(() => dialogPanelClass("w-[min(600px,calc(100vw-1rem))]"));
 
 watch(
-  [calendarConfigs, usersData],
+  [calendarConfigs, usersData, usersRefreshReady],
   () => pruneDeletedUsers(),
   { deep: true, immediate: true },
 );
@@ -60,14 +63,18 @@ watch(
 watch(
   () => props.isOpen,
   async (isOpen) => {
-    if (isOpen) {
-      await fetchUsers();
-      await loadCalendars();
-      pruneDeletedUsers();
-      originalCalendarConfigs.value = JSON.parse(
-        JSON.stringify(calendarConfigs.value),
-      );
+    if (!isOpen) {
+      usersRefreshReady.value = false;
+      return;
     }
+    usersRefreshReady.value = false;
+    await fetchUsers();
+    usersRefreshReady.value = true;
+    await loadCalendars();
+    pruneDeletedUsers();
+    originalCalendarConfigs.value = JSON.parse(
+      JSON.stringify(calendarConfigs.value),
+    );
   },
   { immediate: true },
 );
