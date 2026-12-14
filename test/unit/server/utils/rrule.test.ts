@@ -706,6 +706,32 @@ describe("calculateNextDueDate", () => {
 
       expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 4, 15)));
     });
+
+    it("keeps YEARLY March 1 on March 1 under Asia/Tokyo across leap year", () => {
+      setBrowserTimezone("Asia/Tokyo");
+      const march1 = endOfAppCalendarDay(new CalendarDate(2028, 3, 1));
+      const rrule: ICalEvent["rrule"] = {
+        freq: "YEARLY",
+        interval: 1,
+      };
+
+      const result = calculateNextDueDate(rrule, march1, march1, march1);
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2029, 3, 1)));
+    });
+
+    it("keeps a YEARLY Feb 29 occurrence in 2029 under Asia/Tokyo", () => {
+      setBrowserTimezone("Asia/Tokyo");
+      const feb29 = endOfAppCalendarDay(new CalendarDate(2028, 2, 29));
+      const rrule: ICalEvent["rrule"] = {
+        freq: "YEARLY",
+        interval: 1,
+      };
+
+      const result = calculateNextDueDate(rrule, feb29, feb29, feb29);
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2029, 3, 1)));
+    });
   });
 
   describe("error / fallback path", () => {

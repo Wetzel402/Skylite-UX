@@ -244,13 +244,27 @@ function calculateFastPathApproximate(
   }
 
   if (freq === "YEARLY") {
-    let nextDate = new Date(baseDate);
-    nextDate.setFullYear(nextDate.getFullYear() + interval);
-    while (nextDate < today) {
-      nextDate = new Date(nextDate);
-      nextDate.setFullYear(nextDate.getFullYear() + interval);
+    const base = toAppCalendarDate(baseDate);
+    const todayCal = toAppCalendarDate(today);
+    const bymonthday = rrule.bymonthday?.[0];
+    const targetDay = bymonthday || base.day;
+
+    const addYears = (date: CalendarDate, years: number) => {
+      const monthStart = new CalendarDate(date.year, date.month, 1).add({ years });
+      const maxDay = monthStart.add({ months: 1 }).subtract({ days: 1 }).day;
+      return new CalendarDate(
+        monthStart.year,
+        monthStart.month,
+        Math.min(targetDay, maxDay),
+      );
+    };
+
+    let next = addYears(base, interval);
+    while (next.compare(todayCal) < 0) {
+      next = addYears(next, interval);
     }
-    return capAtUntil(nextDate);
+
+    return capAtUntil(fromAppCalendarDate(next));
   }
 
   return capAtUntil(today);
