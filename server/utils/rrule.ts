@@ -222,6 +222,56 @@ function calculateFastPathApproximate(
   if (freq === "MONTHLY") {
     const base = toAppCalendarDate(baseDate);
     const todayCal = toAppCalendarDate(today);
+    const dayNames = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+    const ordinalByday = [];
+    for (const token of rrule.byday ?? []) {
+      const match = /^(-?\d+)(SU|MO|TU|WE|TH|FR|SA)$/.exec(token);
+      if (!match) {
+        continue;
+      }
+      const weekday = dayNames.indexOf(match[2]!);
+      if (weekday === -1) {
+        continue;
+      }
+      ordinalByday.push({ n: Number(match[1]), weekday });
+    }
+
+    if (ordinalByday.length > 0) {
+      const placeOrdinal = (monthStart: CalendarDate) => {
+        const maxDay = monthStart.add({ months: 1 }).subtract({ days: 1 }).day;
+        let earliest: CalendarDate | null = null;
+        for (const { n, weekday } of ordinalByday) {
+          const firstWeekday = getDayOfWeek(monthStart, "en-US");
+          let day: number;
+          if (n > 0) {
+            day = 1 + ((weekday - firstWeekday + 7) % 7) + (n - 1) * 7;
+          }
+          else {
+            const lastDay = new CalendarDate(monthStart.year, monthStart.month, maxDay);
+            const lastWeekday = getDayOfWeek(lastDay, "en-US");
+            day = maxDay - ((lastWeekday - weekday + 7) % 7) + (n + 1) * 7;
+          }
+          if (day < 1 || day > maxDay) {
+            continue;
+          }
+          const candidate = new CalendarDate(monthStart.year, monthStart.month, day);
+          if (!earliest || candidate.compare(earliest) < 0) {
+            earliest = candidate;
+          }
+        }
+        return earliest;
+      };
+
+      let monthCursor = new CalendarDate(base.year, base.month, 1).add({ months: interval });
+      let next = placeOrdinal(monthCursor);
+      while (!next || next.compare(todayCal) < 0) {
+        monthCursor = monthCursor.add({ months: interval });
+        next = placeOrdinal(monthCursor);
+      }
+
+      return capAtUntil(fromAppCalendarDate(next));
+    }
+
     const bymonthday = rrule.bymonthday?.[0];
     const targetDay = bymonthday || base.day;
 

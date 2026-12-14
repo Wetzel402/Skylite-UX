@@ -770,6 +770,26 @@ describe("calculateNextDueDate", () => {
       expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 1, 9)));
     });
 
+    it("advances MONTHLY BYDAY=3MO past iteration limit to the next third Monday", () => {
+      setBrowserTimezone("UTC");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "MONTHLY",
+        interval: 1,
+        byday: ["3MO"],
+      };
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2026, 2, 16));
+      const referenceDate = endOfAppCalendarDay(new CalendarDate(2026, 3, 16));
+
+      const result = calculateNextDueDate(
+        rrule,
+        new Date("2017-01-16T00:00:00.000Z"),
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 4, 20)));
+    });
+
     it("returns fast-path date when RecurExpansion throws", () => {
       icalThrowRecurExpansion.current = true;
       try {
@@ -778,6 +798,32 @@ describe("calculateNextDueDate", () => {
         const result = calculateNextDueDate(rrule, originalDTSTART, null, appStart("2025-01-15"));
         expect(result).toBeInstanceOf(Date);
         expect(result?.getTime()).toBeGreaterThan(0);
+      }
+      finally {
+        icalThrowRecurExpansion.current = false;
+      }
+    });
+
+    it("honors MONTHLY BYDAY=3MO when RecurExpansion throws", () => {
+      setBrowserTimezone("UTC");
+      icalThrowRecurExpansion.current = true;
+      try {
+        const rrule: ICalEvent["rrule"] = {
+          freq: "MONTHLY",
+          interval: 1,
+          byday: ["3MO"],
+        };
+        const previousDueDate = endOfAppCalendarDay(new CalendarDate(2026, 2, 16));
+        const referenceDate = endOfAppCalendarDay(new CalendarDate(2026, 3, 16));
+
+        const result = calculateNextDueDate(
+          rrule,
+          new Date("2026-01-19T00:00:00.000Z"),
+          previousDueDate,
+          referenceDate,
+        );
+
+        expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 4, 20)));
       }
       finally {
         icalThrowRecurExpansion.current = false;
