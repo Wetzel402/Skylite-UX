@@ -41,6 +41,7 @@ export function useRecurrence() {
   function parseRecurrenceFromICal(
     icalData: ParseRecurrenceICalInput | null,
     state: RecurrenceState,
+    allDay = false,
   ): void {
     if (!icalData || icalData.type !== "VEVENT") {
       resetRecurrenceFields(state);
@@ -126,7 +127,11 @@ export function useRecurrence() {
           state.recurrenceEndType.value = "until";
           const untilICal = ical.Time.fromString(rrule.until, undefined);
           if (untilICal) {
-            state.recurrenceUntil.value = untilICal.isDate
+            const isUtcMidnight = !untilICal.isDate
+              && untilICal.hour === 0
+              && untilICal.minute === 0
+              && untilICal.second === 0;
+            state.recurrenceUntil.value = untilICal.isDate || (allDay && isUtcMidnight)
               ? new CalendarDate(untilICal.year, untilICal.month, untilICal.day)
               : toAppCalendarDate(untilICal.toJSDate());
           }

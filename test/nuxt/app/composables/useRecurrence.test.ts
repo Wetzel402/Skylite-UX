@@ -310,6 +310,48 @@ describe("useRecurrence", () => {
         expect(state.recurrenceUntil.value).toEqual(new CalendarDate(2026, 12, 10));
       });
 
+      it("preserves UTC midnight Until as the UTC calendar day for all-day events", () => {
+        setTimezoneRegistered(true);
+        setBrowserTimezone("America/Chicago");
+        const { parseRecurrenceFromICal } = useRecurrence();
+        const state = createRecurrenceState();
+        parseRecurrenceFromICal({
+          type: "VEVENT",
+          rrule: { freq: "DAILY", until: "2026-12-10T00:00:00Z" },
+        }, state, true);
+
+        expect(state.recurrenceEndType.value).toBe("until");
+        expect(state.recurrenceUntil.value).toEqual(new CalendarDate(2026, 12, 10));
+      });
+
+      it("converts UTC midnight Until through the app zone for timed events and todos", () => {
+        setTimezoneRegistered(true);
+        setBrowserTimezone("America/Chicago");
+        const { parseRecurrenceFromICal } = useRecurrence();
+        const state = createRecurrenceState();
+        parseRecurrenceFromICal({
+          type: "VEVENT",
+          rrule: { freq: "DAILY", until: "2026-12-10T00:00:00Z" },
+        }, state);
+
+        expect(state.recurrenceEndType.value).toBe("until");
+        expect(state.recurrenceUntil.value).toEqual(new CalendarDate(2026, 12, 9));
+      });
+
+      it("still decodes app end-of-day Until via app zone when allDay is true", () => {
+        setTimezoneRegistered(true);
+        setBrowserTimezone("America/Chicago");
+        const { parseRecurrenceFromICal } = useRecurrence();
+        const state = createRecurrenceState();
+        parseRecurrenceFromICal({
+          type: "VEVENT",
+          rrule: { freq: "DAILY", until: "2026-12-11T05:59:59Z" },
+        }, state, true);
+
+        expect(state.recurrenceEndType.value).toBe("until");
+        expect(state.recurrenceUntil.value).toEqual(new CalendarDate(2026, 12, 10));
+      });
+
       it("round-trips Until through generate and parse", () => {
         setTimezoneRegistered(true);
         setBrowserTimezone("America/Chicago");

@@ -1116,7 +1116,7 @@ function isEndTimeBeforeStartTime(): boolean {
 }
 
 function parseICalEvent(icalData: ICalEvent | null): void {
-  parseRecurrenceFromICal(icalData, recurrenceState);
+  parseRecurrenceFromICal(icalData, recurrenceState, allDay.value);
 }
 
 function resetRecurrenceFields(): void {
