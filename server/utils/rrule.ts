@@ -223,18 +223,17 @@ function calculateFastPathApproximate(
     const base = toAppCalendarDate(baseDate);
     const todayCal = toAppCalendarDate(today);
     const dayNames = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-    const ordinalByday = [];
-    for (const token of rrule.byday ?? []) {
+    const ordinalByday = (rrule.byday ?? []).flatMap((token) => {
       const match = /^(-?\d+)(SU|MO|TU|WE|TH|FR|SA)$/.exec(token);
       if (!match) {
-        continue;
+        return [];
       }
       const weekday = dayNames.indexOf(match[2]!);
       if (weekday === -1) {
-        continue;
+        return [];
       }
-      ordinalByday.push({ n: Number(match[1]), weekday });
-    }
+      return [{ n: Number(match[1]), weekday }];
+    });
 
     if (ordinalByday.length > 0) {
       const placeOrdinal = (monthStart: CalendarDate) => {

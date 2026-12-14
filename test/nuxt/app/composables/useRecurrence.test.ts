@@ -223,6 +223,18 @@ describe("useRecurrence", () => {
 
       expect(result?.until).toBe(expected);
     });
+
+    it("emits a date-only Until for all-day series", () => {
+      const { generateRecurrenceRule } = useRecurrence();
+      const state = createRecurrenceState();
+      state.recurrenceType.value = "daily";
+      state.recurrenceEndType.value = "until";
+      state.recurrenceUntil.value = new CalendarDate(2026, 12, 10);
+
+      const result = generateRecurrenceRule(state, new Date(), true);
+
+      expect(result?.until).toBe("2026-12-10");
+    });
   });
 
   describe("parseRecurrenceFromICal", () => {
@@ -366,6 +378,40 @@ describe("useRecurrence", () => {
 
         const reopened = createRecurrenceState();
         parseRecurrenceFromICal({ type: "VEVENT", rrule: rule }, reopened);
+        expect(reopened.recurrenceUntil.value).toEqual(new CalendarDate(2026, 12, 10));
+      });
+
+      it("round-trips all-day Until as the same calendar day in America/Chicago", () => {
+        setTimezoneRegistered(true);
+        setBrowserTimezone("America/Chicago");
+        const { generateRecurrenceRule, parseRecurrenceFromICal } = useRecurrence();
+        const state = createRecurrenceState();
+        state.recurrenceType.value = "daily";
+        state.recurrenceEndType.value = "until";
+        state.recurrenceUntil.value = new CalendarDate(2026, 12, 10);
+
+        const rule = generateRecurrenceRule(state, new Date(), true);
+        expect(rule?.until).toBe("2026-12-10");
+
+        const reopened = createRecurrenceState();
+        parseRecurrenceFromICal({ type: "VEVENT", rrule: rule }, reopened, true);
+        expect(reopened.recurrenceUntil.value).toEqual(new CalendarDate(2026, 12, 10));
+      });
+
+      it("round-trips all-day Until as the same calendar day in Asia/Tokyo", () => {
+        setTimezoneRegistered(true);
+        setBrowserTimezone("Asia/Tokyo");
+        const { generateRecurrenceRule, parseRecurrenceFromICal } = useRecurrence();
+        const state = createRecurrenceState();
+        state.recurrenceType.value = "daily";
+        state.recurrenceEndType.value = "until";
+        state.recurrenceUntil.value = new CalendarDate(2026, 12, 10);
+
+        const rule = generateRecurrenceRule(state, new Date(), true);
+        expect(rule?.until).toBe("2026-12-10");
+
+        const reopened = createRecurrenceState();
+        parseRecurrenceFromICal({ type: "VEVENT", rrule: rule }, reopened, true);
         expect(reopened.recurrenceUntil.value).toEqual(new CalendarDate(2026, 12, 10));
       });
     });

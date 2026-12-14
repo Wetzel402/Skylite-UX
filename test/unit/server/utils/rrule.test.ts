@@ -1386,6 +1386,27 @@ describe("expandRecurringEvents", () => {
     ]);
   });
 
+  it("stops an all-day series on the date-only Until UTC day", () => {
+    const events = [weeklyAt(
+      "2026-12-09T00:00:00.000Z",
+      "2026-12-10T00:00:00.000Z",
+      { freq: "DAILY", until: "2026-12-10" },
+      true,
+    )];
+
+    const result = expandRecurringEvents(
+      events,
+      new Date("2026-12-01T00:00:00Z"),
+      new Date("2026-12-20T00:00:00Z"),
+      "America/Chicago",
+    );
+
+    expect(result.map(e => e.start.toISOString())).toEqual([
+      "2026-12-09T00:00:00.000Z",
+      "2026-12-10T00:00:00.000Z",
+    ]);
+  });
+
   it("expands an old daily event inside the window after skipping pre-window instances", () => {
     const windowStart = new Date(Date.UTC(2025, 0, 1));
     const windowEnd = new Date(Date.UTC(2025, 1, 1));

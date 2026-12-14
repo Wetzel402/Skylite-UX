@@ -1164,7 +1164,7 @@ function generateICalEvent(start: Date, end: Date): ICalEvent {
         : undefined,
   };
 
-  const rrule = generateRecurrenceRule(recurrenceState, adjustedStart);
+  const rrule = generateRecurrenceRule(recurrenceState, adjustedStart, allDay.value);
   if (rrule) {
     event.rrule = rrule;
   }

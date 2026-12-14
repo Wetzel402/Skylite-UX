@@ -153,6 +153,7 @@ export function useRecurrence() {
   function generateRecurrenceRule(
     state: RecurrenceState,
     _start: Date,
+    allDay = false,
   ): ICalEvent["rrule"] | undefined {
     if (!state.isRecurring.value) {
       return undefined;
@@ -202,13 +203,24 @@ export function useRecurrence() {
       && state.recurrenceUntil.value
     ) {
       const until = state.recurrenceUntil.value;
-      const endOfDay = endOfAppCalendarDay(new CalendarDate(
-        until.year,
-        until.month,
-        until.day,
-      ));
-      const untilICal = ical.Time.fromJSDate(endOfDay, true);
-      rruleObj.until = untilICal.toString();
+      if (allDay) {
+        const untilICal = ical.Time.fromData({
+          year: until.year,
+          month: until.month,
+          day: until.day,
+          isDate: true,
+        });
+        rruleObj.until = untilICal.toString();
+      }
+      else {
+        const endOfDay = endOfAppCalendarDay(new CalendarDate(
+          until.year,
+          until.month,
+          until.day,
+        ));
+        const untilICal = ical.Time.fromJSDate(endOfDay, true);
+        rruleObj.until = untilICal.toString();
+      }
     }
 
     return rruleObj;
