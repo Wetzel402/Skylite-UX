@@ -1,5 +1,5 @@
 import { CalendarDate } from "@internationalized/date";
-import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
@@ -10,15 +10,28 @@ import {
   setTimezoneRegistered,
 } from "../../../../../app/types/global";
 
-const currentDate = fromAppCalendarDate(new CalendarDate(2026, 12, 4));
-
-const runtimeConfig = {
-  public: {
-    tz: "America/Chicago",
+const { runtimeConfig } = vi.hoisted(() => ({
+  runtimeConfig: {
+    public: {
+      tz: "America/Chicago",
+    },
   },
-};
+}));
 
-vi.stubGlobal("useRuntimeConfig", () => runtimeConfig);
+mockNuxtImport("useRuntimeConfig", (original) => {
+  return () => {
+    const config = original();
+    return {
+      ...config,
+      public: {
+        ...config.public,
+        tz: runtimeConfig.public.tz,
+      },
+    };
+  };
+});
+
+let currentDate: Date;
 
 async function headingFor(view: "month" | "week" | "day" | "agenda") {
   const wrapper = await mountSuspended(GlobalDateHeader, {
@@ -32,6 +45,7 @@ describe("GlobalDateHeader", () => {
     runtimeConfig.public.tz = "America/Chicago";
     setTimezoneRegistered(false);
     setBrowserTimezone("");
+    currentDate = fromAppCalendarDate(new CalendarDate(2026, 12, 4));
   });
 
   afterEach(() => {
