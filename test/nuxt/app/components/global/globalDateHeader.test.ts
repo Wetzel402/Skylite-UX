@@ -1,9 +1,11 @@
+import { CalendarDate } from "@internationalized/date";
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { describe, expect, it } from "vitest";
 
+import { fromAppCalendarDate } from "../../../../../app/lib/appTimezone";
 import GlobalDateHeader from "../../../../../app/components/global/globalDateHeader.vue";
 
-const currentDate = new Date(2026, 11, 4, 12);
+const currentDate = fromAppCalendarDate(new CalendarDate(2026, 12, 4));
 
 async function headingFor(view: "month" | "week" | "day" | "agenda") {
   const wrapper = await mountSuspended(GlobalDateHeader, {

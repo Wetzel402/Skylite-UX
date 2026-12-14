@@ -1,10 +1,17 @@
+import { CalendarDate } from "@internationalized/date";
 import { createIntegration as createBaseIntegration } from "~~/test/nuxt/mocks/integration";
-import { addDays, addYears, format } from "date-fns";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref } from "vue";
 
 import type { Integration } from "~/types/database";
 import type { MealIntegrationService, MealPlanEntry } from "~/types/integrations";
+
+import {
+  addAppDays,
+  appToday,
+  formatAppDateKey,
+  parseAppDateInput,
+} from "~/lib/appTimezone";
 
 vi.mock("consola", () => ({
   consola: {
@@ -61,8 +68,21 @@ import {
   useMealPlans,
 } from "../../../../app/composables/useMealPlans";
 
-const today = format(new Date(), "yyyy-MM-dd");
-const farFuture = format(addYears(new Date(), 2), "yyyy-MM-dd");
+const today = formatAppDateKey(appToday());
+const farFuture = formatAppDateKey(appToday().add({ years: 2 }));
+
+function appDay(isoDate: string) {
+  return parseAppDateInput(isoDate);
+}
+
+function shiftAppKey(isoDate: string, days: number) {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return formatAppDateKey(addAppDays(new CalendarDate(year!, month!, day!), days));
+}
+
+function shiftAppDay(isoDate: string, days: number) {
+  return appDay(shiftAppKey(isoDate, days));
+}
 
 function createIntegration(overrides: Partial<Integration> = {}): Integration {
   return {
@@ -392,7 +412,7 @@ describe("useMealPlans", () => {
     await ensureRange(new Date(), new Date());
     expect(service.getMealPlans).not.toHaveBeenCalled();
 
-    const start = new Date(`${farFuture}T12:00:00`);
+    const start = appDay(farFuture);
     await ensureRange(start, start);
     await ensureRange(start, start);
 
@@ -411,7 +431,7 @@ describe("useMealPlans", () => {
     services.set("meal-1", service);
 
     const { ensureRange, getRangeLoadError, retryRangeLoad, meals } = useMealPlans();
-    const start = new Date(`${farFuture}T12:00:00`);
+    const start = appDay(farFuture);
 
     await ensureRange(start, start);
     expect(service.getMealPlans).toHaveBeenCalledTimes(1);
@@ -434,7 +454,7 @@ describe("useMealPlans", () => {
     services.set("meal-1", service);
 
     const { ensureRange, meals } = useMealPlans();
-    await ensureRange(new Date(`${today}T12:00:00`), new Date(`${farFuture}T12:00:00`));
+    await ensureRange(appDay(today), appDay(farFuture));
 
     expect(useNuxtApp().payload.data["meal-plans-meal-1"]).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: "1", title: "Fresh" })]),
@@ -447,11 +467,11 @@ describe("useMealPlans", () => {
     const moved = createEntry({ id: "12", date: farFuture, title: "Moved" });
     const outside = createEntry({
       id: "13",
-      date: format(addDays(new Date(`${farFuture}T12:00:00`), 3), "yyyy-MM-dd"),
+      date: shiftAppKey(farFuture, 3),
       title: "Outside",
       entryType: "lunch",
     });
-    const endDate = format(addDays(new Date(`${farFuture}T12:00:00`), 1), "yyyy-MM-dd");
+    const endDate = shiftAppKey(farFuture, 1);
     const service = createService({
       getMealPlans: vi.fn()
         .mockResolvedValueOnce([moved, outside])
@@ -460,12 +480,12 @@ describe("useMealPlans", () => {
     services.set("meal-1", service);
 
     const { ensureRange, meals } = useMealPlans();
-    const start = new Date(`${farFuture}T12:00:00`);
-    const widerEnd = addDays(start, 3);
+    const start = appDay(farFuture);
+    const widerEnd = shiftAppDay(farFuture, 3);
     await ensureRange(start, widerEnd);
     expect(meals.value.map(entry => entry.id).sort()).toEqual(["12", "13"]);
 
-    await ensureRange(start, addDays(start, 1));
+    await ensureRange(start, shiftAppDay(farFuture, 1));
     expect(service.getMealPlans).toHaveBeenCalledWith(farFuture, endDate);
     expect(meals.value.map(entry => entry.id)).toEqual(["13"]);
   });
@@ -481,7 +501,7 @@ describe("useMealPlans", () => {
     services.set("meal-1", service);
 
     const { ensureRange, meals } = useMealPlans();
-    const start = new Date(`${farFuture}T12:00:00`);
+    const start = appDay(farFuture);
     const first = ensureRange(start, start);
     const second = ensureRange(start, start);
 
@@ -495,8 +515,8 @@ describe("useMealPlans", () => {
 
   it("keeps newer overlapping days when an older wide read finishes later", async () => {
     const wideStart = farFuture;
-    const sharedDay = format(addDays(new Date(`${farFuture}T12:00:00`), 1), "yyyy-MM-dd");
-    const wideOnlyDay = format(addDays(new Date(`${farFuture}T12:00:00`), 2), "yyyy-MM-dd");
+    const sharedDay = shiftAppKey(farFuture, 1);
+    const wideOnlyDay = shiftAppKey(farFuture, 2);
     const wideEnd = wideOnlyDay;
     let resolveWide: ((entries: ReturnType<typeof createEntry>[]) => void) | undefined;
     let resolveNarrow: ((entries: ReturnType<typeof createEntry>[]) => void) | undefined;
@@ -513,12 +533,12 @@ describe("useMealPlans", () => {
 
     const { ensureRange, meals } = useMealPlans();
     const widePending = ensureRange(
-      new Date(`${wideStart}T12:00:00`),
-      new Date(`${wideEnd}T12:00:00`),
+      appDay(wideStart),
+      appDay(wideEnd),
     );
     const narrowPending = ensureRange(
-      new Date(`${sharedDay}T12:00:00`),
-      new Date(`${sharedDay}T12:00:00`),
+      appDay(sharedDay),
+      appDay(sharedDay),
     );
 
     resolveNarrow?.([createEntry({ id: "shared", date: sharedDay, text: "new note" })]);
@@ -536,8 +556,8 @@ describe("useMealPlans", () => {
     expect(service.getMealPlans).toHaveBeenCalledTimes(2);
 
     await ensureRange(
-      new Date(`${sharedDay}T12:00:00`),
-      new Date(`${sharedDay}T12:00:00`),
+      appDay(sharedDay),
+      appDay(sharedDay),
     );
     expect(service.getMealPlans).toHaveBeenCalledTimes(2);
     expect(meals.value.find(entry => entry.id === "shared")?.text).toBe("new note");
@@ -545,8 +565,8 @@ describe("useMealPlans", () => {
 
   it("does not let an older wide read move a meal back after a newer read relocates it", async () => {
     const monday = farFuture;
-    const tuesday = format(addDays(new Date(`${farFuture}T12:00:00`), 1), "yyyy-MM-dd");
-    const wednesday = format(addDays(new Date(`${farFuture}T12:00:00`), 2), "yyyy-MM-dd");
+    const tuesday = shiftAppKey(farFuture, 1);
+    const wednesday = shiftAppKey(farFuture, 2);
     let resolveWide: ((entries: ReturnType<typeof createEntry>[]) => void) | undefined;
     let resolveNarrow: ((entries: ReturnType<typeof createEntry>[]) => void) | undefined;
     const service = createService({
@@ -562,12 +582,12 @@ describe("useMealPlans", () => {
 
     const { ensureRange, meals } = useMealPlans();
     const widePending = ensureRange(
-      new Date(`${monday}T12:00:00`),
-      new Date(`${wednesday}T12:00:00`),
+      appDay(monday),
+      appDay(wednesday),
     );
     const narrowPending = ensureRange(
-      new Date(`${tuesday}T12:00:00`),
-      new Date(`${tuesday}T12:00:00`),
+      appDay(tuesday),
+      appDay(tuesday),
     );
 
     resolveNarrow?.([createEntry({ id: "12", date: tuesday, title: "Moved" })]);
@@ -588,8 +608,8 @@ describe("useMealPlans", () => {
 
   it("lets an earlier wide read fill a day when its replacement read fails", async () => {
     const monday = farFuture;
-    const tuesday = format(addDays(new Date(`${farFuture}T12:00:00`), 1), "yyyy-MM-dd");
-    const wednesday = format(addDays(new Date(`${farFuture}T12:00:00`), 2), "yyyy-MM-dd");
+    const tuesday = shiftAppKey(farFuture, 1);
+    const wednesday = shiftAppKey(farFuture, 2);
     let resolveWide: ((entries: ReturnType<typeof createEntry>[]) => void) | undefined;
     let rejectNarrow: ((error: Error) => void) | undefined;
     const service = createService({
@@ -605,19 +625,19 @@ describe("useMealPlans", () => {
 
     const { ensureRange, getRangeLoadError, meals } = useMealPlans();
     const widePending = ensureRange(
-      new Date(`${monday}T12:00:00`),
-      new Date(`${wednesday}T12:00:00`),
+      appDay(monday),
+      appDay(wednesday),
     );
     const narrowPending = ensureRange(
-      new Date(`${tuesday}T12:00:00`),
-      new Date(`${tuesday}T12:00:00`),
+      appDay(tuesday),
+      appDay(tuesday),
     );
 
     rejectNarrow?.(new Error("tuesday failed"));
     await narrowPending;
     expect(getRangeLoadError(
-      new Date(`${tuesday}T12:00:00`),
-      new Date(`${tuesday}T12:00:00`),
+      appDay(tuesday),
+      appDay(tuesday),
     )).toBe("tuesday failed");
 
     resolveWide?.([
@@ -634,8 +654,8 @@ describe("useMealPlans", () => {
 
   it("retries a completed wide range when a replacement day read fails after it", async () => {
     const monday = farFuture;
-    const tuesday = format(addDays(new Date(`${farFuture}T12:00:00`), 1), "yyyy-MM-dd");
-    const wednesday = format(addDays(new Date(`${farFuture}T12:00:00`), 2), "yyyy-MM-dd");
+    const tuesday = shiftAppKey(farFuture, 1);
+    const wednesday = shiftAppKey(farFuture, 2);
     let resolveWide: ((entries: ReturnType<typeof createEntry>[]) => void) | undefined;
     let rejectNarrow: ((error: Error) => void) | undefined;
     const service = createService({
@@ -656,12 +676,12 @@ describe("useMealPlans", () => {
 
     const { ensureRange, meals } = useMealPlans();
     const widePending = ensureRange(
-      new Date(`${monday}T12:00:00`),
-      new Date(`${wednesday}T12:00:00`),
+      appDay(monday),
+      appDay(wednesday),
     );
     const narrowPending = ensureRange(
-      new Date(`${tuesday}T12:00:00`),
-      new Date(`${tuesday}T12:00:00`),
+      appDay(tuesday),
+      appDay(tuesday),
     );
 
     resolveWide?.([
@@ -688,7 +708,7 @@ describe("useMealPlans", () => {
     services.set("meal-1", service);
 
     const { trackMealRange, meals } = useMealPlans();
-    const start = new Date(`${farFuture}T12:00:00`);
+    const start = appDay(farFuture);
     trackMealRange(ref({ start, end: start }));
     await nextTick();
     expect(service.getMealPlans).not.toHaveBeenCalled();
@@ -714,7 +734,7 @@ describe("useMealPlans", () => {
     services.set("meal-1", service);
 
     const { ensureRange, deleteMeal, meals } = useMealPlans();
-    const start = new Date(`${farFuture}T12:00:00`);
+    const start = appDay(farFuture);
     const pendingRange = ensureRange(start, start);
     await deleteMeal(stale);
     resolveFetch?.([stale, kept]);
@@ -741,7 +761,7 @@ describe("useMealPlans", () => {
     services.set("meal-1", service);
 
     const { ensureRange, deleteMeal, meals } = useMealPlans();
-    const start = new Date(`${farFuture}T12:00:00`);
+    const start = appDay(farFuture);
     const pendingRange = ensureRange(start, start);
     const pendingDelete = deleteMeal(stale);
     await vi.waitFor(() => expect(service.deleteMealPlan).toHaveBeenCalled());
@@ -776,7 +796,7 @@ describe("useMealPlans", () => {
     services.set("meal-1", service);
 
     const { ensureRange, deleteMeal, meals } = useMealPlans();
-    const start = new Date(`${farFuture}T12:00:00`);
+    const start = appDay(farFuture);
     const pendingRange = ensureRange(start, start);
     const pendingDelete = deleteMeal(stale);
     await vi.waitFor(() => expect(service.deleteMealPlan).toHaveBeenCalled());
@@ -814,7 +834,7 @@ describe("useMealPlans", () => {
     services.set("meal-1", service);
 
     const { ensureRange, deleteMeal, meals } = useMealPlans();
-    const start = new Date(`${farFuture}T12:00:00`);
+    const start = appDay(farFuture);
     const originalRead = ensureRange(start, start);
     const pendingDelete = deleteMeal(stale);
     await vi.waitFor(() => expect(service.deleteMealPlan).toHaveBeenCalled());
