@@ -85,60 +85,71 @@ export default defineEventHandler(async (event) => {
       && todo.recurringGroupId
       && todo.rrule
     ) {
-      const todoRrule = todo.rrule as ICalEvent["rrule"];
-
-      const firstTodo = await prisma.todo.findFirst({
+      const pendingSuccessor = await prisma.todo.findFirst({
         where: {
           recurringGroupId: todo.recurringGroupId,
-        },
-        orderBy: {
-          createdAt: "asc",
+          completed: false,
+          id: { not: todo.id },
+          ...(todo.dueDate ? { dueDate: { gt: todo.dueDate } } : {}),
         },
       });
 
-      if (!firstTodo || !firstTodo.dueDate) {
-        throw createError({
-          statusCode: 500,
-          message: "Failed to find original DTSTART for recurring todo",
-        });
-      }
+      if (!pendingSuccessor) {
+        const todoRrule = todo.rrule as ICalEvent["rrule"];
 
-      const originalDTSTART = startOfAppCalendarDay(new Date(firstTodo.dueDate));
-      const referenceDate = body.clientDate
-        ? parseAppDateInput(body.clientDate)
-        : null;
-
-      const nextDueDate = calculateNextDueDate(
-        todoRrule,
-        originalDTSTART,
-        todo.dueDate,
-        referenceDate,
-      );
-
-      if (nextDueDate !== null) {
-        const maxOrder = await prisma.todo.aggregate({
+        const firstTodo = await prisma.todo.findFirst({
           where: {
-            todoColumnId: todo.todoColumnId || null,
-            completed: false,
+            recurringGroupId: todo.recurringGroupId,
           },
-          _max: {
-            order: true,
+          orderBy: {
+            createdAt: "asc",
           },
         });
 
-        await prisma.todo.create({
-          data: {
-            title: todo.title,
-            description: todo.description,
-            priority: todo.priority,
-            dueDate: nextDueDate,
-            todoColumnId: todo.todoColumnId,
-            order: (maxOrder._max.order || 0) + 1,
-            recurringGroupId: todo.recurringGroupId,
-            rrule: todo.rrule,
-            completed: false,
-          },
-        });
+        if (!firstTodo || !firstTodo.dueDate) {
+          throw createError({
+            statusCode: 500,
+            message: "Failed to find original DTSTART for recurring todo",
+          });
+        }
+
+        const originalDTSTART = startOfAppCalendarDay(new Date(firstTodo.dueDate));
+        const referenceDate = body.clientDate
+          ? parseAppDateInput(body.clientDate)
+          : null;
+
+        const nextDueDate = calculateNextDueDate(
+          todoRrule,
+          originalDTSTART,
+          todo.dueDate,
+          referenceDate,
+        );
+
+        if (nextDueDate !== null) {
+          const maxOrder = await prisma.todo.aggregate({
+            where: {
+              todoColumnId: todo.todoColumnId || null,
+              completed: false,
+            },
+            _max: {
+              order: true,
+            },
+          });
+
+          await prisma.todo.create({
+            data: {
+              title: todo.title,
+              description: todo.description,
+              priority: todo.priority,
+              dueDate: nextDueDate,
+              todoColumnId: todo.todoColumnId,
+              order: (maxOrder._max.order || 0) + 1,
+              recurringGroupId: todo.recurringGroupId,
+              rrule: todo.rrule,
+              completed: false,
+            },
+          });
+        }
       }
     }
 

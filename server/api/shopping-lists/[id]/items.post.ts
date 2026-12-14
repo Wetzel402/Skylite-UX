@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
         unit: body.unit,
         notes: body.notes,
         shoppingListId: listId,
-        order: ((maxOrder._max?.order) || 0) + 1,
+        order: (maxOrder._max.order ?? -1) + 1,
       },
     });
 

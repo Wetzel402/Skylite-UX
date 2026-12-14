@@ -1,5 +1,7 @@
 import prisma from "~/lib/prisma";
 
+import { normalizeUserColor } from "../../utils/normalizeUserColor";
+
 export default defineEventHandler(async (event) => {
   const id = event.context.params?.id;
   if (!id) {
@@ -19,7 +21,11 @@ export default defineEventHandler(async (event) => {
               ? body.email.trim()
               : null,
           avatar: body.avatar === undefined ? undefined : body.avatar || null,
-          color: body.color === undefined ? undefined : body.color || null,
+          color: body.color === undefined
+            ? undefined
+            : body.color
+              ? normalizeUserColor(body.color)
+              : null,
           todoOrder: body.todoOrder ?? undefined,
         },
       }),

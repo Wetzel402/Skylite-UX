@@ -249,7 +249,10 @@ function handleCreateEvent() {
         ? props.getIntegrationCapabilities(selectedEvent)?.serviceName
         : undefined
     "
-    @close="isEventDialogOpen = false"
+    @close="
+      isEventDialogOpen = false;
+      selectedEvent = null;
+    "
     @save="handleEventSave"
     @delete="handleEventDelete"
   />
