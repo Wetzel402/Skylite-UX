@@ -51,8 +51,8 @@ vi.mock("../../../../app/integrations/integrationConfig", () => ({
   integrationConfigs: mockIntegrationConfigs,
 }));
 
-vi.mock("../../../../app/lib/prisma", () => ({
-  default: {
+vi.mock("../../../../app/lib/prisma", () => {
+  const prisma = {
     user: {
       findMany: vi.fn(),
     },
@@ -61,8 +61,11 @@ vi.mock("../../../../app/lib/prisma", () => ({
       findUnique: vi.fn(),
       update: vi.fn(),
     },
-  },
-}));
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(async (callback: (tx: typeof prisma) => Promise<unknown>) => callback(prisma)),
+  };
+  return { default: prisma };
+});
 
 vi.mock("../../../../app/types/integrations", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../../app/types/integrations")>();
@@ -1880,25 +1883,33 @@ describe("sendCachedSyncData", () => {
 describe("cleanUpPhantomUserReferences", () => {
   it("removes deleted user IDs from integration settings", async () => {
     const prisma = (await import("../../../../app/lib/prisma")).default;
+    const settingsById = {
+      "google-1": {
+        calendars: [
+          { id: "cal-1", user: ["ghost"], useUserColors: true },
+          { id: "cal-2", user: ["user-2"], useUserColors: true },
+        ],
+      },
+      "ical-1": { user: ["ghost", "user-2"] },
+      "mealie-1": null,
+    };
     vi.mocked(prisma.user.findMany).mockResolvedValue([{ id: "user-2" }] as never);
     vi.mocked(prisma.integration.findMany).mockResolvedValue([
-      {
-        id: "google-1",
-        settings: {
-          calendars: [
-            { id: "cal-1", user: ["ghost"], useUserColors: true },
-            { id: "cal-2", user: ["user-2"], useUserColors: true },
-          ],
-        },
-      },
-      { id: "ical-1", settings: { user: ["ghost", "user-2"] } },
-      { id: "mealie-1", settings: null },
+      { id: "google-1" },
+      { id: "ical-1" },
+      { id: "mealie-1" },
     ] as never);
+    vi.mocked(prisma.integration.findUnique).mockImplementation(async ({ where }) => ({
+      settings: settingsById[where.id as keyof typeof settingsById],
+    }) as never);
 
     const { cleanUpPhantomUserReferences } = await import("../../../../server/plugins/02.syncManager");
     const updated = await cleanUpPhantomUserReferences();
 
     expect(updated).toBe(2);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(3);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(3);
+    expect(prisma.user.findMany).toHaveBeenCalledTimes(3);
     expect(prisma.integration.update).toHaveBeenCalledTimes(2);
     expect(prisma.integration.update).toHaveBeenCalledWith({
       where: { id: "google-1" },
@@ -1921,11 +1932,17 @@ describe("cleanUpPhantomUserReferences", () => {
     const prisma = (await import("../../../../app/lib/prisma")).default;
     vi.mocked(prisma.user.findMany).mockResolvedValue([{ id: "user-1" }] as never);
     vi.mocked(prisma.integration.findMany).mockResolvedValue([
-      { id: "ical-1", settings: { user: ["user-1"] } },
+      { id: "ical-1" },
     ] as never);
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({
+      settings: { user: ["user-1"] },
+    } as never);
 
     const { cleanUpPhantomUserReferences } = await import("../../../../server/plugins/02.syncManager");
     expect(await cleanUpPhantomUserReferences()).toBe(0);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.user.findMany).toHaveBeenCalledTimes(1);
     expect(prisma.integration.update).not.toHaveBeenCalled();
   });
 });

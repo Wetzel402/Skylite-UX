@@ -523,22 +523,33 @@ export const syncManager = {
 };
 
 export async function cleanUpPhantomUserReferences(): Promise<number> {
-  const [users, integrations] = await Promise.all([
-    prisma.user.findMany({ select: { id: true } }),
-    prisma.integration.findMany({ select: { id: true, settings: true } }),
-  ]);
-  const existingUserIds = new Set(users.map(user => user.id));
+  const integrations = await prisma.integration.findMany({ select: { id: true } });
 
   let updated = 0;
-  for (const integration of integrations) {
-    const settings = removeMissingUsersFromSettings(integration.settings, existingUserIds);
-    if (!settings)
-      continue;
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: { settings },
+  for (const { id } of integrations) {
+    const didUpdate = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM integrations WHERE id = ${id} FOR UPDATE`;
+      const latest = await tx.integration.findUnique({
+        where: { id },
+        select: { settings: true },
+      });
+      if (!latest)
+        return false;
+      const users = await tx.user.findMany({ select: { id: true } });
+      const settings = removeMissingUsersFromSettings(
+        latest.settings,
+        new Set(users.map(user => user.id)),
+      );
+      if (!settings)
+        return false;
+      await tx.integration.update({
+        where: { id },
+        data: { settings },
+      });
+      return true;
     });
-    updated++;
+    if (didUpdate)
+      updated++;
   }
   return updated;
 }
