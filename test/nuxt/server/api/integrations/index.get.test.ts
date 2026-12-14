@@ -9,7 +9,7 @@ const { defineEventHandler } = useH3TestUtils();
 import handler from "~~/server/api/integrations/index.get";
 
 vi.mock("~/lib/prisma");
-vi.mock("~/server/utils/sanitizeIntegration", () => ({
+vi.mock("~~/shared/sanitizeIntegration", () => ({
   sanitizeIntegration: vi.fn((integration) => ({
     ...integration,
     apiKey: undefined,

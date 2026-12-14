@@ -1,6 +1,6 @@
 import prisma from "~/lib/prisma";
 
-import { sanitizeIntegration } from "../../utils/sanitizeIntegration";
+import { sanitizeIntegration } from "../../../shared/sanitizeIntegration";
 
 export default defineEventHandler(async (_event) => {
   try {

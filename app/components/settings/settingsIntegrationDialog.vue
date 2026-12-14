@@ -24,7 +24,7 @@ import {
   writePendingOAuthIntegrationId,
 } from "~/types/integrations";
 
-import { filterExistingUserIds } from "../../../server/utils/sanitizeIntegration";
+import { filterExistingUserIds } from "../../../shared/sanitizeIntegration";
 
 const props = defineProps<{
   integration: Integration | null;

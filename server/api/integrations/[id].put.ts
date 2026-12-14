@@ -8,10 +8,11 @@ import {
   isValidIntegrationTypes,
 } from "~/types/integrations";
 
+import { preserveServerOnlySettings, sanitizeIntegration } from "../../../shared/sanitizeIntegration";
 import { toPublicError } from "../../utils/errors";
 import { normalizeWebcalUrl } from "../../utils/icalUrl";
 import { getConnectionTestError } from "../../utils/integrationConnection";
-import { preserveServerOnlySettings, removeMissingUsersFromSettings, sanitizeIntegration } from "../../utils/sanitizeIntegration";
+import { removeMissingUsersFromSettings } from "../../utils/sanitizeIntegration";
 
 export default defineEventHandler(async (event) => {
   try {
