@@ -157,6 +157,7 @@ async function handleAdd() {
           placeholder="Select a shopping list"
           class="w-full"
           aria-label="Shopping list"
+          :ui="{ content: 'z-[120]' }"
         />
         <p v-if="listError" class="text-sm text-error">
           {{ listError }}
