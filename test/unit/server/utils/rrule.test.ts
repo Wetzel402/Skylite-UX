@@ -1,3 +1,4 @@
+import { CalendarDate } from "@internationalized/date";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ICalEvent } from "~/types/calendar";
@@ -29,6 +30,28 @@ import {
   parseRRuleString,
   rruleObjectToString,
 } from "../../../../server/utils/rrule";
+import {
+  endOfAppCalendarDay,
+  fromAppCalendarDate,
+  toAppCalendarDate,
+} from "../../../../app/lib/appTimezone";
+import {
+  setBrowserTimezone,
+  setTimezoneRegistered,
+} from "../../../../app/types/global";
+
+function appCalendarDate(isoDate: string) {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return new CalendarDate(year!, month!, day!);
+}
+
+function appStart(isoDate: string) {
+  return fromAppCalendarDate(appCalendarDate(isoDate));
+}
+
+function appEnd(isoDate: string) {
+  return endOfAppCalendarDay(appCalendarDate(isoDate));
+}
 
 describe("getCalendarSyncWindow", () => {
   it("spans one year back to two years ahead from the given day", () => {
@@ -40,19 +63,22 @@ describe("getCalendarSyncWindow", () => {
 
 describe("calculateNextDueDate", () => {
   beforeEach(() => {
-    const mockDate = new Date("2025-01-15T00:00:00");
+    setTimezoneRegistered(true);
+    setBrowserTimezone("UTC");
     vi.useFakeTimers();
-    vi.setSystemTime(mockDate);
+    vi.setSystemTime(appStart("2025-01-15"));
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    setTimezoneRegistered(false);
+    setBrowserTimezone("");
   });
 
   describe("input validation", () => {
     it("should throw error for invalid rrule", () => {
       const rrule = null as unknown as ICalEvent["rrule"];
-      const originalDTSTART = new Date("2025-01-14T00:00:00");
+      const originalDTSTART = appStart("2025-01-14");
 
       expect(() =>
         calculateNextDueDate(rrule, originalDTSTART),
@@ -61,7 +87,7 @@ describe("calculateNextDueDate", () => {
 
     it("should throw error for rrule without freq", () => {
       const rrule = {} as ICalEvent["rrule"];
-      const originalDTSTART = new Date("2025-01-14T00:00:00");
+      const originalDTSTART = appStart("2025-01-14");
 
       expect(() =>
         calculateNextDueDate(rrule, originalDTSTART),
@@ -72,9 +98,26 @@ describe("calculateNextDueDate", () => {
   describe("early completion with custom reference date", () => {
     it("should advance daily when completed before due date", () => {
       const rrule: ICalEvent["rrule"] = { freq: "DAILY", interval: 1 };
-      const originalDTSTART = new Date("2025-01-14T00:00:00");
-      const previousDueDate = new Date("2025-01-16T23:59:59.999");
-      const referenceDate = new Date("2025-01-14T00:00:00");
+      const originalDTSTART = fromAppCalendarDate(new CalendarDate(2025, 1, 14));
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2025, 1, 16));
+      const referenceDate = fromAppCalendarDate(new CalendarDate(2025, 1, 14));
+
+      const result = calculateNextDueDate(
+        rrule,
+        originalDTSTART,
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2025, 1, 17)));
+    });
+
+    it("returns America/Los_Angeles end-of-day for the next due", () => {
+      setBrowserTimezone("America/Los_Angeles");
+      const rrule: ICalEvent["rrule"] = { freq: "DAILY", interval: 1 };
+      const originalDTSTART = new Date("2026-01-14T08:00:00.000Z");
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2026, 1, 15));
+      const referenceDate = new Date("2026-01-15T18:00:00.000Z");
 
       const result = calculateNextDueDate(
         rrule,
@@ -84,7 +127,7 @@ describe("calculateNextDueDate", () => {
       );
 
       expect(result).not.toBeNull();
-      expect(result!.toISOString().split("T")[0]).toBe("2025-01-17");
+      expect(result!.toISOString()).toBe(endOfAppCalendarDay(new CalendarDate(2026, 1, 16)).toISOString());
     });
 
     it("should advance weekly when completed before due date", () => {
@@ -93,9 +136,9 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         byday: ["FR"],
       };
-      const originalDTSTART = new Date("2025-01-10T00:00:00");
-      const previousDueDate = new Date("2025-01-17T23:59:59.999");
-      const referenceDate = new Date("2025-01-12T00:00:00");
+      const originalDTSTART = appStart("2025-01-10");
+      const previousDueDate = appEnd("2025-01-17");
+      const referenceDate = appStart("2025-01-12");
 
       const result = calculateNextDueDate(
         rrule,
@@ -104,17 +147,14 @@ describe("calculateNextDueDate", () => {
         referenceDate,
       );
 
-      expect(result).not.toBeNull();
-      expect(result!.getDate()).toBe(24);
-      expect(result!.getMonth()).toBe(0);
-      expect(result!.getFullYear()).toBe(2025);
+      expect(result).toEqual(appEnd("2025-01-24"));
     });
 
     it("should handle daily interval > 1 with early completion", () => {
       const rrule: ICalEvent["rrule"] = { freq: "DAILY", interval: 3 };
-      const originalDTSTART = new Date("2025-01-14T00:00:00");
-      const previousDueDate = new Date("2025-01-18T23:59:59.999");
-      const referenceDate = new Date("2025-01-14T00:00:00");
+      const originalDTSTART = appStart("2025-01-14");
+      const previousDueDate = appEnd("2025-01-18");
+      const referenceDate = appStart("2025-01-14");
 
       const result = calculateNextDueDate(
         rrule,
@@ -123,8 +163,7 @@ describe("calculateNextDueDate", () => {
         referenceDate,
       );
 
-      expect(result).not.toBeNull();
-      expect(result!.toISOString().split("T")[0]).toBe("2025-01-23");
+      expect(result).toEqual(appEnd("2025-01-23"));
     });
   });
 
@@ -144,9 +183,9 @@ describe("calculateNextDueDate", () => {
           freq: "DAILY",
           interval,
         };
-        const originalDTSTART = new Date("2025-01-10T00:00:00");
+        const originalDTSTART = appStart("2025-01-10");
         const previousDueDate
-          = prevDate != null ? new Date(`${prevDate}T00:00:00`) : null;
+          = prevDate != null ? appStart(prevDate) : null;
 
         const result = calculateNextDueDate(
           rrule,
@@ -154,8 +193,7 @@ describe("calculateNextDueDate", () => {
           previousDueDate,
         );
 
-        expect(result).not.toBeNull();
-        expect(result!.toISOString().split("T")[0]).toBe(expected);
+        expect(result).toEqual(appEnd(expected));
       },
     );
   });
@@ -187,6 +225,7 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         daysOfWeek: [1, 3, 5],
         prevDate: "2025-01-13",
+        refDate: "2025-01-13",
         expected: "2025-01-15",
         description: "multiple days - next in sequence",
       },
@@ -383,11 +422,11 @@ describe("calculateNextDueDate", () => {
             byday: daysOfWeek.map(day => dayNames[day] || "SU"),
           }),
         };
-        const originalDTSTART = new Date("2024-01-01T00:00:00");
+        const originalDTSTART = appStart("2024-01-01");
         const previousDueDate
-          = prevDate != null ? new Date(`${prevDate}T00:00:00`) : null;
+          = prevDate != null ? appStart(prevDate) : null;
         const referenceDate = refDate
-          ? new Date(`${refDate}T00:00:00`)
+          ? appStart(refDate)
           : null;
 
         const result = calculateNextDueDate(
@@ -397,8 +436,7 @@ describe("calculateNextDueDate", () => {
           referenceDate,
         );
 
-        expect(result).not.toBeNull();
-        expect(result!.toISOString().split("T")[0]).toBe(expected);
+        expect(result).toEqual(appEnd(expected));
       },
     );
   });
@@ -465,12 +503,12 @@ describe("calculateNextDueDate", () => {
           interval,
           bymonthday: [dayOfMonth],
         };
-        const originalDTSTART = new Date("2025-01-20T00:00:00");
+        const originalDTSTART = appStart("2025-01-20");
         const previousDueDate = prevDate
-          ? new Date(`${prevDate}T00:00:00`)
+          ? appStart(prevDate)
           : null;
         const referenceDate = refDate
-          ? new Date(`${refDate}T00:00:00`)
+          ? appStart(refDate)
           : null;
 
         const result = calculateNextDueDate(
@@ -480,8 +518,7 @@ describe("calculateNextDueDate", () => {
           referenceDate,
         );
 
-        expect(result).not.toBeNull();
-        expect(result!.toISOString().split("T")[0]).toBe(expected);
+        expect(result).toEqual(appEnd(expected));
       },
     );
   });
@@ -533,6 +570,21 @@ describe("calculateNextDueDate", () => {
       expect(result).toBeInstanceOf(Date);
     });
 
+    it("keeps BYDAY=MO on Monday under Asia/Tokyo app midnight", () => {
+      setBrowserTimezone("Asia/Tokyo");
+      const monday = endOfAppCalendarDay(new CalendarDate(2026, 1, 5));
+      const sunday = endOfAppCalendarDay(new CalendarDate(2026, 1, 4));
+      const rrule: ICalEvent["rrule"] = {
+        freq: "WEEKLY",
+        interval: 1,
+        byday: ["MO"],
+      };
+
+      const result = calculateNextDueDate(rrule, monday, null, sunday);
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 1, 5)));
+    });
+
     it("should handle DST spring forward (loses 1 hour)", () => {
       const originalDTSTART = new Date("2025-03-09T07:00:00Z");
       const rrule: ICalEvent["rrule"] = {
@@ -544,6 +596,19 @@ describe("calculateNextDueDate", () => {
       expect(result).toBeInstanceOf(Date);
     });
 
+    it("accepts the March 9 occurrence when daily interval 2 crosses Chicago spring-forward", () => {
+      setBrowserTimezone("America/Chicago");
+      const march7 = endOfAppCalendarDay(new CalendarDate(2026, 3, 7));
+      const rrule: ICalEvent["rrule"] = {
+        freq: "DAILY",
+        interval: 2,
+      };
+
+      const result = calculateNextDueDate(rrule, march7, march7, march7);
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 3, 9)));
+    });
+
     it("should handle DST fall back (duplicates 1 hour)", () => {
       const originalDTSTART = new Date("2025-11-02T06:00:00Z");
       const rrule: ICalEvent["rrule"] = {
@@ -553,6 +618,24 @@ describe("calculateNextDueDate", () => {
 
       const result = calculateNextDueDate(rrule, originalDTSTART, null, originalDTSTART);
       expect(result).toBeInstanceOf(Date);
+    });
+
+    it("advances a daily series past Chicago fall-back from November 1 to November 2", () => {
+      setBrowserTimezone("America/Chicago");
+      const november1 = endOfAppCalendarDay(new CalendarDate(2026, 11, 1));
+      const rrule: ICalEvent["rrule"] = {
+        freq: "DAILY",
+        interval: 1,
+      };
+
+      const result = calculateNextDueDate(
+        rrule,
+        new Date("2026-01-01T06:00:00.000Z"),
+        november1,
+        november1,
+      );
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 11, 2)));
     });
 
     it("should preserve original DTSTART across timezone changes", () => {
@@ -609,31 +692,239 @@ describe("calculateNextDueDate", () => {
       const result = calculateNextDueDate(rrule, originalDTSTART, null, originalDTSTART);
       expect(result).toBeInstanceOf(Date);
     });
+
+    it("keeps MONTHLY BYMONTHDAY=15 on April 15 under Asia/Tokyo", () => {
+      setBrowserTimezone("Asia/Tokyo");
+      const march15 = endOfAppCalendarDay(new CalendarDate(2026, 3, 15));
+      const rrule: ICalEvent["rrule"] = {
+        freq: "MONTHLY",
+        interval: 1,
+        bymonthday: [15],
+      };
+
+      const result = calculateNextDueDate(rrule, march15, march15, march15);
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 4, 15)));
+    });
+
+    it("keeps YEARLY BYMONTHDAY=-1 on Dec 31 when completing early", () => {
+      setBrowserTimezone("UTC");
+      const originalDTSTART = appStart("2020-12-31");
+      const previousDueDate = appEnd("2025-12-31");
+      const referenceDate = appStart("2026-12-15");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "YEARLY",
+        interval: 1,
+        bymonthday: [-1],
+      };
+
+      const result = calculateNextDueDate(
+        rrule,
+        originalDTSTART,
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toEqual(appEnd("2026-12-31"));
+    });
+
+    it("keeps YEARLY March 1 on March 1 under Asia/Tokyo across leap year", () => {
+      setBrowserTimezone("Asia/Tokyo");
+      const march1 = endOfAppCalendarDay(new CalendarDate(2028, 3, 1));
+      const rrule: ICalEvent["rrule"] = {
+        freq: "YEARLY",
+        interval: 1,
+      };
+
+      const result = calculateNextDueDate(rrule, march1, march1, march1);
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2029, 3, 1)));
+    });
+
+    it("keeps a YEARLY Feb 29 occurrence in 2029 under Asia/Tokyo", () => {
+      setBrowserTimezone("Asia/Tokyo");
+      const feb29 = endOfAppCalendarDay(new CalendarDate(2028, 2, 29));
+      const rrule: ICalEvent["rrule"] = {
+        freq: "YEARLY",
+        interval: 1,
+      };
+
+      const result = calculateNextDueDate(rrule, feb29, feb29, feb29);
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2029, 3, 1)));
+    });
   });
 
   describe("error / fallback path", () => {
     it("returns fast-path when iteration limit is hit", () => {
       const rrule: ICalEvent["rrule"] = { freq: "DAILY", interval: 1 };
-      const originalDTSTART = new Date("2020-01-01T00:00:00");
-      const referenceDate = new Date("2025-01-15T00:00:00");
+      const originalDTSTART = appStart("2020-01-01");
+      const referenceDate = appStart("2025-01-15");
 
       const result = calculateNextDueDate(rrule, originalDTSTART, null, referenceDate);
 
       expect(result).not.toBeNull();
       expect(result).toBeInstanceOf(Date);
-      expect(result!.getFullYear()).toBe(2025);
-      expect(result!.getMonth()).toBe(0);
-      expect([15, 16]).toContain(result!.getDate());
+      const appDay = toAppCalendarDate(result!);
+      expect(appDay.year).toBe(2025);
+      expect(appDay.month).toBe(1);
+      expect([15, 16]).toContain(appDay.day);
+    });
+
+    it("advances WEEKLY MO,WE,FR past iteration limit to the next Friday after Wednesday", () => {
+      setBrowserTimezone("UTC");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "WEEKLY",
+        interval: 1,
+        byday: ["MO", "WE", "FR"],
+      };
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2026, 1, 5));
+      const referenceDate = endOfAppCalendarDay(new CalendarDate(2026, 1, 7));
+
+      const result = calculateNextDueDate(
+        rrule,
+        new Date("2020-01-01T00:00:00.000Z"),
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 1, 9)));
+    });
+
+    it("advances MONTHLY BYDAY=3MO past iteration limit to the next third Monday", () => {
+      setBrowserTimezone("UTC");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "MONTHLY",
+        interval: 1,
+        byday: ["3MO"],
+      };
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2026, 2, 16));
+      const referenceDate = endOfAppCalendarDay(new CalendarDate(2026, 3, 16));
+
+      const result = calculateNextDueDate(
+        rrule,
+        new Date("2017-01-16T00:00:00.000Z"),
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 4, 20)));
+    });
+
+    it("returns null for impossible MONTHLY BYDAY=6MO without hanging", () => {
+      setBrowserTimezone("UTC");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "MONTHLY",
+        interval: 1,
+        byday: ["6MO"],
+      };
+      const referenceDate = appStart("2025-01-15");
+
+      const result = calculateNextDueDate(
+        rrule,
+        referenceDate,
+        null,
+        referenceDate,
+      );
+
+      expect(result).toBeNull();
+    });
+
+    it("finds MONTHLY BYDAY=3MO after a long gap from previous due", () => {
+      setBrowserTimezone("UTC");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "MONTHLY",
+        interval: 1,
+        byday: ["3MO"],
+      };
+      const previousDueDate = appEnd("2015-01-19");
+      const referenceDate = appStart("2026-01-01");
+
+      const result = calculateNextDueDate(
+        rrule,
+        appStart("2015-01-19"),
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toEqual(appEnd("2026-01-19"));
+    });
+
+    it("finds MONTHLY BYDAY=3MO beyond the calendar sync window for large interval", () => {
+      setBrowserTimezone("UTC");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "MONTHLY",
+        interval: 36,
+        byday: ["3MO"],
+      };
+      const previousDueDate = appEnd("2026-01-19");
+      const referenceDate = appStart("2026-01-19");
+
+      const result = calculateNextDueDate(
+        rrule,
+        appStart("2026-01-19"),
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toEqual(appEnd("2029-01-15"));
+    });
+
+    it("returns null for MONTHLY BYDAY=3MO when next occurrence is after until", () => {
+      setBrowserTimezone("UTC");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "MONTHLY",
+        interval: 1,
+        byday: ["3MO"],
+        until: "2026-03-01",
+      };
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2026, 2, 16));
+      const referenceDate = endOfAppCalendarDay(new CalendarDate(2026, 3, 16));
+
+      const result = calculateNextDueDate(
+        rrule,
+        new Date("2026-01-19T00:00:00.000Z"),
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toBeNull();
     });
 
     it("returns fast-path date when RecurExpansion throws", () => {
       icalThrowRecurExpansion.current = true;
       try {
         const rrule: ICalEvent["rrule"] = { freq: "DAILY", interval: 1 };
-        const originalDTSTART = new Date("2025-01-14T00:00:00");
-        const result = calculateNextDueDate(rrule, originalDTSTART, null, new Date("2025-01-15T00:00:00"));
+        const originalDTSTART = appStart("2025-01-14");
+        const result = calculateNextDueDate(rrule, originalDTSTART, null, appStart("2025-01-15"));
         expect(result).toBeInstanceOf(Date);
         expect(result?.getTime()).toBeGreaterThan(0);
+      }
+      finally {
+        icalThrowRecurExpansion.current = false;
+      }
+    });
+
+    it("honors MONTHLY BYDAY=3MO when RecurExpansion throws", () => {
+      setBrowserTimezone("UTC");
+      icalThrowRecurExpansion.current = true;
+      try {
+        const rrule: ICalEvent["rrule"] = {
+          freq: "MONTHLY",
+          interval: 1,
+          byday: ["3MO"],
+        };
+        const previousDueDate = endOfAppCalendarDay(new CalendarDate(2026, 2, 16));
+        const referenceDate = endOfAppCalendarDay(new CalendarDate(2026, 3, 16));
+
+        const result = calculateNextDueDate(
+          rrule,
+          new Date("2026-01-19T00:00:00.000Z"),
+          previousDueDate,
+          referenceDate,
+        );
+
+        expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 4, 20)));
       }
       finally {
         icalThrowRecurExpansion.current = false;
@@ -648,9 +939,9 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         count: 3,
       };
-      const originalDTSTART = new Date("2025-12-12T00:00:00");
-      const previousDueDate = new Date("2025-12-12T23:59:59.999");
-      const referenceDate = new Date("2025-12-12T00:00:00");
+      const originalDTSTART = fromAppCalendarDate(new CalendarDate(2025, 12, 12));
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2025, 12, 12));
+      const referenceDate = fromAppCalendarDate(new CalendarDate(2025, 12, 12));
 
       const result = calculateNextDueDate(
         rrule,
@@ -659,8 +950,7 @@ describe("calculateNextDueDate", () => {
         referenceDate,
       );
 
-      expect(result).not.toBeNull();
-      expect(result?.toISOString().split("T")[0]).toBe("2025-12-19");
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2025, 12, 19)));
     });
 
     it("returns null after the last counted occurrence", () => {
@@ -669,9 +959,9 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         count: 3,
       };
-      const originalDTSTART = new Date("2025-12-12T00:00:00");
-      const previousDueDate = new Date("2025-12-26T23:59:59.999");
-      const referenceDate = new Date("2025-12-26T00:00:00");
+      const originalDTSTART = fromAppCalendarDate(new CalendarDate(2025, 12, 12));
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2025, 12, 26));
+      const referenceDate = fromAppCalendarDate(new CalendarDate(2025, 12, 26));
 
       const result = calculateNextDueDate(
         rrule,
@@ -689,13 +979,13 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         count: 3,
       };
-      const originalDTSTART = new Date("2025-12-12T00:00:00");
+      const originalDTSTART = fromAppCalendarDate(new CalendarDate(2025, 12, 12));
 
       const afterFirst = calculateNextDueDate(
         rrule,
         originalDTSTART,
-        new Date("2025-12-12T23:59:59.999"),
-        new Date("2025-12-12T00:00:00"),
+        endOfAppCalendarDay(new CalendarDate(2025, 12, 12)),
+        fromAppCalendarDate(new CalendarDate(2025, 12, 12)),
       );
       const afterSecond = calculateNextDueDate(
         rrule,
@@ -710,8 +1000,8 @@ describe("calculateNextDueDate", () => {
         afterSecond,
       );
 
-      expect(afterFirst?.toISOString().split("T")[0]).toBe("2025-12-19");
-      expect(afterSecond?.toISOString().split("T")[0]).toBe("2025-12-26");
+      expect(afterFirst).toEqual(endOfAppCalendarDay(new CalendarDate(2025, 12, 19)));
+      expect(afterSecond).toEqual(endOfAppCalendarDay(new CalendarDate(2025, 12, 26)));
       expect(afterThird).toBeNull();
     });
   });
@@ -723,9 +1013,9 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         until: "2025-01-20",
       };
-      const originalDTSTART = new Date("2025-01-10T00:00:00");
-      const previousDueDate = new Date("2025-01-18T23:59:59.999");
-      const referenceDate = new Date("2025-01-15T00:00:00");
+      const originalDTSTART = fromAppCalendarDate(new CalendarDate(2025, 1, 10));
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2025, 1, 18));
+      const referenceDate = fromAppCalendarDate(new CalendarDate(2025, 1, 15));
 
       const result = calculateNextDueDate(
         rrule,
@@ -734,8 +1024,7 @@ describe("calculateNextDueDate", () => {
         referenceDate,
       );
 
-      expect(result).not.toBeNull();
-      expect(result?.toISOString().split("T")[0]).toBe("2025-01-19");
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2025, 1, 19)));
     });
 
     it("returns null when completing the last occurrence (previous due equals until)", () => {
@@ -744,9 +1033,9 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         until: "2025-01-20",
       };
-      const originalDTSTART = new Date("2025-01-10T00:00:00");
-      const previousDueDate = new Date("2025-01-20T23:59:59.999");
-      const referenceDate = new Date("2025-01-15T00:00:00");
+      const originalDTSTART = appStart("2025-01-10");
+      const previousDueDate = appEnd("2025-01-20");
+      const referenceDate = appStart("2025-01-15");
 
       const result = calculateNextDueDate(
         rrule,
@@ -765,9 +1054,9 @@ describe("calculateNextDueDate", () => {
         byday: ["FR"],
         until: "2025-01-24",
       };
-      const originalDTSTART = new Date("2025-01-10T00:00:00");
-      const previousDueDate = new Date("2025-01-24T23:59:59.999");
-      const referenceDate = new Date("2025-01-15T00:00:00");
+      const originalDTSTART = appStart("2025-01-10");
+      const previousDueDate = appEnd("2025-01-24");
+      const referenceDate = appStart("2025-01-15");
 
       const result = calculateNextDueDate(
         rrule,
@@ -785,9 +1074,9 @@ describe("calculateNextDueDate", () => {
         interval: 1,
         until: "2025-01-10",
       };
-      const originalDTSTART = new Date("2025-01-01T00:00:00");
+      const originalDTSTART = appStart("2025-01-01");
       const previousDueDate = null;
-      const referenceDate = new Date("2025-01-15T00:00:00");
+      const referenceDate = appStart("2025-01-15");
 
       const result = calculateNextDueDate(
         rrule,
@@ -799,6 +1088,71 @@ describe("calculateNextDueDate", () => {
       expect(result).toBeNull();
     });
 
+    it("includes the date-only until calendar day under America/Chicago", () => {
+      setBrowserTimezone("America/Chicago");
+      icalThrowRecurExpansion.current = true;
+      try {
+        const rrule: ICalEvent["rrule"] = {
+          freq: "DAILY",
+          interval: 1,
+          until: "2026-12-10",
+        };
+        const originalDTSTART = new Date("2026-12-08T06:00:00.000Z");
+        const previousDueDate = endOfAppCalendarDay(new CalendarDate(2026, 12, 9));
+        const referenceDate = new Date("2026-12-09T18:00:00.000Z");
+
+        const result = calculateNextDueDate(
+          rrule,
+          originalDTSTART,
+          previousDueDate,
+          referenceDate,
+        );
+
+        expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 12, 10)));
+      }
+      finally {
+        icalThrowRecurExpansion.current = false;
+      }
+    });
+
+    it("does not emit December 11 when Chicago UTC UNTIL is end of December 10", () => {
+      setBrowserTimezone("America/Chicago");
+      const lastDay = endOfAppCalendarDay(new CalendarDate(2026, 12, 10));
+      const rrule: ICalEvent["rrule"] = {
+        freq: "DAILY",
+        interval: 1,
+        until: "2026-12-11T05:59:59.999Z",
+      };
+
+      const result = calculateNextDueDate(
+        rrule,
+        new Date("2026-12-01T06:00:00.000Z"),
+        lastDay,
+        lastDay,
+      );
+
+      expect(result).toBeNull();
+    });
+
+    it("keeps UTC UNTIL behavior when the app timezone is UTC", () => {
+      setBrowserTimezone("UTC");
+      const lastDay = endOfAppCalendarDay(new CalendarDate(2025, 1, 19));
+      const rrule: ICalEvent["rrule"] = {
+        freq: "DAILY",
+        interval: 1,
+        until: "2025-01-20T23:59:59.999Z",
+      };
+
+      const result = calculateNextDueDate(
+        rrule,
+        new Date("2025-01-10T00:00:00.000Z"),
+        lastDay,
+        lastDay,
+      );
+
+      expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2025, 1, 20)));
+    });
+
     it("caps fast path at until when RecurExpansion throws", () => {
       icalThrowRecurExpansion.current = true;
       try {
@@ -807,8 +1161,8 @@ describe("calculateNextDueDate", () => {
           interval: 1,
           until: "2025-01-18",
         };
-        const originalDTSTART = new Date("2025-01-01T00:00:00");
-        const referenceDate = new Date("2025-01-15T00:00:00");
+        const originalDTSTART = appStart("2025-01-01");
+        const referenceDate = appStart("2025-01-15");
 
         const result = calculateNextDueDate(
           rrule,
@@ -818,7 +1172,7 @@ describe("calculateNextDueDate", () => {
         );
 
         expect(result).not.toBeNull();
-        expect(result!.getTime()).toBeLessThanOrEqual(new Date("2025-01-18T23:59:59.999").getTime());
+        expect(result!.getTime()).toBeLessThanOrEqual(appEnd("2025-01-18").getTime());
       }
       finally {
         icalThrowRecurExpansion.current = false;
@@ -833,15 +1187,59 @@ describe("calculateNextDueDate", () => {
           interval: 1,
           until: "2025-01-14",
         };
-        const originalDTSTART = new Date("2025-01-01T00:00:00");
-        const previousDueDate = new Date("2025-01-13T23:59:59.999");
-        const referenceDate = new Date("2025-01-15T00:00:00");
+        const originalDTSTART = appStart("2025-01-01");
+        const previousDueDate = appEnd("2025-01-13");
+        const referenceDate = appStart("2025-01-15");
 
         const result = calculateNextDueDate(
           rrule,
           originalDTSTART,
           previousDueDate,
           referenceDate,
+        );
+
+        expect(result).toBeNull();
+      }
+      finally {
+        icalThrowRecurExpansion.current = false;
+      }
+    });
+
+    it("returns null on iteration-limit fallback when until caps at the comparison day", () => {
+      setBrowserTimezone("America/Chicago");
+      const lastDay = endOfAppCalendarDay(new CalendarDate(2026, 1, 7));
+      const rrule: ICalEvent["rrule"] = {
+        freq: "DAILY",
+        interval: 1,
+        until: "2026-01-07",
+      };
+
+      const result = calculateNextDueDate(
+        rrule,
+        new Date("2025-01-01T06:00:00.000Z"),
+        lastDay,
+        lastDay,
+      );
+
+      expect(result).toBeNull();
+    });
+
+    it("returns null in catch when until caps at the comparison day", () => {
+      setBrowserTimezone("America/Chicago");
+      icalThrowRecurExpansion.current = true;
+      try {
+        const lastDay = endOfAppCalendarDay(new CalendarDate(2026, 1, 7));
+        const rrule: ICalEvent["rrule"] = {
+          freq: "DAILY",
+          interval: 1,
+          until: "2026-01-07",
+        };
+
+        const result = calculateNextDueDate(
+          rrule,
+          new Date("2025-01-01T06:00:00.000Z"),
+          lastDay,
+          lastDay,
         );
 
         expect(result).toBeNull();
@@ -1086,6 +1484,27 @@ describe("expandRecurringEvents", () => {
     expect(result.map(e => e.start.toISOString())).toEqual([
       "2026-10-25T00:00:00.000Z",
       "2026-11-01T00:00:00.000Z",
+    ]);
+  });
+
+  it("stops an all-day series on the date-only Until UTC day", () => {
+    const events = [weeklyAt(
+      "2026-12-09T00:00:00.000Z",
+      "2026-12-10T00:00:00.000Z",
+      { freq: "DAILY", until: "2026-12-10" },
+      true,
+    )];
+
+    const result = expandRecurringEvents(
+      events,
+      new Date("2026-12-01T00:00:00Z"),
+      new Date("2026-12-20T00:00:00Z"),
+      "America/Chicago",
+    );
+
+    expect(result.map(e => e.start.toISOString())).toEqual([
+      "2026-12-09T00:00:00.000Z",
+      "2026-12-10T00:00:00.000Z",
     ]);
   });
 

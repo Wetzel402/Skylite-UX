@@ -22,6 +22,7 @@ import {
   integrationRegistry,
 } from "../../app/types/integrations";
 import { getSyncIntervalKey } from "../../app/types/sync";
+import { removeMissingUsersFromSettings } from "../utils/sanitizeIntegration";
 
 type SetupIntegrationSyncResult = "ready" | "superseded" | "skipped_reauth";
 
@@ -521,6 +522,38 @@ export const syncManager = {
   getSyncIntervals: () => syncIntervals,
 };
 
+export async function cleanUpPhantomUserReferences(): Promise<number> {
+  const integrations = await prisma.integration.findMany({ select: { id: true } });
+
+  let updated = 0;
+  for (const { id } of integrations) {
+    const didUpdate = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM integrations WHERE id = ${id} FOR UPDATE`;
+      const latest = await tx.integration.findUnique({
+        where: { id },
+        select: { settings: true },
+      });
+      if (!latest)
+        return false;
+      const users = await tx.user.findMany({ select: { id: true } });
+      const settings = removeMissingUsersFromSettings(
+        latest.settings,
+        new Set(users.map(user => user.id)),
+      );
+      if (!settings)
+        return false;
+      await tx.integration.update({
+        where: { id },
+        data: { settings },
+      });
+      return true;
+    });
+    if (didUpdate)
+      updated++;
+  }
+  return updated;
+}
+
 export default defineNitroPlugin(async (nitroApp) => {
   const runtimeConfig = useRuntimeConfig();
   if (runtimeConfig.public.demo) {
@@ -529,6 +562,18 @@ export default defineNitroPlugin(async (nitroApp) => {
   }
 
   consola.start("Sync Manager: Initializing...");
+
+  try {
+    const updated = await cleanUpPhantomUserReferences();
+    if (updated > 0) {
+      consola.info(
+        `Sync Manager: Removed deleted user references from ${updated} integration(s)`,
+      );
+    }
+  }
+  catch (error) {
+    consola.error("Sync Manager: Failed to clean phantom user references:", error);
+  }
 
   bootstrapIntegrationRegistry();
   consola.debug(`Sync Manager: Registered ${integrationRegistry.size} integration providers for server-side sync`);

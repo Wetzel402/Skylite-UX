@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DateValue } from "@internationalized/date";
 
-import { CalendarDate, getLocalTimeZone, parseDate } from "@internationalized/date";
+import { CalendarDate, parseDate } from "@internationalized/date";
 import { watchDebounced } from "@vueuse/core";
 import { consola } from "consola";
 
@@ -9,6 +9,7 @@ import type { Integration } from "~/types/database";
 import type { MealEntryType, MealPlanEntry, MealPlanInput, MealRecipeSummary } from "~/types/integrations";
 
 import { createRequestGeneration, useMealPlans } from "~/composables/useMealPlans";
+import { getAppTimezone } from "~/lib/appTimezone";
 import { MEAL_ENTRY_TYPES } from "~/types/integrations";
 import { MEAL_ENTRY_TYPE_OPTIONS } from "~/types/ui";
 
@@ -320,7 +321,8 @@ function handleSave() {
               >
                 <span :id="dateValueId">
                   <NuxtTime
-                    :datetime="mealDate.toDate(getLocalTimeZone())"
+                    :datetime="mealDate.toDate(getAppTimezone())"
+                    :time-zone="getAppTimezone()"
                     year="numeric"
                     month="short"
                     day="numeric"
@@ -427,22 +429,25 @@ function handleSave() {
             :ui="{ base: 'w-full' }"
           />
         </div>
-
-        <div class="min-w-0 space-y-2">
-          <label
-            :for="noteFieldId"
-            class="block text-sm font-medium text-highlighted"
-          >Note</label>
-          <UTextarea
-            :id="noteFieldId"
-            v-model="note"
-            placeholder="Optional note"
-            :rows="2"
-            class="w-full"
-            :ui="{ base: 'w-full' }"
-          />
-        </div>
       </template>
+
+      <div
+        class="min-w-0 space-y-2"
+        :class="{ 'col-span-2': isWideLandscape }"
+      >
+        <label
+          :for="noteFieldId"
+          class="block text-sm font-medium text-highlighted"
+        >Note</label>
+        <UTextarea
+          :id="noteFieldId"
+          v-model="note"
+          placeholder="Optional note"
+          :rows="2"
+          class="w-full"
+          :ui="{ base: 'w-full' }"
+        />
+      </div>
     </template>
 
     <template #footer>

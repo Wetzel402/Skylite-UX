@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { getDueRangeCutoff, getPriorityColor, isTodoWithinDueRange, isValidTimezone, resolveNavigation } from "~/types/ui";
 
@@ -80,6 +80,26 @@ describe("getDueRangeCutoff", () => {
     expect(isValidTimezone("Not/AZone")).toBe(false);
   });
 
+  it("constructs Intl.DateTimeFormat once per timezone string", () => {
+    const spy = vi.spyOn(Intl, "DateTimeFormat");
+    spy.mockClear();
+
+    const validZone = "Pacific/Honolulu";
+    const invalidZone = "Definitely/NotAZone";
+
+    expect(isValidTimezone(validZone)).toBe(true);
+    expect(isValidTimezone(validZone)).toBe(true);
+    expect(isValidTimezone(invalidZone)).toBe(false);
+    expect(isValidTimezone(invalidZone)).toBe(false);
+
+    const validCalls = spy.mock.calls.filter(call => call[1]?.timeZone === validZone);
+    const invalidCalls = spy.mock.calls.filter(call => call[1]?.timeZone === invalidZone);
+    expect(validCalls).toHaveLength(1);
+    expect(invalidCalls).toHaveLength(1);
+
+    spy.mockRestore();
+  });
+
   it("produces the same cutoff regardless of how many times it is evaluated for the same inputs (SSR and client parity)", () => {
     const firstEvaluation = getDueRangeCutoff("week", now, FIXED_OFFSET_TZID);
     const secondEvaluation = getDueRangeCutoff("week", now, FIXED_OFFSET_TZID);
@@ -119,14 +139,14 @@ describe("getPriorityColor", () => {
 });
 
 describe("isTodoWithinDueRange", () => {
-  const cutoff = new Date("2026-08-19T23:59:59");
+  const cutoff = new Date("2026-08-19T23:59:59.000Z");
 
   it("returns true when cutoff is null (no filter applied)", () => {
-    expect(isTodoWithinDueRange(new Date("2099-01-01"), false, null)).toBe(true);
+    expect(isTodoWithinDueRange(new Date("2099-01-01T00:00:00.000Z"), false, null)).toBe(true);
   });
 
   it("returns true for a completed todo past the cutoff", () => {
-    expect(isTodoWithinDueRange(new Date("2099-01-01"), true, cutoff)).toBe(true);
+    expect(isTodoWithinDueRange(new Date("2099-01-01T00:00:00.000Z"), true, cutoff)).toBe(true);
   });
 
   it("returns true for an undated todo", () => {
@@ -134,7 +154,7 @@ describe("isTodoWithinDueRange", () => {
   });
 
   it("returns true when the due date is before the cutoff", () => {
-    expect(isTodoWithinDueRange(new Date("2026-08-18"), false, cutoff)).toBe(true);
+    expect(isTodoWithinDueRange(new Date("2026-08-18T00:00:00.000Z"), false, cutoff)).toBe(true);
   });
 
   it("returns true when the due date is exactly at the cutoff", () => {
@@ -142,7 +162,7 @@ describe("isTodoWithinDueRange", () => {
   });
 
   it("returns false when the due date is after the cutoff", () => {
-    expect(isTodoWithinDueRange(new Date("2026-08-20"), false, cutoff)).toBe(false);
+    expect(isTodoWithinDueRange(new Date("2026-08-20T00:00:00.000Z"), false, cutoff)).toBe(false);
   });
 });
 

@@ -361,6 +361,7 @@ describe("ICalServerService", () => {
       const birthday = events.filter(e => e.uid.includes("6a24d576-b19d-4746-943a-d8289ff5cb7f@cozi.com"));
       expect(birthday.length).toBeGreaterThan(0);
       for (const e of birthday) {
+        expect(e.uid).toMatch(/1231/);
         const d = new Date(e.dtstart);
         expect(d.getUTCMonth()).toBe(11);
         expect(d.getUTCDate()).toBe(31);

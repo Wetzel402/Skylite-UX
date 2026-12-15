@@ -1,25 +1,21 @@
 import type { DateValue } from "@internationalized/date";
 
-import { CalendarDate, getLocalTimeZone, today } from "@internationalized/date";
+import { CalendarDate } from "@internationalized/date";
 import { consola } from "consola";
 import ical from "ical.js";
 
 import type { ICalEvent } from "~/types/calendar";
 import type { RecurrenceState } from "~/types/recurrence";
 
-import { getBrowserTimezone } from "~/types/global";
+import { appToday, endOfAppCalendarDay, toAppCalendarDate } from "~/lib/appTimezone";
 
 type ParseRecurrenceICalInput = {
   type: string;
   rrule?: ICalEvent["rrule"];
 };
 
-function getAppTimezone() {
-  return getBrowserTimezone() ?? getLocalTimeZone();
-}
-
 export function getDefaultDateToday(): CalendarDate {
-  return today(getAppTimezone());
+  return appToday();
 }
 
 export function getDefaultRecurrenceUntil(
@@ -45,6 +41,7 @@ export function useRecurrence() {
   function parseRecurrenceFromICal(
     icalData: ParseRecurrenceICalInput | null,
     state: RecurrenceState,
+    allDay = false,
   ): void {
     if (!icalData || icalData.type !== "VEVENT") {
       resetRecurrenceFields(state);
@@ -128,14 +125,15 @@ export function useRecurrence() {
         }
         else if (rrule.until) {
           state.recurrenceEndType.value = "until";
-          const untilICal = ical.Time.fromString(rrule.until, "UTC");
+          const untilICal = ical.Time.fromString(rrule.until, undefined);
           if (untilICal) {
-            const untilDate = untilICal.toJSDate();
-            state.recurrenceUntil.value = new CalendarDate(
-              untilDate.getUTCFullYear(),
-              untilDate.getUTCMonth() + 1,
-              untilDate.getUTCDate(),
-            );
+            const isUtcMidnight = !untilICal.isDate
+              && untilICal.hour === 0
+              && untilICal.minute === 0
+              && untilICal.second === 0;
+            state.recurrenceUntil.value = untilICal.isDate || (allDay && isUtcMidnight)
+              ? new CalendarDate(untilICal.year, untilICal.month, untilICal.day)
+              : toAppCalendarDate(untilICal.toJSDate());
           }
         }
         else {
@@ -155,6 +153,7 @@ export function useRecurrence() {
   function generateRecurrenceRule(
     state: RecurrenceState,
     _start: Date,
+    allDay = false,
   ): ICalEvent["rrule"] | undefined {
     if (!state.isRecurring.value) {
       return undefined;
@@ -203,10 +202,22 @@ export function useRecurrence() {
       state.recurrenceEndType.value === "until"
       && state.recurrenceUntil.value
     ) {
-      const untilDate = state.recurrenceUntil.value.toDate(getLocalTimeZone());
-      if (untilDate) {
-        const endOfDay = new Date(untilDate);
-        endOfDay.setHours(23, 59, 59, 999);
+      const until = state.recurrenceUntil.value;
+      if (allDay) {
+        const untilICal = ical.Time.fromData({
+          year: until.year,
+          month: until.month,
+          day: until.day,
+          isDate: true,
+        });
+        rruleObj.until = untilICal.toString();
+      }
+      else {
+        const endOfDay = endOfAppCalendarDay(new CalendarDate(
+          until.year,
+          until.month,
+          until.day,
+        ));
         const untilICal = ical.Time.fromJSDate(endOfDay, true);
         rruleObj.until = untilICal.toString();
       }

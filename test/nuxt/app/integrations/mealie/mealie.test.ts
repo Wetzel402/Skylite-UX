@@ -1,13 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { registerEndpoint } from "@nuxt/test-utils/runtime";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MealieShoppingListItem } from "~~/server/integrations/mealie/types";
+import type { MealPlanEntry } from "~/types/integrations";
+import type { MealieMealPlanEntry, MealieRecipeReference, MealieShoppingListItem } from "~~/server/integrations/mealie/types";
 
 const {
   getShoppingListItem,
   updateShoppingListItemById,
+  createMealPlan,
+  updateMealPlan,
 } = vi.hoisted(() => ({
   getShoppingListItem: vi.fn(),
   updateShoppingListItemById: vi.fn(),
+  createMealPlan: vi.fn(),
+  updateMealPlan: vi.fn(),
 }));
 
 vi.mock("consola", () => ({
@@ -23,6 +29,8 @@ vi.mock("~~/server/integrations/mealie", () => ({
   MealieService: class {
     getShoppingListItem = getShoppingListItem;
     updateShoppingListItemById = updateShoppingListItemById;
+    createMealPlan = createMealPlan;
+    updateMealPlan = updateMealPlan;
   },
 }));
 
@@ -31,6 +39,8 @@ vi.mock("../../../../../server/integrations/mealie", () => ({
   MealieService: class {
     getShoppingListItem = getShoppingListItem;
     updateShoppingListItemById = updateShoppingListItemById;
+    createMealPlan = createMealPlan;
+    updateMealPlan = updateMealPlan;
   },
 }));
 
@@ -59,6 +69,43 @@ function mealieItem(overrides: Partial<MealieShoppingListItem> = {}): MealieShop
     recipeReferences: [],
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+function mealieRecipe(overrides: Partial<MealieRecipeReference> = {}): MealieRecipeReference {
+  return {
+    id: "recipe-1",
+    name: "Pasta",
+    slug: "pasta",
+    description: "A pasta recipe",
+    image: null,
+    recipeYield: null,
+    totalTime: null,
+    prepTime: null,
+    cookTime: null,
+    performTime: null,
+    rating: null,
+    orgURL: null,
+    dateAdded: "2026-01-01T00:00:00Z",
+    dateUpdated: "2026-01-01T00:00:00Z",
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+function mealiePlan(overrides: Partial<MealieMealPlanEntry> = {}): MealieMealPlanEntry {
+  return {
+    id: 7,
+    date: "2026-01-02",
+    entryType: "dinner",
+    title: "",
+    text: "No onions",
+    recipeId: "recipe-1",
+    groupId: "group-1",
+    userId: "user-1",
+    recipe: mealieRecipe(),
     ...overrides,
   };
 }
@@ -230,5 +277,88 @@ describe("Mealie shopping item mutations", () => {
     expect(toggled.id).toBe("item-a");
     expect(getShoppingListItem.mock.calls.map(call => call[0])).toEqual(["item-a", "item-a"]);
     expect(updateShoppingListItemById.mock.calls.map(call => call[0])).toEqual(["item-a", "item-a"]);
+  });
+});
+
+describe("Mealie meal plan notes", () => {
+  const cleanups: Array<() => void> = [];
+
+  beforeEach(() => {
+    createMealPlan.mockReset();
+    updateMealPlan.mockReset();
+  });
+
+  afterEach(() => {
+    cleanups.splice(0).forEach(cleanup => cleanup());
+  });
+
+  it("maps recipe-backed meal plans with a distinct note", async () => {
+    cleanups.push(registerEndpoint("/api/integrations/mealie/api/households/mealplans", () => ({
+      items: [mealiePlan()],
+      total: 1,
+    })));
+
+    const service = createMealieService("int-1", "key", "http://mealie", ["meal"]);
+    const entries = await service.getMealPlans("2026-01-01", "2026-01-31");
+
+    expect(entries).toEqual([
+      expect.objectContaining({
+        id: "7",
+        title: "Pasta",
+        text: "No onions",
+        recipe: expect.objectContaining({ id: "recipe-1", name: "Pasta" }),
+      }),
+    ]);
+  });
+
+  it("creates a recipe-backed meal and returns its note", async () => {
+    const input = {
+      date: "2026-01-02",
+      entryType: "dinner" as const,
+      title: "",
+      text: "No onions",
+      recipeId: "recipe-1",
+    };
+    createMealPlan.mockResolvedValueOnce(mealiePlan());
+
+    const service = createMealieService("int-1", "key", "http://mealie", ["meal"]);
+    const created = await service.createMealPlan(input);
+
+    expect(createMealPlan).toHaveBeenCalledWith(input);
+    expect(created.text).toBe("No onions");
+    expect(created.recipe?.id).toBe("recipe-1");
+  });
+
+  it("updates a recipe-backed meal without dropping its note", async () => {
+    const input = {
+      date: "2026-01-02",
+      entryType: "dinner" as const,
+      title: "",
+      text: "No onions",
+      recipeId: "recipe-1",
+    };
+    updateMealPlan.mockResolvedValueOnce(mealiePlan());
+
+    const entry: MealPlanEntry = {
+      id: "7",
+      integrationId: "int-1",
+      date: "2026-01-02",
+      entryType: "dinner",
+      title: "Pasta",
+      text: "Warm",
+      recipe: { id: "recipe-1", slug: "pasta", name: "Pasta", description: null, imageUrl: null, totalTime: null },
+      integrationData: { groupId: "group-1", userId: "user-1" },
+    };
+
+    const service = createMealieService("int-1", "key", "http://mealie", ["meal"]);
+    const updated = await service.updateMealPlan(entry, input);
+
+    expect(updateMealPlan).toHaveBeenCalledWith(7, {
+      ...input,
+      groupId: "group-1",
+      userId: "user-1",
+    });
+    expect(updated.text).toBe("No onions");
+    expect(updated.recipe?.id).toBe("recipe-1");
   });
 });

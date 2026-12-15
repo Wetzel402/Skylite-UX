@@ -24,6 +24,8 @@ import {
   writePendingOAuthIntegrationId,
 } from "~/types/integrations";
 
+import { filterExistingUserIds } from "../../../shared/sanitizeIntegration";
+
 const props = defineProps<{
   integration: Integration | null;
   isOpen: boolean;
@@ -41,6 +43,7 @@ const emit = defineEmits<{
 
 const { isWideLandscape, dialogPanelClass, dialogBarClass } = useAppLayout();
 const { users, fetchUsers } = useUsers();
+const { data: usersData } = useNuxtData<unknown[]>("users");
 
 const [DefineServiceIcon, ReuseServiceIcon] = createReusableTemplate<{ icon: string; label: string; sizeClass: string }>();
 const INTEGRATION_COLUMN_FIELDS = ["apiKey", "baseUrl"];
@@ -55,6 +58,7 @@ const isSaving = ref(false);
 const settingsData = ref<Record<string, string | string[] | boolean>>({});
 const pendingOAuthIntegrationId = ref<string | null>(null);
 const formSessionId = ref(0);
+const usersRefreshReady = ref(false);
 
 const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 const isTestingConnection = computed(() => {
@@ -108,10 +112,13 @@ watch(
   () => props.isOpen,
   async (isOpen) => {
     if (!isOpen) {
+      usersRefreshReady.value = false;
       resetForm();
       return;
     }
+    usersRefreshReady.value = false;
     await fetchUsers();
+    usersRefreshReady.value = true;
     if (!props.integration?.id)
       pendingOAuthIntegrationId.value = readPendingOAuthIntegrationId();
   },
@@ -166,6 +173,22 @@ watch(
     }
   },
   { immediate: true },
+);
+
+watch(
+  [() => settingsData.value.user, usersData, usersRefreshReady],
+  () => {
+    if (!usersRefreshReady.value)
+      return;
+    const selected = settingsData.value.user;
+    if (!Array.isArray(usersData.value) || !Array.isArray(selected))
+      return;
+    const existingUserIds = new Set(users.value.map(user => user.id));
+    const existing = filterExistingUserIds(selected, existingUserIds);
+    if (existing.length !== selected.length)
+      settingsData.value.user = existing;
+  },
+  { deep: true, immediate: true },
 );
 
 watch(

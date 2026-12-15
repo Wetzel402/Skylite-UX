@@ -6,5 +6,5 @@ alwaysApply: true
 
 # Reuse
 
-- Prefer reusing existing logic instead of duplicating. Before adding a new helper or composable, check: `app/composables/` (client composables e.g. useTodos, useCalendar, useSyncManager), `server/utils/` (rrule, sanitizeIntegration, icalUrl), `server/plugins/`, `server/integrations/` (google_calendar, iCal, tandoor, mealie), `app/lib/` (e.g. Prisma client).
+- Prefer reusing existing logic instead of duplicating. Before adding a new helper or composable, check: `app/composables/` (client composables e.g. useTodos, useCalendar, useSyncManager), `server/utils/` (rrule, icalUrl), `shared/` (sanitizeIntegration), `server/plugins/`, `server/integrations/` (google_calendar, iCal, tandoor, mealie), `app/lib/` (e.g. Prisma client).
 - Prefer modifying existing files over adding new ones when the change fits there.

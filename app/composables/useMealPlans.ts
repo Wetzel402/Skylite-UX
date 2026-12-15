@@ -1,7 +1,6 @@
 import type { Ref } from "vue";
 
 import { consola } from "consola";
-import { addDays, format } from "date-fns";
 
 import type { CalendarEvent } from "~/types/calendar";
 import type {
@@ -15,6 +14,7 @@ import type {
 } from "~/types/integrations";
 
 import { integrationConfigs } from "~/integrations/integrationConfig";
+import { enumerateAppDateKeys, formatAppDateKey, parseAppDateInput } from "~/lib/appTimezone";
 import { getErrorMessage } from "~/types/errors";
 import {
   getIntegrationCapabilities,
@@ -26,19 +26,7 @@ import { MEAL_ENTRY_TYPE_OPTIONS } from "~/types/ui";
 import { useIntegrations } from "./useIntegrations";
 import { useSyncManager } from "./useSyncManager";
 
-const DATE_FORMAT = "yyyy-MM-dd";
 const MEAL_SUMMARY_EVENT_PREFIX = "meals:";
-
-function enumerateDateKeys(startDate: string, endDate: string) {
-  const dates: string[] = [];
-  let cursor = new Date(`${startDate}T12:00:00`);
-  const last = new Date(`${endDate}T12:00:00`);
-  while (cursor <= last) {
-    dates.push(format(cursor, DATE_FORMAT));
-    cursor = addDays(cursor, 1);
-  }
-  return dates;
-}
 
 function getAllDayRange(date: string): Pick<CalendarEvent, "start" | "end" | "allDay"> {
   const start = new Date(`${date}T00:00:00.000Z`);
@@ -78,11 +66,26 @@ export function sortMealEntries(entries: MealPlanEntry[]): MealPlanEntry[] {
   });
 }
 
+export function mealEntryDisplayTitle(entry: Pick<MealPlanEntry, "title" | "recipe">) {
+  return entry.title || entry.recipe?.name || "";
+}
+
+export function mealEntryDisplayNote(entry: Pick<MealPlanEntry, "text" | "recipe" | "title">) {
+  const text = entry.text.trim();
+  if (!text)
+    return "";
+  const duplicates = [entry.recipe?.name, entry.recipe?.description, entry.title]
+    .flatMap(value => value ? [value.trim().toLowerCase()] : []);
+  if (duplicates.includes(text.toLowerCase()))
+    return "";
+  return text;
+}
+
 export function mealEntryToCalendarEvent(entry: MealPlanEntry): CalendarEvent {
   return {
     id: getMealEventId(entry),
-    title: entry.title,
-    description: entry.text,
+    title: mealEntryDisplayTitle(entry),
+    description: mealEntryDisplayNote(entry),
     ...getAllDayRange(entry.date),
     integrationId: entry.integrationId,
   };
@@ -108,9 +111,9 @@ export function mealDayToCalendarEvent(date: string, entries: MealPlanEntry[]): 
   const sorted = sortMealEntries(entries);
   return {
     id: `${MEAL_SUMMARY_EVENT_PREFIX}${date}`,
-    title: sorted.map(entry => entry.title).join(" · "),
+    title: sorted.map(entry => mealEntryDisplayTitle(entry)).join(" · "),
     description: sorted
-      .map(entry => `${MEAL_ENTRY_TYPE_OPTIONS[entry.entryType]?.label ?? entry.entryType}: ${entry.title}`)
+      .map(entry => `${MEAL_ENTRY_TYPE_OPTIONS[entry.entryType]?.label ?? entry.entryType}: ${mealEntryDisplayTitle(entry)}`)
       .join("\n"),
     ...getAllDayRange(date),
   };
@@ -167,7 +170,7 @@ export function useMealPlans() {
   }
 
   function getRangeLoadError(start: Date, end: Date) {
-    return rangeErrors.value[rangeViewKey(format(start, DATE_FORMAT), format(end, DATE_FORMAT))] ?? null;
+    return rangeErrors.value[rangeViewKey(formatAppDateKey(start), formatAppDateKey(end))] ?? null;
   }
 
   function invalidateRangeReads() {
@@ -298,7 +301,7 @@ export function useMealPlans() {
           return true;
         const rangeStart = rangePart.slice(0, separator);
         const rangeEnd = rangePart.slice(separator + 1);
-        if (!enumerateDateKeys(rangeStart, rangeEnd).some(date => uncovered.has(date)))
+        if (!enumerateAppDateKeys(rangeStart, rangeEnd).some(date => uncovered.has(date)))
           return true;
         retryRanges.push({ start: rangeStart, end: rangeEnd });
         return false;
@@ -330,7 +333,7 @@ export function useMealPlans() {
       Object.entries(fetchedRanges.value).filter(([key]) => !markers.has(key)),
     );
     Promise.all(pending.map(({ start, end }) =>
-      ensureRange(new Date(`${start}T12:00:00`), new Date(`${end}T12:00:00`)),
+      ensureRange(parseAppDateInput(start), parseAppDateInput(end)),
     )).catch((err) => {
       consola.error("Use Meal Plans: Failed to refresh deferred meal ranges:", err);
     });
@@ -357,8 +360,8 @@ export function useMealPlans() {
     }, { immediate: true });
 
     return computed(() => {
-      const start = format(range.value.start, DATE_FORMAT);
-      const end = format(range.value.end, DATE_FORMAT);
+      const start = formatAppDateKey(range.value.start);
+      const end = formatAppDateKey(range.value.end);
       return meals.value.filter(entry => entry.date >= start && entry.date <= end);
     });
   }
@@ -407,8 +410,8 @@ export function useMealPlans() {
 
   async function ensureRange(start: Date, end: Date) {
     const syncWindow = getMealSyncWindow();
-    const startDate = format(start, DATE_FORMAT);
-    const endDate = format(end, DATE_FORMAT);
+    const startDate = formatAppDateKey(start);
+    const endDate = formatAppDateKey(end);
     if (startDate >= syncWindow.start && endDate <= syncWindow.end) {
       clearRangeError(startDate, endDate);
       return;
@@ -424,7 +427,7 @@ export function useMealPlans() {
     const retryRanges: { start: string; end: string }[] = [];
     await Promise.all(mealIntegrations.value.map(async (integration) => {
       const rangeKey = `${integration.id}:${startDate}:${endDate}`;
-      const coveredDates = enumerateDateKeys(startDate, endDate);
+      const coveredDates = enumerateAppDateKeys(startDate, endDate);
       const existingRequestId = fetchedRanges.value[rangeKey];
       if (existingRequestId != null) {
         if (rangeReadsInFlight.value[existingRequestId])
@@ -526,14 +529,14 @@ export function useMealPlans() {
     else if (retryRanges.length) {
       const uniqueRetries = new Map(retryRanges.map(range => [`${range.start}:${range.end}`, range]));
       await Promise.all([...uniqueRetries.values()].map(({ start: retryStart, end: retryEnd }) =>
-        ensureRange(new Date(`${retryStart}T12:00:00`), new Date(`${retryEnd}T12:00:00`)),
+        ensureRange(parseAppDateInput(retryStart), parseAppDateInput(retryEnd)),
       ));
     }
   }
 
   async function retryRangeLoad(start: Date, end: Date) {
-    const startDate = format(start, DATE_FORMAT);
-    const endDate = format(end, DATE_FORMAT);
+    const startDate = formatAppDateKey(start);
+    const endDate = formatAppDateKey(end);
     const markers = new Set(
       mealIntegrations.value.map(integration => `${integration.id}:${startDate}:${endDate}`),
     );

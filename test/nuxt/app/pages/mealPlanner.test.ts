@@ -1,6 +1,7 @@
+import { CalendarDate } from "@internationalized/date";
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { format, parseISO } from "date-fns";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, nextTick, ref } from "vue";
 
 import type { Integration } from "~/types/database";
@@ -8,7 +9,12 @@ import type { MealPlanEntry, MealRecipe } from "~/types/integrations";
 
 import MealEntryDialog from "../../../../app/components/meal/mealEntryDialog.vue";
 import MealRecipeDialog from "../../../../app/components/meal/mealRecipeDialog.vue";
+import { formatAppDateKey, fromAppCalendarDate } from "../../../../app/lib/appTimezone";
 import MealPlanner from "../../../../app/pages/mealPlanner.vue";
+import {
+  setBrowserTimezone,
+  setTimezoneRegistered,
+} from "../../../../app/types/global";
 
 const ALL_MEAL_CAPABILITIES = ["get_meals", "add_meals", "edit_meals", "delete_meals", "search_recipes", "random_recipes", "view_recipes", "add_to_shopping"];
 
@@ -66,6 +72,14 @@ mockNuxtImport("useViewPreferences", () => () => ({
   setMealPlannerView: setMealPlannerViewFn,
 }));
 
+vi.mock("consola", () => ({
+  consola: {
+    debug: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  },
+}));
+
 vi.mock("~/composables/useMealPlans", async importOriginal => ({
   ...await importOriginal<typeof import("~/composables/useMealPlans")>(),
   useMealPlans: () => ({
@@ -87,6 +101,9 @@ vi.mock("~/composables/useMealPlans", async importOriginal => ({
   }),
 }));
 
+const pendingNavigations: Promise<unknown>[] = [];
+let replaceSpy: ReturnType<typeof vi.spyOn> | undefined;
+
 beforeEach(() => {
   capabilities.clear();
   ALL_MEAL_CAPABILITIES.forEach(capability => capabilities.add(capability));
@@ -97,6 +114,20 @@ beforeEach(() => {
     [`${entry.integrationId}:${entry.id}`, entry],
     [`${otherEntry.integrationId}:${otherEntry.id}`, otherEntry],
   ]);
+  pendingNavigations.length = 0;
+  const router = useRouter();
+  const replace = router.replace.bind(router);
+  replaceSpy = vi.spyOn(router, "replace").mockImplementation((to) => {
+    const navigation = replace(to);
+    pendingNavigations.push(navigation);
+    return navigation;
+  });
+});
+
+afterEach(async () => {
+  await Promise.allSettled(pendingNavigations.splice(0));
+  replaceSpy?.mockRestore();
+  replaceSpy = undefined;
 });
 
 function setCapabilities(list: string[]) {
@@ -169,13 +200,20 @@ describe("Meal planning capabilities", () => {
 });
 
 describe("Meal Planner deep link", () => {
+  afterEach(() => {
+    setTimezoneRegistered(false);
+    setBrowserTimezone("");
+  });
+
   it("opens the linked date and view without changing the saved view", async () => {
+    setTimezoneRegistered(true);
+    setBrowserTimezone("America/Los_Angeles");
     const wrapper = await mountSuspended(MealPlanner, {
       route: "/mealPlanner?date=2026-03-08&view=day",
       global: { stubs: { MealEntryDialog: true, MealRecipeDialog: true } },
     });
 
-    expect(format(useState<Date>("meal-current-date").value, "yyyy-MM-dd")).toBe("2026-03-08");
+    expect(formatAppDateKey(useState<Date>("meal-current-date").value)).toBe("2026-03-08");
     expect(wrapper.findComponent({ name: "GlobalDayView" }).exists()).toBe(true);
     expect(wrapper.findComponent({ name: "GlobalWeekView" }).exists()).toBe(false);
     expect(setMealPlannerViewFn).not.toHaveBeenCalled();
@@ -207,18 +245,44 @@ describe("Meal Planner deep link", () => {
   });
 
   it("defaults Add meal to the navigated currentDate in week view", async () => {
+    setTimezoneRegistered(true);
+    setBrowserTimezone("America/Chicago");
+    const cell = fromAppCalendarDate(new CalendarDate(2026, 11, 10));
+
     const wrapper = await mountSuspended(MealPlanner, {
-      route: "/mealPlanner?date=2026-11-10&view=week",
+      route: "/mealPlanner?view=week",
       global: { stubs: { MealEntryDialog: true, MealRecipeDialog: true } },
     });
+    useState<Date>("meal-current-date").value = cell;
+    await nextTick();
 
-    expect(format(useState<Date>("meal-current-date").value, "yyyy-MM-dd")).toBe("2026-11-10");
     await wrapper.findComponent({ name: "GlobalFloatingActionButton" }).vm.$emit("click");
     await nextTick();
 
     const dialog = wrapper.findComponent({ name: "MealEntryDialog" });
     expect(dialog.props("isOpen")).toBe(true);
     expect(dialog.props("defaultDate")).toBe("2026-11-10");
+  });
+
+  it("defaults Add meal to the app calendar day of the Tokyo cell", async () => {
+    setTimezoneRegistered(true);
+    setBrowserTimezone("Asia/Tokyo");
+    const cell = fromAppCalendarDate(new CalendarDate(2026, 1, 15));
+    expect(cell.toISOString()).toBe("2026-01-14T15:00:00.000Z");
+
+    const wrapper = await mountSuspended(MealPlanner, {
+      route: "/mealPlanner?view=day",
+      global: { stubs: { MealEntryDialog: true, MealRecipeDialog: true } },
+    });
+    useState<Date>("meal-current-date").value = cell;
+    await nextTick();
+
+    await wrapper.findComponent({ name: "GlobalFloatingActionButton" }).vm.$emit("click");
+    await nextTick();
+
+    const dialog = wrapper.findComponent({ name: "MealEntryDialog" });
+    expect(dialog.props("isOpen")).toBe(true);
+    expect(dialog.props("defaultDate")).toBe("2026-01-15");
   });
 });
 

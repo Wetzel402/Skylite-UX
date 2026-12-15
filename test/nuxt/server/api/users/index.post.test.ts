@@ -37,6 +37,15 @@ describe("pOST /api/users", () => {
           avatar: "avatar-url",
           color: "#FF0000",
         }),
+        expectedColor: "#FF0000",
+      },
+      {
+        name: "user with shorthand color expanded to longhand",
+        requestBody: (base: ReturnType<typeof createBaseRequestBody>) => ({
+          ...base,
+          color: "#fff",
+        }),
+        expectedColor: "#ffffff",
       },
       {
         name: "user with trimmed email",
@@ -45,7 +54,7 @@ describe("pOST /api/users", () => {
           email: "  test@example.com  ",
         }),
       },
-    ])("$name", async ({ requestBody }) => {
+    ])("$name", async ({ requestBody, expectedColor }) => {
       const request = requestBody(createBaseRequestBody()) as {
         name: string;
         email?: string;
@@ -54,6 +63,7 @@ describe("pOST /api/users", () => {
       };
       const maxOrder = 5;
       const expectedOrder = maxOrder + 1;
+      const persistedColor = expectedColor ?? (request.color || null);
 
       prisma.todoColumn.aggregate.mockResolvedValue({ _max: { order: maxOrder } } as Awaited<ReturnType<typeof prisma.todoColumn.aggregate>>);
 
@@ -62,7 +72,7 @@ describe("pOST /api/users", () => {
         name: request.name,
         email: request.email?.trim() || null,
         avatar: request.avatar || null,
-        color: request.color || null,
+        color: persistedColor,
         todoOrder: 0,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -78,10 +88,12 @@ describe("pOST /api/users", () => {
         updatedAt: new Date(),
       };
 
+      const userCreate = vi.fn().mockResolvedValue(mockUser);
+
       prisma.$transaction.mockImplementation(async (callback) => {
         const tx = {
           user: {
-            create: vi.fn().mockResolvedValue(mockUser),
+            create: userCreate,
           },
           todoColumn: {
             create: vi.fn().mockResolvedValue(mockTodoColumn),
@@ -100,6 +112,15 @@ describe("pOST /api/users", () => {
       expect(prisma.todoColumn.aggregate).toHaveBeenCalledWith({
         _max: {
           order: true,
+        },
+      });
+
+      expect(userCreate).toHaveBeenCalledWith({
+        data: {
+          name: request.name,
+          email: request.email?.trim() || null,
+          avatar: request.avatar || null,
+          color: persistedColor,
         },
       });
 

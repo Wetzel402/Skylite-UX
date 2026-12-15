@@ -8,10 +8,11 @@ import {
   isValidIntegrationTypes,
 } from "~/types/integrations";
 
+import { preserveServerOnlySettings, sanitizeIntegration } from "../../../shared/sanitizeIntegration";
 import { toPublicError } from "../../utils/errors";
 import { normalizeWebcalUrl } from "../../utils/icalUrl";
 import { getConnectionTestError } from "../../utils/integrationConnection";
-import { preserveServerOnlySettings, sanitizeIntegration } from "../../utils/sanitizeIntegration";
+import { removeMissingUsersFromSettings } from "../../utils/sanitizeIntegration";
 
 export default defineEventHandler(async (event) => {
   try {
@@ -128,11 +129,24 @@ export default defineEventHandler(async (event) => {
           settings as Record<string, unknown>,
           latestIntegration.settings as Record<string, unknown> | null,
         );
+        const referencesUsers = Array.isArray(lockedSettings.user)
+          || (Array.isArray(lockedSettings.calendars)
+            && lockedSettings.calendars.some(calendar =>
+              Boolean(calendar) && typeof calendar === "object" && Array.isArray((calendar as { user?: unknown }).user),
+            ));
+        let cleanedSettings: typeof lockedSettings | null = null;
+        if (referencesUsers) {
+          const users = await tx.user.findMany({ select: { id: true } });
+          cleanedSettings = removeMissingUsersFromSettings(
+            lockedSettings,
+            new Set(users.map(user => user.id)),
+          );
+        }
         return tx.integration.update({
           where: { id },
           data: {
             ...updateData,
-            settings: lockedSettings,
+            settings: cleanedSettings ?? lockedSettings,
           },
         });
       });

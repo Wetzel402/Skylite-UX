@@ -23,7 +23,7 @@ import {
   getServiceFactories,
   integrationConfigs,
 } from "~/integrations/integrationConfig";
-import { getBrowserTimezone } from "~/types/global";
+import { getAppTimezone } from "~/lib/appTimezone";
 import { isValidTimezone } from "~/types/ui";
 
 export type IntegrationService = {
@@ -409,24 +409,8 @@ export function isIconName(icon: string | null | undefined): icon is string {
   return !!icon?.startsWith("i-");
 }
 
-function resolveMealSyncTimezone(timezone?: string) {
-  if (timezone && isValidTimezone(timezone))
-    return timezone;
-  const registered = getBrowserTimezone();
-  if (registered && isValidTimezone(registered))
-    return registered;
-  try {
-    const configured = useRuntimeConfig().public.tz;
-    if (typeof configured === "string" && isValidTimezone(configured))
-      return configured;
-  }
-  catch {
-  }
-  return "America/Chicago";
-}
-
 export function getMealSyncWindow(now: Date = new Date(), timezone?: string) {
-  const zone = resolveMealSyncTimezone(timezone);
+  const zone = (timezone && isValidTimezone(timezone)) ? timezone : getAppTimezone();
   const zoned = fromDate(now, zone);
   const currentMonthStart = new CalendarDate(zoned.year, zoned.month, 1);
   const start = currentMonthStart.subtract({ months: 1 });

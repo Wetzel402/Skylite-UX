@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TodoListItem } from "~/types/database";
 
+import { getAppTimezone } from "~/lib/appTimezone";
 import { getPriorityColor } from "~/types/ui";
 
 const props = defineProps<{
@@ -122,6 +123,7 @@ function handleTabKey(event: KeyboardEvent) {
             <NuxtTime
               v-if="todo.dueDate"
               :datetime="todo.dueDate"
+              :time-zone="getAppTimezone()"
               year="numeric"
               month="short"
               day="numeric"

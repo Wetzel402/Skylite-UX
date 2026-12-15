@@ -10,6 +10,9 @@ export default defineAppConfig({
       defaultVariants: {},
     },
     toaster: {
+      slots: {
+        viewport: "z-[120]",
+      },
       defaultVariants: {
         position: "bottom-center",
       },

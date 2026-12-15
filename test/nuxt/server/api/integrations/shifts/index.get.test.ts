@@ -4,6 +4,7 @@ import { createMockH3Event } from "~~/test/nuxt/mocks/h3Event";
 import { useH3TestUtils } from "~~/test/nuxt/setup";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getAppTimezone } from "~/lib/appTimezone";
 import prisma from "~/lib/__mocks__/prisma";
 
 const { defineEventHandler } = useH3TestUtils();
@@ -98,7 +99,7 @@ describe("GET /api/integrations/shifts", () => {
         {},
         expect.any(Date),
         expect.any(Date),
-        useRuntimeConfig().public.tz,
+        getAppTimezone(),
       );
       expect(response).toEqual({ events: mockEvents });
     });

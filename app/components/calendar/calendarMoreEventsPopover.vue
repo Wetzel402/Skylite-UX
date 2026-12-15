@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { CalendarEvent, CalendarEventSlots, CalendarView } from "~/types/calendar";
 
+import { getAppTimezone } from "~/lib/appTimezone";
+
 defineProps<{
   day: Date;
   events: CalendarEvent[];
@@ -44,6 +46,7 @@ function handleEventClick(event: CalendarEvent, e: MouseEvent) {
           <div class="text-sm font-medium">
             <NuxtTime
               :datetime="day"
+              :time-zone="getAppTimezone()"
               weekday="short"
               day="numeric"
             />

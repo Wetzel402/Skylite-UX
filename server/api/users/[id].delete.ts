@@ -1,50 +1,6 @@
-import type { Prisma } from "@prisma/client";
-
 import prisma from "~/lib/prisma";
 
-type UserAssignable = {
-  user?: unknown;
-  useUserColors?: unknown;
-};
-
-function withoutUser<T extends UserAssignable>(entry: T, userId: string): T | null {
-  if (!Array.isArray(entry.user) || !entry.user.includes(userId))
-    return null;
-  const user = entry.user.filter(id => id !== userId);
-  return {
-    ...entry,
-    user,
-    ...(user.length === 0 && { useUserColors: false }),
-  };
-}
-
-function removeUserFromSettings(settings: unknown, userId: string): Prisma.InputJsonObject | null {
-  if (!settings || typeof settings !== "object" || Array.isArray(settings))
-    return null;
-
-  let changed = false;
-  let result = { ...(settings as Record<string, unknown>) };
-
-  const topLevel = withoutUser(result, userId);
-  if (topLevel) {
-    result = topLevel;
-    changed = true;
-  }
-
-  if (Array.isArray(result.calendars)) {
-    result.calendars = result.calendars.map((calendar: unknown) => {
-      if (!calendar || typeof calendar !== "object")
-        return calendar;
-      const cleaned = withoutUser(calendar as UserAssignable, userId);
-      if (!cleaned)
-        return calendar;
-      changed = true;
-      return cleaned;
-    });
-  }
-
-  return changed ? (result as Prisma.InputJsonObject) : null;
-}
+import { removeUserFromSettings } from "../../utils/sanitizeIntegration";
 
 export default defineEventHandler(async (event) => {
   try {

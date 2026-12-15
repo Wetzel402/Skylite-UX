@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DateValue } from "@internationalized/date";
 
-import { getLocalTimeZone, parseDate } from "@internationalized/date";
+import { parseDate } from "@internationalized/date";
 import { isBefore } from "date-fns";
 
 import type { Integration } from "~/types/database";
@@ -10,6 +10,7 @@ import { generateUniqueName, useShiftsData } from "~/composables/useIntegrations
 import { getDefaultDateToday } from "~/composables/useRecurrence";
 import { useSyncManager } from "~/composables/useSyncManager";
 import { useTimePicker } from "~/composables/useTimePicker";
+import { getAppTimezone } from "~/lib/appTimezone";
 import { getFetchErrorMessage } from "~/types/errors";
 
 type ShiftTemplateSlot = {
@@ -727,7 +728,8 @@ async function deleteConfiguredShift(assignmentId: string) {
                     >
                       <NuxtTime
                         v-if="formStartDate"
-                        :datetime="formStartDate.toDate(getLocalTimeZone())"
+                        :datetime="formStartDate.toDate(getAppTimezone())"
+                        :time-zone="getAppTimezone()"
                         year="numeric"
                         month="short"
                         day="numeric"
@@ -919,7 +921,8 @@ async function deleteConfiguredShift(assignmentId: string) {
                       >
                         <NuxtTime
                           v-if="formEndDate"
-                          :datetime="formEndDate.toDate(getLocalTimeZone())"
+                          :datetime="formEndDate.toDate(getAppTimezone())"
+                          :time-zone="getAppTimezone()"
                           year="numeric"
                           month="short"
                           day="numeric"
@@ -1047,7 +1050,8 @@ async function deleteConfiguredShift(assignmentId: string) {
                 >
                   <NuxtTime
                     v-if="formStartDate"
-                    :datetime="formStartDate.toDate(getLocalTimeZone())"
+                    :datetime="formStartDate.toDate(getAppTimezone())"
+                    :time-zone="getAppTimezone()"
                     year="numeric"
                     month="short"
                     day="numeric"
@@ -1119,7 +1123,8 @@ async function deleteConfiguredShift(assignmentId: string) {
                   >
                     <NuxtTime
                       v-if="formEndDate"
-                      :datetime="formEndDate.toDate(getLocalTimeZone())"
+                      :datetime="formEndDate.toDate(getAppTimezone())"
+                      :time-zone="getAppTimezone()"
                       year="numeric"
                       month="short"
                       day="numeric"

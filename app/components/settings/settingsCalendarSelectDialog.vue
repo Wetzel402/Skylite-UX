@@ -13,6 +13,8 @@ import { integrationServices } from "~/plugins/03.appInit";
 import { getErrorMessage } from "~/types/errors";
 import { createIntegrationService } from "~/types/integrations";
 
+import { filterExistingUserIds } from "../../../shared/sanitizeIntegration";
+
 const props = defineProps<{
   integration: Integration | null;
   isOpen: boolean;
@@ -26,25 +28,53 @@ const emit = defineEmits<{
 
 const { dialogPanelClass, dialogBarClass } = useAppLayout();
 const { users, fetchUsers } = useUsers();
+const { data: usersData } = useNuxtData<unknown[]>("users");
 
 const pending = ref(false);
 const availableCalendars = ref<CalendarListItem[]>([]);
 const calendarConfigs = ref<CalendarConfig[]>([]);
 const originalCalendarConfigs = ref<CalendarConfig[]>([]);
 const error = ref<string | null>(null);
+const usersRefreshReady = ref(false);
+
+function pruneDeletedUsers() {
+  if (!usersRefreshReady.value)
+    return;
+  if (!Array.isArray(usersData.value))
+    return;
+  const existingUserIds = new Set(users.value.map(user => user.id));
+  calendarConfigs.value.forEach((config) => {
+    if (!Array.isArray(config.user))
+      return;
+    const existing = filterExistingUserIds(config.user, existingUserIds);
+    if (existing.length !== config.user.length)
+      config.user = existing;
+  });
+}
 
 const panelClass = computed(() => dialogPanelClass("w-[min(600px,calc(100vw-1rem))]"));
 
 watch(
+  [calendarConfigs, usersData, usersRefreshReady],
+  () => pruneDeletedUsers(),
+  { deep: true, immediate: true },
+);
+
+watch(
   () => props.isOpen,
   async (isOpen) => {
-    if (isOpen) {
-      await fetchUsers();
-      await loadCalendars();
-      originalCalendarConfigs.value = JSON.parse(
-        JSON.stringify(calendarConfigs.value),
-      );
+    if (!isOpen) {
+      usersRefreshReady.value = false;
+      return;
     }
+    usersRefreshReady.value = false;
+    await fetchUsers();
+    usersRefreshReady.value = true;
+    await loadCalendars();
+    pruneDeletedUsers();
+    originalCalendarConfigs.value = JSON.parse(
+      JSON.stringify(calendarConfigs.value),
+    );
   },
   { immediate: true },
 );

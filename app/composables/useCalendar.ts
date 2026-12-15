@@ -1,19 +1,4 @@
-import type { ZonedDateTime } from "@internationalized/date";
-
-import { fromDate, toCalendarDate } from "@internationalized/date";
 import { consola } from "consola";
-import {
-  addDays,
-  addMonths,
-  addWeeks,
-  differenceInCalendarDays,
-  endOfMonth,
-  endOfWeek,
-  format,
-  isSameMonth,
-  startOfMonth,
-  startOfWeek,
-} from "date-fns";
 
 import type {
   CalendarEvent,
@@ -26,12 +11,22 @@ import type { CalendarConfig } from "~/types/integrations";
 
 import { useStableDate } from "~/composables/useStableDate";
 import { useSyncManager } from "~/composables/useSyncManager";
-import { getBaseCalendarEventId } from "~/types/calendar";
 import {
-  DEFAULT_LOCAL_EVENT_COLOR,
-  getBrowserTimezone,
-  isTimezoneRegistered,
-} from "~/types/global";
+  addAppDays,
+  addAppMonths,
+  addAppWeeks,
+  appDayUtcOrdinal,
+  formatAppDateKey,
+  fromAppCalendarDate,
+  getAppTimezone,
+  isSameAppDay,
+  startOfAppWeek,
+  toAppCalendarDate,
+  toAppZoned,
+  utcDayOrdinal,
+} from "~/lib/appTimezone";
+import { getBaseCalendarEventId } from "~/types/calendar";
+import { DEFAULT_LOCAL_EVENT_COLOR } from "~/types/global";
 import { getIntegrationCapabilities } from "~/types/integrations";
 
 const VIEW_SHORTCUTS: Record<string, CalendarView> = {
@@ -56,184 +51,133 @@ export function useCalendar() {
 
   const { getStableDate, parseStableDate, tryParseStableDate, stableDate } = useStableDate();
 
-  function getSafeTimezone(): string {
-    if (isTimezoneRegistered()) {
-      const registeredTimezone = getBrowserTimezone();
-      if (registeredTimezone) {
-        return registeredTimezone;
-      }
-    }
-
-    return "UTC";
-  }
-
-  function getUtcMidnightTime(date: Date): number {
-    return Date.UTC(
-      date.getUTCFullYear(),
-      date.getUTCMonth(),
-      date.getUTCDate(),
-      0,
-      0,
-      0,
-      0,
-    );
-  }
-
-  function isSameUtcDay(a: Date, b: Date): boolean {
-    return getUtcMidnightTime(a) === getUtcMidnightTime(b);
-  }
-
-  function toZoned(date: Date): ZonedDateTime {
-    try {
-      return fromDate(date, getSafeTimezone());
-    }
-    catch (error) {
-      consola.debug("Use Calendar: timezone conversion failed, using UTC:", error);
-      return fromDate(date, "UTC");
-    }
-  }
-
   function isSameLocalDay(
     a: Date,
     b: Date,
-    isAllDay: boolean = false,
-  ): boolean {
-    if (isAllDay) {
-      return isSameUtcDay(a, b);
-    }
-    return toCalendarDate(toZoned(a)).compare(toCalendarDate(toZoned(b))) === 0;
+    isAllDay = false,
+  ) {
+    if (isAllDay)
+      return appDayUtcOrdinal(a) === utcDayOrdinal(b);
+    return isSameAppDay(a, b);
   }
 
   function isLocalDayInRange(
     day: Date,
     start: Date,
     end: Date,
-    isAllDay: boolean = false,
-  ): boolean {
+    isAllDay = false,
+  ) {
     if (isAllDay) {
-      return day.getTime() >= start.getTime() && day.getTime() < end.getTime();
+      const cell = appDayUtcOrdinal(day);
+      return cell >= utcDayOrdinal(start) && cell < utcDayOrdinal(end);
     }
-    const localDay = toCalendarDate(toZoned(day));
+    const localDay = toAppCalendarDate(day);
     return (
-      localDay.compare(toCalendarDate(toZoned(start))) >= 0
-      && localDay.compare(toCalendarDate(toZoned(end))) <= 0
+      localDay.compare(toAppCalendarDate(start)) >= 0
+      && localDay.compare(toAppCalendarDate(end)) <= 0
     );
   }
 
-  function getLocalWeekDays(startDate: Date): Date[] {
-    const days: Date[] = [];
-    const start = getLocalTimeFromUTC(startDate);
-
-    for (let i = 0; i < 7; i++) {
-      const day = parseStableDate(new Date(start.getTime()));
-      day.setDate(start.getDate() + i);
-      days.push(day);
-    }
-
-    return days;
+  function getLocalWeekDays(startDate: Date) {
+    const weekStart = startOfAppWeek(toAppCalendarDate(startDate));
+    return Array.from({ length: 7 }, (_, i) =>
+      fromAppCalendarDate(addAppDays(weekStart, i)));
   }
 
-  function getLocalMonthWeeks(date: Date): Date[][] {
-    const localDate = getLocalTimeFromUTC(date);
-    const firstDayOfMonth = new Date(
-      localDate.getFullYear(),
-      localDate.getMonth(),
-      1,
-    );
-    const lastDayOfMonth = new Date(
-      localDate.getFullYear(),
-      localDate.getMonth() + 1,
-      0,
-    );
+  function getLocalMonthWeeks(date: Date) {
+    const appDate = toAppCalendarDate(date);
+    const firstDayOfMonth = appDate.set({ day: 1 });
+    const lastDayOfMonth = firstDayOfMonth.add({ months: 1 }).subtract({ days: 1 });
+    const gridStart = startOfAppWeek(firstDayOfMonth);
+    const gridEnd = addAppDays(startOfAppWeek(lastDayOfMonth), 6);
+    const totalDays = Math.round(
+      (Date.UTC(gridEnd.year, gridEnd.month - 1, gridEnd.day)
+        - Date.UTC(gridStart.year, gridStart.month - 1, gridStart.day))
+      / 86_400_000,
+    ) + 1;
 
-    const startDate = startOfWeek(firstDayOfMonth);
-    const endDate = endOfWeek(lastDayOfMonth);
-    const totalDays = differenceInCalendarDays(endDate, startDate) + 1;
-
-    const weeks: Date[][] = [];
+    const weeks = [];
     for (let dayIndex = 0; dayIndex < totalDays; dayIndex += 7) {
       weeks.push(
-        Array.from({ length: 7 }, (_, i) => addDays(startDate, dayIndex + i)),
+        Array.from({ length: 7 }, (_, i) =>
+          fromAppCalendarDate(addAppDays(gridStart, dayIndex + i))),
       );
     }
-
     return weeks;
   }
 
-  function getLocalAgendaDays(date: Date): Date[] {
-    const days: Date[] = [];
-    const localDate = getLocalTimeFromUTC(date);
-
-    for (let i = -15; i < 0; i++) {
-      const day = parseStableDate(new Date(localDate.getTime()));
-      day.setDate(localDate.getDate() + i);
-      days.push(day);
-    }
-
-    for (let i = 0; i < 15; i++) {
-      const day = parseStableDate(new Date(localDate.getTime()));
-      day.setDate(localDate.getDate() + i);
-      days.push(day);
-    }
-
-    return days;
+  function getLocalAgendaDays(date: Date) {
+    const appDate = toAppCalendarDate(date);
+    return Array.from({ length: 30 }, (_, i) =>
+      fromAppCalendarDate(addAppDays(appDate, i - 15)));
   }
 
-  function getViewRange(date: Date, view: CalendarView): { start: Date; end: Date } {
+  function getViewRange(date: Date, view: CalendarView) {
+    const appDate = toAppCalendarDate(date);
     switch (view) {
       case "week": {
-        const start = startOfWeek(date);
-        return { start, end: addDays(start, 14) };
+        const start = fromAppCalendarDate(startOfAppWeek(appDate));
+        return { start, end: fromAppCalendarDate(addAppDays(startOfAppWeek(appDate), 14)) };
       }
       case "agenda":
-        return { start: addDays(date, -15), end: addDays(date, 15) };
-      default:
         return {
-          start: addDays(startOfMonth(date), -7),
-          end: addDays(endOfMonth(date), 7),
+          start: fromAppCalendarDate(addAppDays(appDate, -15)),
+          end: fromAppCalendarDate(addAppDays(appDate, 15)),
         };
+      default: {
+        const monthStart = appDate.set({ day: 1 });
+        const monthEnd = monthStart.add({ months: 1 }).subtract({ days: 1 });
+        return {
+          start: fromAppCalendarDate(addAppDays(monthStart, -7)),
+          end: fromAppCalendarDate(addAppDays(monthEnd, 7)),
+        };
+      }
     }
   }
 
-  function shiftDateByView(date: Date, view: CalendarView, direction: 1 | -1): Date {
+  function shiftDateByView(date: Date, view: CalendarView, direction: 1 | -1) {
+    const appDate = toAppCalendarDate(date);
     switch (view) {
       case "month":
-        return addMonths(date, direction);
+        return fromAppCalendarDate(addAppMonths(appDate, direction), {
+          hour: toAppZoned(date).hour,
+          minute: toAppZoned(date).minute,
+          second: toAppZoned(date).second,
+        });
       case "week":
-        return addWeeks(date, direction);
+        return fromAppCalendarDate(addAppWeeks(appDate, direction), {
+          hour: toAppZoned(date).hour,
+          minute: toAppZoned(date).minute,
+          second: toAppZoned(date).second,
+        });
       case "day":
-        return addDays(date, direction);
+        return fromAppCalendarDate(addAppDays(appDate, direction), {
+          hour: toAppZoned(date).hour,
+          minute: toAppZoned(date).minute,
+          second: toAppZoned(date).second,
+        });
       case "agenda":
-        return addDays(date, direction * 30);
+        return fromAppCalendarDate(addAppDays(appDate, direction * 30), {
+          hour: toAppZoned(date).hour,
+          minute: toAppZoned(date).minute,
+          second: toAppZoned(date).second,
+        });
     }
   }
 
-  function getLocalTimeFromUTC(utcDate: Date): Date {
-    const local = toZoned(utcDate);
-    return new Date(
-      local.year,
-      local.month - 1,
-      local.day,
-      local.hour,
-      local.minute,
-      local.second,
-    );
-  }
-
-  function getEventStartTimeForInput(event: CalendarEvent): string {
+  function getEventStartTimeForInput(event: CalendarEvent) {
     const start = parseStableDate(event.start);
-    const localStart = getLocalTimeFromUTC(start);
-    const hours = localStart.getHours().toString().padStart(2, "0");
-    const minutes = localStart.getMinutes().toString().padStart(2, "0");
+    const localStart = toAppZoned(start);
+    const hours = localStart.hour.toString().padStart(2, "0");
+    const minutes = localStart.minute.toString().padStart(2, "0");
     return `${hours}:${minutes}`;
   }
 
-  function getEventEndTimeForInput(event: CalendarEvent): string {
+  function getEventEndTimeForInput(event: CalendarEvent) {
     const end = parseStableDate(event.end);
-    const localEnd = getLocalTimeFromUTC(end);
-    const hours = localEnd.getHours().toString().padStart(2, "0");
-    const minutes = localEnd.getMinutes().toString().padStart(2, "0");
-
+    const localEnd = toAppZoned(end);
+    const hours = localEnd.hour.toString().padStart(2, "0");
+    const minutes = localEnd.minute.toString().padStart(2, "0");
     return `${hours}:${minutes}`;
   }
 
@@ -576,8 +520,16 @@ export function useCalendar() {
     return result;
   }
 
-  function lightenColor(hex: string, amount: number = 0.3): string {
+  function expandHex(hex: string) {
     const color = hex.replace("#", "");
+    if (color.length === 3) {
+      return color.split("").map(c => c + c).join("");
+    }
+    return color;
+  }
+
+  function lightenColor(hex: string, amount: number = 0.3): string {
+    const color = expandHex(hex);
 
     const r = Number.parseInt(color.substring(0, 2), 16);
     const g = Number.parseInt(color.substring(2, 4), 16);
@@ -591,25 +543,8 @@ export function useCalendar() {
     return `#${toHex(lightenedR)}${toHex(lightenedG)}${toHex(lightenedB)}`;
   }
 
-  function getTextColor(hex: string): string {
-    const color = hex.replace("#", "");
-
-    const r = Number.parseInt(color.substring(0, 2), 16);
-    const g = Number.parseInt(color.substring(2, 4), 16);
-    const b = Number.parseInt(color.substring(4, 6), 16);
-
-    const sRGB = [r, g, b].map((c) => {
-      c = c / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-
-    const luminance = 0.2126 * sRGB[0]! + 0.7152 * sRGB[1]! + 0.0722 * sRGB[2]!;
-
-    return luminance > 0.5 ? "black" : "white";
-  }
-
   function getLuminance(hex: string): number {
-    const color = hex.replace("#", "");
+    const color = expandHex(hex);
 
     const r = Number.parseInt(color.substring(0, 2), 16);
     const g = Number.parseInt(color.substring(2, 4), 16);
@@ -621,6 +556,19 @@ export function useCalendar() {
     });
 
     return 0.2126 * sRGB[0]! + 0.7152 * sRGB[1]! + 0.0722 * sRGB[2]!;
+  }
+
+  function contrastRatio(bgLuminance: number, fgLuminance: number) {
+    const lighter = Math.max(bgLuminance, fgLuminance);
+    const darker = Math.min(bgLuminance, fgLuminance);
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  function getTextColor(hex: string): string {
+    const luminance = getLuminance(hex);
+    const whiteContrast = contrastRatio(luminance, 1);
+    const blackContrast = contrastRatio(luminance, 0);
+    return blackContrast > whiteContrast ? "black" : "white";
   }
 
   function getAverageTextColor(colors: string[]): string {
@@ -635,8 +583,9 @@ export function useCalendar() {
     }, 0);
 
     const averageLuminance = totalLuminance / validColors.length;
-
-    return averageLuminance > 0.2 ? "black" : "white";
+    const whiteContrast = contrastRatio(averageLuminance, 1);
+    const blackContrast = contrastRatio(averageLuminance, 0);
+    return blackContrast > whiteContrast ? "black" : "white";
   }
 
   function getEventColorClasses(
@@ -789,7 +738,7 @@ export function useCalendar() {
   }
 
   function isToday(date: Date) {
-    return isSameLocalDay(date, getStableDate(), false);
+    return isSameAppDay(date, getStableDate());
   }
 
   function handleEventClick(
@@ -804,7 +753,7 @@ export function useCalendar() {
     if (view !== "month" && view !== "agenda")
       return;
 
-    const targetDate = format(date, "yyyy-MM-dd");
+    const targetDate = formatAppDateKey(date);
     const dateElement = document.querySelector(`[data-date="${targetDate}"]`);
     const scrollableContainer = dateElement?.closest(".overflow-y-auto");
     if (!dateElement || !scrollableContainer)
@@ -842,16 +791,18 @@ export function useCalendar() {
     const viewRange = computed(() => getViewRange(currentDate.value, view.value));
     const monthWeeks = computed(() => getLocalMonthWeeks(currentDate.value));
     const agendaDays = computed(() => getLocalAgendaDays(currentDate.value));
-    const isCurrentMonth = computed(() =>
-      isSameMonth(currentDate.value, getStableDate()),
-    );
+    const isCurrentMonth = computed(() => {
+      const current = toAppCalendarDate(currentDate.value);
+      const todayDate = toAppCalendarDate(getStableDate());
+      return current.year === todayDate.year && current.month === todayDate.month;
+    });
 
     function setView(newView: CalendarView) {
       view.value = newView;
       options.onViewChange?.(newView);
     }
 
-    const lastDay = ref(format(getStableDate(), "yyyy-MM-dd"));
+    const lastDay = ref(formatAppDateKey(getStableDate()));
     let dayChangeTimeout: ReturnType<typeof setTimeout> | null = null;
 
     function clearDayChangeTimeout() {
@@ -884,7 +835,7 @@ export function useCalendar() {
     });
 
     watch(stableDate, (newDate) => {
-      const newDay = format(newDate, "yyyy-MM-dd");
+      const newDay = formatAppDateKey(newDate);
       if (newDay === lastDay.value)
         return;
 
@@ -1056,7 +1007,7 @@ export function useCalendar() {
     combineEvents,
     getEventUserColors,
 
-    getLocalTimeFromUTC,
+    getAppTimezone,
     getEventStartTimeForInput,
     getEventEndTimeForInput,
     isSameLocalDay,

@@ -382,3 +382,132 @@ describe("SettingsIntegrationDialog re-authorization", () => {
     expect(startOAuth).not.toHaveBeenCalled();
   });
 });
+
+describe("SettingsIntegrationDialog user prune race", () => {
+  const ICAL_SERVICE = "iCal";
+  const alex = {
+    id: "user-alex",
+    name: "E2E Prune Alex",
+    email: "e2e-prune-alex@example.com",
+    avatar: null,
+    color: "#06b6d4",
+    todoOrder: 0,
+    createdAt: new Date("2026-11-01T00:00:00Z"),
+    updatedAt: new Date("2026-11-01T00:00:00Z"),
+  };
+  const jordan = {
+    id: "user-jordan",
+    name: "E2E Prune Jordan",
+    email: "e2e-prune-jordan@example.com",
+    avatar: null,
+    color: "#f97316",
+    todoOrder: 1,
+    createdAt: new Date("2026-11-01T00:00:00Z"),
+    updatedAt: new Date("2026-11-01T00:00:00Z"),
+  };
+
+  const icalConfig: IntegrationConfig = {
+    service: ICAL_SERVICE,
+    label: "iCal ICS Feed",
+    defaultName: "iCal",
+    types: [{ type: "calendar", syncInterval: 10, capabilities: ["get_events"] }],
+    settingsFields: [
+      {
+        key: "baseUrl",
+        label: "URL",
+        type: "url",
+        placeholder: "https://example.com/calendar.ics",
+        required: true,
+      },
+      {
+        key: "user",
+        label: "User",
+        type: "text",
+        required: false,
+      },
+      {
+        key: "eventColor",
+        label: "Event Color",
+        type: "color",
+        placeholder: "#06b6d4",
+        required: false,
+      },
+      {
+        key: "useUserColors",
+        label: "Use User Profile Colors",
+        type: "boolean",
+        required: false,
+      },
+    ],
+    icon: "i-lucide-calendar",
+    dialogFields: [],
+  };
+
+  let releaseUsersRefresh = () => {};
+  let usersRefreshGate = Promise.resolve();
+
+  beforeEach(() => {
+    usersRefreshGate = new Promise<void>((resolve) => {
+      releaseUsersRefresh = resolve;
+    });
+    refreshNuxtDataMock.mockReset();
+    refreshNuxtDataMock.mockImplementation(async (key?: string) => {
+      if (key === "users") {
+        await usersRefreshGate;
+        const { data } = useNuxtData("users");
+        data.value = [alex, jordan];
+      }
+    });
+    clearPendingOAuthIntegrationId();
+    integrationRegistry.set(ICAL_SERVICE, icalConfig);
+    const { data } = useNuxtData("users");
+    data.value = [alex];
+  });
+
+  afterEach(() => {
+    releaseUsersRefresh();
+    integrationRegistry.delete(ICAL_SERVICE);
+    clearPendingOAuthIntegrationId();
+  });
+
+  it("preserves assigned users until the open-time users refresh succeeds", async () => {
+    const wrapper = await mountSuspended(SettingsIntegrationDialog, {
+      props: {
+        integration: {
+          id: "int-prune",
+          name: "School calendar",
+          types: ["calendar"],
+          service: ICAL_SERVICE,
+          apiKey: null,
+          baseUrl: "https://www.1823.gov.hk/common/ical/en.ics",
+          icon: null,
+          enabled: true,
+          settings: {
+            user: [alex.id, jordan.id],
+            useUserColors: true,
+            eventColor: "#06b6d4",
+          },
+          createdAt: new Date("2026-11-01T00:00:00Z"),
+          updatedAt: new Date("2026-11-01T00:00:00Z"),
+        },
+        isOpen: true,
+        existingIntegrations: [],
+        connectionTestResult: null,
+      },
+    });
+    await nextTick();
+    await nextTick();
+    await flushPromises();
+
+    await findButton(wrapper, "Save").trigger("click");
+    await flushPromises();
+
+    const saved = wrapper.emitted("save")?.at(-1)?.[0] as {
+      settings?: { user?: string[] }
+    } | undefined;
+    expect(saved?.settings?.user).toEqual([alex.id, jordan.id]);
+
+    releaseUsersRefresh();
+    await flushPromises();
+  });
+});

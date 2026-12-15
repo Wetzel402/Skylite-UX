@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { getISOWeek } from "date-fns";
-
 import type { CalendarEvent } from "~/types/calendar";
 
 import { useCalendar } from "~/composables/useCalendar";
 import { useStableDate } from "~/composables/useStableDate";
+import {
+  getAppHourMinute,
+  getAppISOWeek,
+  getAppTimezone,
+} from "~/lib/appTimezone";
 
 const props = defineProps<{
   event: CalendarEvent;
@@ -57,7 +60,7 @@ const isShiftEvent = computed<boolean>(() => checkShiftEvent(props.event));
 const eventIsoWeek = computed(() => {
   if (!showWeekNumbers.value || !isShiftEvent.value)
     return null;
-  return getISOWeek(displayStart.value);
+  return getAppISOWeek(displayStart.value);
 });
 
 const eventColorClasses = computed(() => {
@@ -71,10 +74,12 @@ const isAllDay = computed(() => {
     return true;
   }
 
-  const startHours = displayStart.value.getHours();
-  const startMinutes = displayStart.value.getMinutes();
-  const endHours = displayEnd.value.getHours();
-  const endMinutes = displayEnd.value.getMinutes();
+  const start = getAppHourMinute(displayStart.value);
+  const end = getAppHourMinute(displayEnd.value);
+  const startHours = start.hour;
+  const startMinutes = start.minute;
+  const endHours = end.hour;
+  const endMinutes = end.minute;
 
   return (
     startHours === 0 && startMinutes === 0 && endHours === 0 && endMinutes === 0
@@ -152,6 +157,7 @@ function handleKeydown(e: KeyboardEvent) {
   >
     <div
       v-show="view === 'month'"
+      data-calendar-view="month"
       :class="{ 'text-[11px] leading-tight': isCompact }"
     >
       <div class="flex items-center justify-between min-w-0">
@@ -169,7 +175,7 @@ function handleKeydown(e: KeyboardEvent) {
         </div>
       </div>
     </div>
-    <div v-show="view === 'week'">
+    <div v-show="view === 'week'" data-calendar-view="week">
       <div class="font-medium text-sm flex items-center gap-1 min-w-0">
         <span class="truncate flex-1">
           {{ event.title }}
@@ -186,6 +192,7 @@ function handleKeydown(e: KeyboardEvent) {
           <template v-else>
             <NuxtTime
               :datetime="displayStart"
+              :time-zone="getAppTimezone()"
               hour="numeric"
               minute="2-digit"
               :hour12="true"
@@ -194,6 +201,7 @@ function handleKeydown(e: KeyboardEvent) {
               -
               <NuxtTime
                 :datetime="displayEnd"
+                :time-zone="getAppTimezone()"
                 hour="numeric"
                 minute="2-digit"
                 :hour12="true"
@@ -225,7 +233,7 @@ function handleKeydown(e: KeyboardEvent) {
         </div>
       </div>
     </div>
-    <div v-show="view === 'day'">
+    <div v-show="view === 'day'" data-calendar-view="day">
       <div class="text-sm font-medium flex items-center gap-1 min-w-0">
         <span class="truncate flex-1">
           {{ event.title }}
@@ -244,6 +252,7 @@ function handleKeydown(e: KeyboardEvent) {
               <span class="uppercase">
                 <NuxtTime
                   :datetime="displayStart"
+                  :time-zone="getAppTimezone()"
                   hour="numeric"
                   minute="2-digit"
                   :hour12="true"
@@ -252,6 +261,7 @@ function handleKeydown(e: KeyboardEvent) {
                   -
                   <NuxtTime
                     :datetime="displayEnd"
+                    :time-zone="getAppTimezone()"
                     hour="numeric"
                     minute="2-digit"
                     :hour12="true"
@@ -291,7 +301,7 @@ function handleKeydown(e: KeyboardEvent) {
         </UAvatarGroup>
       </div>
     </div>
-    <div v-show="view === 'agenda'">
+    <div v-show="view === 'agenda'" data-calendar-view="agenda">
       <div class="text-sm font-medium flex items-center gap-1 min-w-0">
         <span class="truncate flex-1">
           {{ event.title }}
@@ -310,6 +320,7 @@ function handleKeydown(e: KeyboardEvent) {
               <span class="uppercase">
                 <NuxtTime
                   :datetime="displayStart"
+                  :time-zone="getAppTimezone()"
                   hour="numeric"
                   minute="2-digit"
                   :hour12="true"
@@ -318,6 +329,7 @@ function handleKeydown(e: KeyboardEvent) {
                   -
                   <NuxtTime
                     :datetime="displayEnd"
+                    :time-zone="getAppTimezone()"
                     hour="numeric"
                     minute="2-digit"
                     :hour12="true"

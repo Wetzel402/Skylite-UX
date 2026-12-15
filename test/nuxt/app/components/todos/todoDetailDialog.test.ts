@@ -1,9 +1,16 @@
-import { describe, it, expect } from "vitest";
+import { CalendarDate } from "@internationalized/date";
 import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { TodoListItem } from "~/types/database";
 
 import TodoDetailDialog from "../../../../../app/components/todos/todoDetailDialog.vue";
+import TodoItemDialog from "../../../../../app/components/todos/todoItemDialog.vue";
+import { endOfAppCalendarDay } from "../../../../../app/lib/appTimezone";
+import {
+  setBrowserTimezone,
+  setTimezoneRegistered,
+} from "../../../../../app/types/global";
 
 function baseTodo(overrides: Partial<TodoListItem> = {}): TodoListItem {
   return {
@@ -99,5 +106,29 @@ describe("TodoDetailDialog", () => {
     const editButton = wrapper.findAll("button").find(b => b.text() === "Edit");
     await editButton?.trigger("click");
     expect(wrapper.emitted("edit")?.[0]?.[0]).toMatchObject({ id: todo.id });
+  });
+});
+
+describe("TodoItemDialog due date app timezone", () => {
+  afterEach(() => {
+    setTimezoneRegistered(false);
+    setBrowserTimezone("");
+  });
+
+  it("loads an end-of-app-day due instant as the selected calendar day", async () => {
+    setTimezoneRegistered(true);
+    setBrowserTimezone("America/Los_Angeles");
+    const dueDate = endOfAppCalendarDay(new CalendarDate(2026, 1, 15));
+    expect(dueDate.toISOString()).toBe("2026-01-16T07:59:59.999Z");
+
+    const wrapper = await mountSuspended(TodoItemDialog, {
+      props: {
+        isOpen: true,
+        todo: baseTodo({ dueDate }),
+        todoColumns: [{ id: "column-1", name: "Inbox" }],
+      },
+    });
+
+    expect(wrapper.text()).toContain("Jan 15, 2026");
   });
 });

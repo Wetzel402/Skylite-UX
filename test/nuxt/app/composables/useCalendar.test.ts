@@ -1,14 +1,25 @@
+import { CalendarDate } from "@internationalized/date";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import type { CalendarEvent } from "~/types/calendar";
 import { getBaseCalendarEventId } from "~/types/calendar";
 import { useCalendar } from "../../../../app/composables/useCalendar";
 import {
+  fromAppCalendarDate,
+  getAppHourMinute,
+  toAppCalendarDate,
+} from "../../../../app/lib/appTimezone";
+import {
   getBrowserTimezone,
   isTimezoneRegistered,
   setBrowserTimezone,
   setTimezoneRegistered,
 } from "../../../../app/types/global";
+
+function registerTimezone(timezone: string) {
+  setTimezoneRegistered(true);
+  setBrowserTimezone(timezone);
+}
 
 describe("getBaseCalendarEventId", () => {
   it("returns the id unchanged when there is no occurrence suffix", () => {
@@ -38,31 +49,17 @@ describe("useCalendar", () => {
 
     afterEach(() => {
       vi.useRealTimers();
-    });
-
-    it("should test timezone conversion functions exist", () => {
-      const calendar = useCalendar();
-
-      expect(calendar.getLocalTimeFromUTC).toBeDefined();
-      expect(typeof calendar.getLocalTimeFromUTC).toBe("function");
-    });
-
-    it("should convert UTC time to local time with various timezones", () => {
-      const calendar = useCalendar();
-      const utcDate = new Date("2025-01-15T12:00:00Z");
-      const localTime = calendar.getLocalTimeFromUTC(utcDate);
-
-      expect(localTime).toBeInstanceOf(Date);
-      expect(localTime.getTime()).toBeDefined();
+      setTimezoneRegistered(false);
+      setBrowserTimezone("");
     });
 
     it("should check if two dates are the same local day for all-day events", () => {
+      registerTimezone("America/Chicago");
       const calendar = useCalendar();
-      const date1 = new Date("2025-01-15T00:00:00Z");
-      const date2 = new Date("2025-01-15T23:59:59Z");
+      const cell = fromAppCalendarDate(new CalendarDate(2025, 1, 15));
+      const eventStart = new Date("2025-01-15T00:00:00Z");
 
-      const result = calendar.isSameLocalDay(date1, date2, true);
-      expect(result).toBe(true);
+      expect(calendar.isSameLocalDay(cell, eventStart, true)).toBe(true);
     });
 
     it("should check if two dates are the same local day for timed events", () => {
@@ -75,13 +72,38 @@ describe("useCalendar", () => {
     });
 
     it("should check if a day is in local range for all-day events", () => {
+      registerTimezone("America/Chicago");
       const calendar = useCalendar();
-      const day = new Date("2025-01-15T00:00:00Z");
+      const day = fromAppCalendarDate(new CalendarDate(2025, 1, 15));
       const start = new Date("2025-01-10T00:00:00Z");
       const end = new Date("2025-01-20T00:00:00Z");
 
-      const result = calendar.isLocalDayInRange(day, start, end, true);
-      expect(result).toBe(true);
+      expect(calendar.isLocalDayInRange(day, start, end, true)).toBe(true);
+    });
+
+    it("places UTC all-day events on the matching Asia/Tokyo app cell", () => {
+      registerTimezone("Asia/Tokyo");
+      const calendar = useCalendar();
+      const jan15Cell = fromAppCalendarDate(new CalendarDate(2026, 1, 15));
+      const jan16Cell = fromAppCalendarDate(new CalendarDate(2026, 1, 16));
+      const start = new Date("2026-01-15T00:00:00.000Z");
+      const end = new Date("2026-01-16T00:00:00.000Z");
+
+      expect(jan15Cell.toISOString()).toBe("2026-01-14T15:00:00.000Z");
+      expect(calendar.isSameLocalDay(jan15Cell, start, true)).toBe(true);
+      expect(calendar.isLocalDayInRange(jan15Cell, start, end, true)).toBe(true);
+      expect(calendar.isSameLocalDay(jan16Cell, start, true)).toBe(false);
+      expect(calendar.isLocalDayInRange(jan16Cell, start, end, true)).toBe(false);
+
+      const events = [{
+        id: "all-day-1",
+        title: "Holiday",
+        start,
+        end,
+        allDay: true,
+      }] as CalendarEvent[];
+      expect(calendar.getAllEventsForDay(events, jan15Cell)).toHaveLength(1);
+      expect(calendar.getAllEventsForDay(events, jan16Cell)).toHaveLength(0);
     });
 
     it("should check if a day is in local range for timed events", () => {
@@ -92,16 +114,6 @@ describe("useCalendar", () => {
 
       const result = calendar.isLocalDayInRange(day, start, end, false);
       expect(typeof result).toBe("boolean");
-    });
-
-    it("should handle timezone conversion failures gracefully", () => {
-      const calendar = useCalendar();
-      const utcDate = new Date("2025-01-15T12:00:00Z");
-
-      vi.spyOn(console, "warn").mockImplementation(() => {});
-
-      const localTime = calendar.getLocalTimeFromUTC(utcDate);
-      expect(localTime).toBeInstanceOf(Date);
     });
 
     it("should handle DST transition edge cases for same local day check", () => {
@@ -133,16 +145,14 @@ describe("useCalendar", () => {
         const calendar = useCalendar();
         expect(calendar.isSameLocalDay(new Date("2026-11-01T05:00:00Z"), new Date("2026-11-01T22:00:00Z"))).toBe(true);
         expect(calendar.isSameLocalDay(new Date("2026-11-01T04:00:00Z"), new Date("2026-11-01T05:00:00Z"))).toBe(false);
-        expect(calendar.getLocalTimeFromUTC(new Date("2026-11-01T05:00:00Z")).getDate()).toBe(1);
-        expect(calendar.getLocalTimeFromUTC(new Date("2026-11-01T04:00:00Z")).getHours()).toBe(23);
+        expect(toAppCalendarDate(new Date("2026-11-01T05:00:00Z")).day).toBe(1);
+        expect(getAppHourMinute(new Date("2026-11-01T04:00:00Z")).hour).toBe(23);
       });
 
       it("keeps standard time until the spring-forward instant", () => {
-        const calendar = useCalendar();
-        const local = calendar.getLocalTimeFromUTC(new Date("2026-03-08T05:00:00Z"));
-        expect(local.getDate()).toBe(7);
-        expect(local.getHours()).toBe(23);
-        expect(calendar.getLocalTimeFromUTC(new Date("2026-03-08T08:00:00Z")).getHours()).toBe(3);
+        expect(toAppCalendarDate(new Date("2026-03-08T05:00:00Z")).day).toBe(7);
+        expect(getAppHourMinute(new Date("2026-03-08T05:00:00Z")).hour).toBe(23);
+        expect(getAppHourMinute(new Date("2026-03-08T08:00:00Z")).hour).toBe(3);
       });
 
       it("matches local day range across the fall-back day", () => {
@@ -160,17 +170,21 @@ describe("useCalendar", () => {
       });
 
       it("builds a 5-week grid for November 2026", () => {
-        const weeks = useCalendar().getLocalMonthWeeks(new Date(2026, 10, 15, 12));
+        const weeks = useCalendar().getLocalMonthWeeks(
+          fromAppCalendarDate(new CalendarDate(2026, 11, 15)),
+        );
         expect(weeks).toHaveLength(5);
         expect(weeks.every(week => week.length === 7)).toBe(true);
-        expect(weeks[4]![6]!.getDate()).toBe(5);
+        expect(toAppCalendarDate(weeks[4]![6]!).day).toBe(5);
       });
 
       it("keeps a 6-week grid for August 2026", () => {
-        const weeks = useCalendar().getLocalMonthWeeks(new Date(2026, 7, 15, 12));
+        const weeks = useCalendar().getLocalMonthWeeks(
+          fromAppCalendarDate(new CalendarDate(2026, 8, 15)),
+        );
         expect(weeks).toHaveLength(6);
-        expect(weeks[0]![0]!.getDate()).toBe(26);
-        expect(weeks[5]![6]!.getDate()).toBe(5);
+        expect(toAppCalendarDate(weeks[0]![0]!).day).toBe(26);
+        expect(toAppCalendarDate(weeks[5]![6]!).day).toBe(5);
       });
     });
 
@@ -204,11 +218,27 @@ describe("useCalendar", () => {
       expect(getTextColor("#ffffff")).toBe("black");
     });
 
+    it("should expand shorthand hex when choosing text color", () => {
+      const { getTextColor } = useCalendar();
+
+      expect(getTextColor("#fff")).toBe("black");
+      expect(getTextColor("#000")).toBe("white");
+    });
+
+    it("should choose the higher-contrast foreground for mid-tone colors", () => {
+      const { getTextColor } = useCalendar();
+
+      expect(getTextColor("#06b6d4")).toBe("black");
+      expect(getTextColor("#3b82f6")).toBe("black");
+    });
+
     it("should return numeric luminance for hex", () => {
       const { getLuminance } = useCalendar();
 
       expect(getLuminance("#000000")).toBe(0);
       expect(getLuminance("#ffffff")).toBeGreaterThan(0.9);
+      expect(getLuminance("#fff")).toBeGreaterThan(0.9);
+      expect(getLuminance("#000")).toBe(0);
     });
 
     it("should return white for empty or invalid colors in getAverageTextColor", () => {
@@ -218,11 +248,12 @@ describe("useCalendar", () => {
       expect(getAverageTextColor(["invalid", "nothex"])).toBe("white");
     });
 
-    it("should return black or white by luminance for valid hexes in getAverageTextColor", () => {
+    it("should return black or white by contrast for valid hexes in getAverageTextColor", () => {
       const { getAverageTextColor } = useCalendar();
 
-      const result = getAverageTextColor(["#ffffff"]);
-      expect(["black", "white"]).toContain(result);
+      expect(getAverageTextColor(["#ffffff"])).toBe("black");
+      expect(getAverageTextColor(["#06b6d4"])).toBe("black");
+      expect(getAverageTextColor(["#000000"])).toBe("white");
     });
   });
 
@@ -277,7 +308,8 @@ describe("useCalendar", () => {
 
     beforeEach(() => {
       wasTimezoneRegistered = isTimezoneRegistered();
-      setTimezoneRegistered(false);
+      setTimezoneRegistered(true);
+      setBrowserTimezone("UTC");
       useNuxtData("integrations").data.value = [
         { id: "int-shifts", types: ["calendar"], service: "shifts" },
         { id: "int-ical", types: ["calendar"], service: "iCal" },

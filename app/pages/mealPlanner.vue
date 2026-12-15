@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { parseDate } from "@internationalized/date";
 import { createReusableTemplate } from "@vueuse/core";
-import { format, isValid, parse } from "date-fns";
 
 import type { CalendarEvent, CalendarEventSlotProps } from "~/types/calendar";
 import type { MealPlanEntry, MealPlanInput, MealRecipe } from "~/types/integrations";
@@ -9,6 +9,7 @@ import { useAlertToast } from "~/composables/useAlertToast";
 import { useCalendar } from "~/composables/useCalendar";
 import { mealEntryToCalendarEvent, useMealPlans } from "~/composables/useMealPlans";
 import { useStableDate } from "~/composables/useStableDate";
+import { formatAppDateKey, fromAppCalendarDate } from "~/lib/appTimezone";
 import { isCalendarView } from "~/types/calendar";
 
 const { pageHeaderClass } = useAppLayout();
@@ -32,15 +33,24 @@ const route = useRoute();
 const router = useRouter();
 const [DefineMealItem, ReuseMealItem] = createReusableTemplate<CalendarEventSlotProps<MouseEvent>>();
 
+function parseLinkedAppDate(value: string) {
+  try {
+    return fromAppCalendarDate(parseDate(value));
+  }
+  catch {
+    return null;
+  }
+}
+
 const linkedDate = typeof route.query.date === "string"
-  ? parse(route.query.date, "yyyy-MM-dd", getStableDate())
+  ? parseLinkedAppDate(route.query.date)
   : null;
 const linkedView = isCalendarView(route.query.view) ? route.query.view : null;
 
 const isEntryDialogOpen = ref(false);
 const isSaving = ref(false);
 const selectedEntry = ref<MealPlanEntry | null>(null);
-const newEntryDate = ref(format(getStableDate(), "yyyy-MM-dd"));
+const newEntryDate = ref(formatAppDateKey(getStableDate()));
 const recipeEntry = ref<MealPlanEntry | null>(null);
 const ingredientsDialog = ref<{
   integrationId: string;
@@ -62,7 +72,7 @@ const {
   agendaDays,
   isCurrentMonth,
 } = useCalendarNavigation("meal-current-date", linkedView ?? mealPlannerView.value, {
-  initialDate: linkedDate && isValid(linkedDate) ? linkedDate : null,
+  initialDate: linkedDate,
   isShortcutBlocked: () => isEntryDialogOpen.value || recipeEntry.value !== null || ingredientsDialog.value !== null,
   onViewChange: setMealPlannerView,
 });
@@ -116,7 +126,7 @@ function openEntry(event: CalendarEvent) {
 function openCreate() {
   beginEditorSession();
   selectedEntry.value = null;
-  newEntryDate.value = format(currentDate.value, "yyyy-MM-dd");
+  newEntryDate.value = formatAppDateKey(currentDate.value);
   isEntryDialogOpen.value = true;
 }
 

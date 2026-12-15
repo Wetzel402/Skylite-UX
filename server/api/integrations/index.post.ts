@@ -8,10 +8,10 @@ import {
   isValidIntegrationTypes,
 } from "~/types/integrations";
 
+import { sanitizeIntegration } from "../../../shared/sanitizeIntegration";
 import { toPublicError } from "../../utils/errors";
 import { normalizeWebcalUrl } from "../../utils/icalUrl";
 import { getConnectionTestError } from "../../utils/integrationConnection";
-import { sanitizeIntegration } from "../../utils/sanitizeIntegration";
 
 export default defineEventHandler(async (event) => {
   try {

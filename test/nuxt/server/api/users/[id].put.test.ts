@@ -45,6 +45,17 @@ describe("pUT /api/users/[id]", () => {
           avatar: "new-avatar",
           color: "#00FF00",
         }),
+        expectedColor: "#00FF00",
+        expectTodoColumnUpdate: false,
+      },
+      {
+        name: "expand shorthand color to longhand",
+        params: { id: "user-1" },
+        body: (base: ReturnType<typeof createBaseUpdateBody>) => ({
+          ...base,
+          color: "#fff",
+        }),
+        expectedColor: "#ffffff",
         expectTodoColumnUpdate: false,
       },
       {
@@ -75,7 +86,7 @@ describe("pUT /api/users/[id]", () => {
         }),
         expectTodoColumnUpdate: false,
       },
-    ])("$name", async ({ params, body, expectTodoColumnUpdate }) => {
+    ])("$name", async ({ params, body, expectedColor, expectTodoColumnUpdate }) => {
       const requestBody = body(createBaseUpdateBody()) as {
         name: string;
         email?: string;
@@ -83,13 +94,15 @@ describe("pUT /api/users/[id]", () => {
         color?: string;
         todoOrder?: number;
       };
+      const persistedColor = expectedColor
+        ?? (requestBody.color === undefined ? undefined : requestBody.color || null);
 
       const mockUpdatedUser = {
         id: params.id,
         name: requestBody.name || "Test User",
         email: requestBody.email?.trim() || null,
         avatar: requestBody.avatar || null,
-        color: requestBody.color || null,
+        color: persistedColor === undefined ? null : persistedColor,
         todoOrder: requestBody.todoOrder ?? 0,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -133,7 +146,9 @@ describe("pUT /api/users/[id]", () => {
               ? requestBody.email.trim()
               : null,
           avatar: requestBody.avatar === undefined ? undefined : requestBody.avatar || null,
-          color: requestBody.color === undefined ? undefined : requestBody.color || null,
+          color: requestBody.color === undefined
+            ? undefined
+            : persistedColor,
           todoOrder: requestBody.todoOrder ?? undefined,
         },
       });

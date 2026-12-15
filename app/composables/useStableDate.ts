@@ -1,9 +1,20 @@
+import {
+  addAppDays,
+  fromAppCalendarDate,
+  toAppCalendarDate,
+} from "~/lib/appTimezone";
+
 const STABLE_DATE_STEP_MS = 5 * 60 * 1000;
 
 let updatesScheduled = false;
 
 export function msUntilNextStep(now: Date, stepMs = STABLE_DATE_STEP_MS): number {
   return stepMs - (now.getTime() % stepMs);
+}
+
+export function msUntilNextAppMidnight(now: Date) {
+  const next = fromAppCalendarDate(addAppDays(toAppCalendarDate(now), 1));
+  return Math.max(1, next.getTime() - now.getTime());
 }
 
 export function useStableDate() {
@@ -35,10 +46,11 @@ export function useStableDate() {
   if (import.meta.client && !updatesScheduled) {
     updatesScheduled = true;
     const scheduleNextUpdate = () => {
+      const now = new Date();
       setTimeout(() => {
         stableDate.value = new Date();
         scheduleNextUpdate();
-      }, msUntilNextStep(new Date()));
+      }, Math.min(msUntilNextStep(now), msUntilNextAppMidnight(now)));
     };
     scheduleNextUpdate();
   }

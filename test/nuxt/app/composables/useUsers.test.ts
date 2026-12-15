@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { mockNuxtImport } from "@nuxt/test-utils/runtime";
+import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
+import { readBody } from "h3";
 
 import type { User, UserWithOrder } from "~/types/database";
 
@@ -223,4 +224,66 @@ describe("useUsers", () => {
     });
   });
 
+  describe("createUser", () => {
+    it("POSTs avatar and color in the create body", async () => {
+      let requestBody: Record<string, unknown> | undefined;
+      const cleanup = registerEndpoint("/api/users", {
+        method: "POST",
+        handler: async (event) => {
+          requestBody = await readBody(event);
+          return {
+            id: "user-2",
+            name: "New User",
+            email: "new@example.com",
+            avatar: "https://example.com/avatar.png",
+            color: "#3b82f6",
+            todoOrder: 0,
+            createdAt: testDate,
+            updatedAt: testDate,
+          };
+        },
+      });
+
+      const { createUser } = useUsers();
+      const created = await createUser({
+        name: "New User",
+        email: "new@example.com",
+        avatar: "https://example.com/avatar.png",
+        color: "#3b82f6",
+        todoOrder: 0,
+      });
+
+      expect(requestBody).toMatchObject({
+        name: "New User",
+        email: "new@example.com",
+        avatar: "https://example.com/avatar.png",
+        color: "#3b82f6",
+      });
+      expect(created).toMatchObject({
+        avatar: "https://example.com/avatar.png",
+        color: "#3b82f6",
+      });
+      expect(mockRefreshNuxtData).toHaveBeenCalledWith("users");
+      expect(mockRefreshNuxtData).toHaveBeenCalledWith("todo-columns");
+
+      cleanup();
+    });
+  });
+
+  describe("deleteUser", () => {
+    it("refreshes users, todo columns, and integrations after deleting a user", async () => {
+      const cleanup = registerEndpoint("/api/users/user-1", {
+        method: "DELETE",
+        handler: () => ({ success: true }),
+      });
+
+      const { deleteUser } = useUsers();
+      await deleteUser("user-1");
+      expect(mockRefreshNuxtData).toHaveBeenCalledWith("users");
+      expect(mockRefreshNuxtData).toHaveBeenCalledWith("todo-columns");
+      expect(mockRefreshNuxtData).toHaveBeenCalledWith("integrations");
+
+      cleanup();
+    });
+  });
 });
