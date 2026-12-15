@@ -707,6 +707,27 @@ describe("calculateNextDueDate", () => {
       expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 4, 15)));
     });
 
+    it("keeps YEARLY BYMONTHDAY=-1 on Dec 31 when completing early", () => {
+      setBrowserTimezone("UTC");
+      const originalDTSTART = appStart("2020-12-31");
+      const previousDueDate = appEnd("2025-12-31");
+      const referenceDate = appStart("2026-12-15");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "YEARLY",
+        interval: 1,
+        bymonthday: [-1],
+      };
+
+      const result = calculateNextDueDate(
+        rrule,
+        originalDTSTART,
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toEqual(appEnd("2026-12-31"));
+    });
+
     it("keeps YEARLY March 1 on March 1 under Asia/Tokyo across leap year", () => {
       setBrowserTimezone("Asia/Tokyo");
       const march1 = endOfAppCalendarDay(new CalendarDate(2028, 3, 1));
@@ -788,6 +809,46 @@ describe("calculateNextDueDate", () => {
       );
 
       expect(result).toEqual(endOfAppCalendarDay(new CalendarDate(2026, 4, 20)));
+    });
+
+    it("returns null for impossible MONTHLY BYDAY=6MO without hanging", () => {
+      setBrowserTimezone("UTC");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "MONTHLY",
+        interval: 1,
+        byday: ["6MO"],
+      };
+      const referenceDate = appStart("2025-01-15");
+
+      const result = calculateNextDueDate(
+        rrule,
+        referenceDate,
+        null,
+        referenceDate,
+      );
+
+      expect(result).toBeNull();
+    });
+
+    it("returns null for MONTHLY BYDAY=3MO when next occurrence is after until", () => {
+      setBrowserTimezone("UTC");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "MONTHLY",
+        interval: 1,
+        byday: ["3MO"],
+        until: "2026-03-01",
+      };
+      const previousDueDate = endOfAppCalendarDay(new CalendarDate(2026, 2, 16));
+      const referenceDate = endOfAppCalendarDay(new CalendarDate(2026, 3, 16));
+
+      const result = calculateNextDueDate(
+        rrule,
+        new Date("2026-01-19T00:00:00.000Z"),
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toBeNull();
     });
 
     it("returns fast-path date when RecurExpansion throws", () => {

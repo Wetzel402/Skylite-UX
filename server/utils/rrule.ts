@@ -113,7 +113,7 @@ function calculateFastPathApproximate(
   rrule: ICalEvent["rrule"],
   previousDueDate: Date | null,
   referenceDate: Date | null,
-): Date {
+): Date | null {
   if (!rrule || !rrule.freq) {
     throw new Error("Invalid rrule: freq is required");
   }
@@ -223,7 +223,7 @@ function calculateFastPathApproximate(
     const base = toAppCalendarDate(baseDate);
     const todayCal = toAppCalendarDate(today);
     const dayNames = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-    const ordinalByday = (rrule.byday ?? []).flatMap((token) => {
+    const rawOrdinalByday = (rrule.byday ?? []).flatMap((token) => {
       const match = /^(-?\d+)(SU|MO|TU|WE|TH|FR|SA)$/.exec(token);
       if (!match) {
         return [];
@@ -234,6 +234,11 @@ function calculateFastPathApproximate(
       }
       return [{ n: Number(match[1]), weekday }];
     });
+    const ordinalByday = rawOrdinalByday.filter(o => o.n !== 0 && Math.abs(o.n) <= 5);
+
+    if (rawOrdinalByday.length > 0 && ordinalByday.length === 0) {
+      return null;
+    }
 
     if (ordinalByday.length > 0) {
       const placeOrdinal = (monthStart: CalendarDate) => {
@@ -261,11 +266,32 @@ function calculateFastPathApproximate(
         return earliest;
       };
 
+      const untilCal = untilDate ? toAppCalendarDate(untilDate) : null;
+      const rangeEnd = toAppCalendarDate(getCalendarSyncWindow(today).end);
+      const maxSteps = 120;
       let monthCursor = new CalendarDate(base.year, base.month, 1).add({ months: interval });
       let next = placeOrdinal(monthCursor);
-      while (!next || next.compare(todayCal) < 0) {
+      let steps = 0;
+      while ((!next || next.compare(todayCal) < 0) && steps < maxSteps) {
+        if (monthCursor.compare(rangeEnd) > 0) {
+          return null;
+        }
+        if (untilCal && monthCursor.compare(untilCal) > 0) {
+          return null;
+        }
         monthCursor = monthCursor.add({ months: interval });
+        steps++;
         next = placeOrdinal(monthCursor);
+      }
+
+      if (!next || next.compare(todayCal) < 0) {
+        return null;
+      }
+      if (untilCal && next.compare(untilCal) > 0) {
+        return null;
+      }
+      if (next.compare(rangeEnd) > 0) {
+        return null;
       }
 
       return capAtUntil(fromAppCalendarDate(next));
@@ -277,10 +303,13 @@ function calculateFastPathApproximate(
     const addMonths = (date: CalendarDate, months: number) => {
       const monthStart = new CalendarDate(date.year, date.month, 1).add({ months });
       const maxDay = monthStart.add({ months: 1 }).subtract({ days: 1 }).day;
+      const day = targetDay < 0
+        ? maxDay + targetDay + 1
+        : Math.min(targetDay, maxDay);
       return new CalendarDate(
         monthStart.year,
         monthStart.month,
-        Math.min(targetDay, maxDay),
+        day,
       );
     };
 
@@ -301,10 +330,13 @@ function calculateFastPathApproximate(
     const addYears = (date: CalendarDate, years: number) => {
       const monthStart = new CalendarDate(date.year, date.month, 1).add({ years });
       const maxDay = monthStart.add({ months: 1 }).subtract({ days: 1 }).day;
+      const day = targetDay < 0
+        ? maxDay + targetDay + 1
+        : Math.min(targetDay, maxDay);
       return new CalendarDate(
         monthStart.year,
         monthStart.month,
-        Math.min(targetDay, maxDay),
+        day,
       );
     };
 
@@ -515,13 +547,15 @@ function resolveFallbackDueDate(
     return null;
   }
   if (candidate <= comparePoint) {
-    candidate = startOfAppCalendarDay(
-      calculateFastPathApproximate(
-        rrule,
-        comparePoint,
-        referenceDate ?? comparePoint,
-      ),
+    const recomputed = calculateFastPathApproximate(
+      rrule,
+      comparePoint,
+      referenceDate ?? comparePoint,
     );
+    if (!recomputed) {
+      return null;
+    }
+    candidate = startOfAppCalendarDay(recomputed);
   }
   if (untilDate && candidate > untilDate) {
     return null;
@@ -551,13 +585,15 @@ export function calculateNextDueDate(
       : today,
   );
 
-  const fastPathApproximate = startOfAppCalendarDay(
-    calculateFastPathApproximate(
-      rrule,
-      previousDueDate,
-      referenceDate,
-    ),
+  const fastPathResult = calculateFastPathApproximate(
+    rrule,
+    previousDueDate,
+    referenceDate,
   );
+  if (!fastPathResult) {
+    return null;
+  }
+  const fastPathApproximate = startOfAppCalendarDay(fastPathResult);
   const zone = getAppTimezone();
 
   try {
