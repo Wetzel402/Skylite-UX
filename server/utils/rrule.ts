@@ -267,15 +267,21 @@ function calculateFastPathApproximate(
       };
 
       const untilCal = untilDate ? toAppCalendarDate(untilDate) : null;
-      const rangeEnd = toAppCalendarDate(getCalendarSyncWindow(today).end);
       const maxSteps = 120;
       let monthCursor = new CalendarDate(base.year, base.month, 1).add({ months: interval });
+      const todayMonth = new CalendarDate(todayCal.year, todayCal.month, 1);
+      if (monthCursor.compare(todayMonth) < 0) {
+        const monthsDiff
+          = (todayMonth.year - monthCursor.year) * 12
+            + (todayMonth.month - monthCursor.month);
+        const skip = Math.floor(monthsDiff / interval) * interval;
+        if (skip > 0) {
+          monthCursor = monthCursor.add({ months: skip });
+        }
+      }
       let next = placeOrdinal(monthCursor);
       let steps = 0;
       while ((!next || next.compare(todayCal) < 0) && steps < maxSteps) {
-        if (monthCursor.compare(rangeEnd) > 0) {
-          return null;
-        }
         if (untilCal && monthCursor.compare(untilCal) > 0) {
           return null;
         }
@@ -288,9 +294,6 @@ function calculateFastPathApproximate(
         return null;
       }
       if (untilCal && next.compare(untilCal) > 0) {
-        return null;
-      }
-      if (next.compare(rangeEnd) > 0) {
         return null;
       }
 

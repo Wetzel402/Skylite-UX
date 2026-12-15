@@ -830,6 +830,46 @@ describe("calculateNextDueDate", () => {
       expect(result).toBeNull();
     });
 
+    it("finds MONTHLY BYDAY=3MO after a long gap from previous due", () => {
+      setBrowserTimezone("UTC");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "MONTHLY",
+        interval: 1,
+        byday: ["3MO"],
+      };
+      const previousDueDate = appEnd("2015-01-19");
+      const referenceDate = appStart("2026-01-01");
+
+      const result = calculateNextDueDate(
+        rrule,
+        appStart("2015-01-19"),
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toEqual(appEnd("2026-01-19"));
+    });
+
+    it("finds MONTHLY BYDAY=3MO beyond the calendar sync window for large interval", () => {
+      setBrowserTimezone("UTC");
+      const rrule: ICalEvent["rrule"] = {
+        freq: "MONTHLY",
+        interval: 36,
+        byday: ["3MO"],
+      };
+      const previousDueDate = appEnd("2026-01-19");
+      const referenceDate = appStart("2026-01-19");
+
+      const result = calculateNextDueDate(
+        rrule,
+        appStart("2026-01-19"),
+        previousDueDate,
+        referenceDate,
+      );
+
+      expect(result).toEqual(appEnd("2029-01-15"));
+    });
+
     it("returns null for MONTHLY BYDAY=3MO when next occurrence is after until", () => {
       setBrowserTimezone("UTC");
       const rrule: ICalEvent["rrule"] = {
