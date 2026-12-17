@@ -32,6 +32,14 @@ function isShoppingItem(item: BaseListItem): item is ShoppingListItem {
   return "quantity" in item && "unit" in item;
 }
 
+function formatQuantity(item: ShoppingListItem) {
+  const unit = item.unit || "";
+  const amount = item.quantity === 1 && !unit
+    ? ""
+    : String(Number(item.quantity.toFixed(3)));
+  return [amount, unit].filter(Boolean).join(" ");
+}
+
 function isTodoItem(
   item: BaseListItem,
 ): item is TodoListItem & { priority?: Priority; dueDate?: Date | null } {
@@ -105,8 +113,7 @@ function isTodoItem(
           v-if="isShoppingItem(item) && showQuantity && item.quantity"
           class="text-xs text-muted"
         >
-          {{ item.quantity > 1 ? item.quantity : "" }}
-          {{ item.unit === null || item.unit === "" ? "" : item.unit }}
+          {{ formatQuantity(item) }}
         </span>
       </div>
       <p

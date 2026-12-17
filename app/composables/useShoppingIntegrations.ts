@@ -262,7 +262,7 @@ export function useShoppingIntegrations() {
     getIntegrationLabel,
     getIntegrationsByType,
   } = useIntegrations();
-  const { getCachedIntegrationData, setCachedIntegrationData } = useSyncManager();
+  const { getCachedIntegrationData, setCachedIntegrationData, triggerImmediateSync } = useSyncManager();
 
   const shoppingIntegrations = computed(() => getIntegrationsByType("shopping"));
 
@@ -391,6 +391,15 @@ export function useShoppingIntegrations() {
       setShoppingListsCache(integrationId, nextLists);
   };
 
+  const syncInBackground = (integrationId: string) => {
+    triggerImmediateSync(integrationId).catch((err) => {
+      consola.warn(
+        `Use Shopping Integrations: Background sync failed for integration ${getIntegrationLabel(integrationId)}:`,
+        err,
+      );
+    });
+  };
+
   const refreshShoppingLists = async (integrationId: string) => {
     const service = getShoppingService(integrationId);
     const lists = await service.getShoppingLists();
@@ -419,6 +428,7 @@ export function useShoppingIntegrations() {
       if (!item) {
         throw new Error("Failed to add item to list");
       }
+      syncInBackground(integrationId);
       return item;
     }
     catch (err) {
@@ -448,6 +458,7 @@ export function useShoppingIntegrations() {
       }
       if (isCurrentItemMutation(integrationId, itemId, token))
         reconcileCachedShoppingItem(integrationId, itemId, updatedItem);
+      syncInBackground(integrationId);
       return updatedItem;
     }
     catch (err) {
@@ -486,6 +497,7 @@ export function useShoppingIntegrations() {
       const updatedItem = await service.toggleItem?.(itemId, checked);
       if (updatedItem && isCurrentItemMutation(integrationId, itemId, token))
         reconcileCachedShoppingItem(integrationId, itemId, updatedItem);
+      syncInBackground(integrationId);
       return updatedItem;
     }
     catch (err) {
@@ -546,6 +558,7 @@ export function useShoppingIntegrations() {
       }
 
       await service.deleteShoppingListItems?.(itemsToDelete);
+      syncInBackground(integrationId);
     }
     catch (err) {
       consola.error(

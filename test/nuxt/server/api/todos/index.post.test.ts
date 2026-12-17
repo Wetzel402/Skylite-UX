@@ -13,6 +13,9 @@ const { defineEventHandler } = useH3TestUtils();
 vi.mock("~/lib/prisma");
 
 vi.mock("~~/server/utils/rrule", () => ({
+  calculateFirstDueDate: vi.fn(
+    (_rrule, referenceDate) => new Date(referenceDate),
+  ),
   calculateNextDueDate: vi.fn(
     (_rrule, originalDTSTART, _previousDueDate, referenceDate) => {
       const nextDate = new Date(referenceDate || originalDTSTART || new Date());

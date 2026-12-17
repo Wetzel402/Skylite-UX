@@ -5,7 +5,7 @@ import prisma from "~/lib/prisma";
 
 import type { ICalEvent } from "../../../app/types/calendar";
 
-import { calculateNextDueDate } from "../../utils/rrule";
+import { calculateFirstDueDate } from "../../utils/rrule";
 
 export default defineEventHandler(async (event) => {
   try {
@@ -37,13 +37,7 @@ export default defineEventHandler(async (event) => {
           ? parseAppDateInput(body.clientDate)
           : parseAppDateInput(new Date());
 
-        const firstOccurrence = calculateNextDueDate(
-          rrule,
-          referenceDate,
-          null,
-          referenceDate,
-        );
-        dueDate = firstOccurrence;
+        dueDate = calculateFirstDueDate(rrule, referenceDate);
       }
     }
     else if (body.dueDate) {

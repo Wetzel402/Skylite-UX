@@ -569,6 +569,57 @@ function resolveFallbackDueDate(
   return endOfAppCalendarDay(candidate);
 }
 
+function createRecurExpansion(
+  rrule: NonNullable<ICalEvent["rrule"]>,
+  seriesStart: Date,
+  zone: string,
+) {
+  const vevent = new ical.Component(["vevent", [], []]);
+  vevent.addPropertyWithValue("uid", "temp");
+  vevent.addPropertyWithValue("summary", "temp");
+
+  const dtstart = toFloatingTime(seriesStart, zone);
+  vevent.addPropertyWithValue("dtstart", dtstart);
+
+  const { seriesDtstart: _seriesDtstart, ...icalRrule } = rrule;
+  const rruleProperty = new ical.Property("rrule", vevent);
+  rruleProperty.setValue({
+    ...icalRrule,
+    until: untilInZone(icalRrule.until, zone),
+  });
+  vevent.addProperty(rruleProperty);
+
+  return new ical.RecurExpansion({
+    component: vevent,
+    dtstart,
+  });
+}
+
+export function calculateFirstDueDate(
+  rrule: ICalEvent["rrule"],
+  referenceDate: Date,
+): Date | null {
+  if (!rrule || !rrule.freq) {
+    throw new Error("Invalid rrule: freq is required");
+  }
+
+  const today = startOfAppCalendarDay(referenceDate);
+  const zone = getAppTimezone();
+
+  try {
+    const first = createRecurExpansion(rrule, today, zone).next();
+    return first ? endOfAppCalendarDay(fromFloatingTime(first, zone)) : null;
+  }
+  catch (error) {
+    consola.warn("calculateFirstDueDate: RecurExpansion failed, using next occurrence", {
+      error,
+      rrule,
+    });
+  }
+
+  return calculateNextDueDate(rrule, today, null, today);
+}
+
 export function calculateNextDueDate(
   rrule: ICalEvent["rrule"],
   originalDTSTART: Date,
@@ -600,25 +651,7 @@ export function calculateNextDueDate(
   const zone = getAppTimezone();
 
   try {
-    const vevent = new ical.Component(["vevent", [], []]);
-    vevent.addPropertyWithValue("uid", "temp");
-    vevent.addPropertyWithValue("summary", "temp");
-
-    const dtstart = toFloatingTime(seriesStart, zone);
-    vevent.addPropertyWithValue("dtstart", dtstart);
-
-    const { seriesDtstart: _seriesDtstart, ...icalRrule } = rrule;
-    const rruleProperty = new ical.Property("rrule", vevent);
-    rruleProperty.setValue({
-      ...icalRrule,
-      until: untilInZone(icalRrule.until, zone),
-    });
-    vevent.addProperty(rruleProperty);
-
-    const expansion = new ical.RecurExpansion({
-      component: vevent,
-      dtstart,
-    });
+    const expansion = createRecurExpansion(rrule, seriesStart, zone);
 
     let currentTime = expansion.next();
     let iterations = 0;

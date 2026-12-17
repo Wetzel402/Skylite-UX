@@ -1,8 +1,9 @@
 import { CalendarDate } from "@internationalized/date";
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, describe, expect, it } from "vitest";
+import { nextTick } from "vue";
 
-import type { TodoListItem } from "~/types/database";
+import type { TodoColumnBasic, TodoListItem } from "~/types/database";
 
 import TodoDetailDialog from "../../../../../app/components/todos/todoDetailDialog.vue";
 import TodoItemDialog from "../../../../../app/components/todos/todoItemDialog.vue";
@@ -130,5 +131,37 @@ describe("TodoItemDialog due date app timezone", () => {
     });
 
     expect(wrapper.text()).toContain("Jan 15, 2026");
+  });
+});
+
+describe("TodoItemDialog", () => {
+  const mounted: Awaited<ReturnType<typeof mountSuspended>>[] = [];
+
+  async function mountDialog(props: {
+    isOpen: boolean;
+    todo: TodoListItem | null;
+    todoColumns: TodoColumnBasic[];
+  }) {
+    const wrapper = await mountSuspended(TodoItemDialog, { props, attachTo: document.body });
+    mounted.push(wrapper);
+    await nextTick();
+    await nextTick();
+    return wrapper;
+  }
+
+  afterEach(() => {
+    mounted.splice(0).forEach(wrapper => wrapper.unmount());
+  });
+
+  it("closes on Escape", async () => {
+    const wrapper = await mountDialog({ isOpen: true, todo: null, todoColumns: [] });
+    await wrapper.find(".fixed.inset-0").trigger("keydown", { key: "Escape" });
+    expect(wrapper.emitted("close")).toBeTruthy();
+  });
+
+  it("moves focus into the dialog when it opens", async () => {
+    const wrapper = await mountDialog({ isOpen: true, todo: null, todoColumns: [] });
+    const panel = wrapper.find("[tabindex=\"-1\"]").element as HTMLElement;
+    expect(panel.contains(document.activeElement)).toBe(true);
   });
 });

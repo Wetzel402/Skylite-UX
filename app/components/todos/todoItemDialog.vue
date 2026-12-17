@@ -35,6 +35,12 @@ const emit = defineEmits<{
 const { isWideLandscape, dialogPanelClass, dialogBarClass } = useAppLayout();
 const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 
+const panelRef = ref<HTMLElement | null>(null);
+watch(panelRef, (panel) => {
+  if (panel && !panel.contains(document.activeElement))
+    panel.focus();
+}, { flush: "post" });
+
 const { parseStableDate } = useStableDate();
 const {
   parseRecurrenceFromICal,
@@ -165,6 +171,14 @@ const priorityOptions = [
 ];
 
 const showDeleteConfirm = ref(false);
+
+function handleEscape() {
+  if (showDeleteConfirm.value) {
+    showDeleteConfirm.value = false;
+    return;
+  }
+  emit("close");
+}
 
 watch(
   () => [props.isOpen, props.todo],
@@ -339,10 +353,13 @@ function confirmDeleteAndStop() {
     v-if="isOpen"
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/50"
     @click.self="emit('close')"
+    @keydown.esc="handleEscape"
   >
     <div
-      class="flex flex-col overflow-hidden bg-default"
+      ref="panelRef"
+      class="flex flex-col overflow-hidden bg-default outline-none"
       :class="panelClass"
+      tabindex="-1"
       @click.stop
     >
       <div

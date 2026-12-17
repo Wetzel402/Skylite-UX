@@ -80,8 +80,8 @@ describe("Tandoor meal planning", () => {
     const entries = await service().getMealPlans("2026-11-01", "2026-11-30");
 
     expect(queries).toEqual([
-      { integrationId: "int-1", from_date: "2026-11-01", to_date: "2026-12-01", page_size: "100", page: "1" },
-      { integrationId: "int-1", from_date: "2026-11-01", to_date: "2026-12-01", page_size: "100", page: "2" },
+      { integrationId: "int-1", from_date: "2026-11-01", to_date: "2026-12-31", page_size: "100", page: "1" },
+      { integrationId: "int-1", from_date: "2026-11-01", to_date: "2026-12-31", page_size: "100", page: "2" },
     ]);
     expect(entries).toEqual([
       {
@@ -109,7 +109,7 @@ describe("Tandoor meal planning", () => {
 
   it("keeps overnight meals that start on the requested day", async () => {
     cleanups.push(registerEndpoint("/api/integrations/tandoor/meal-plan/", (event) => {
-      expect(getQuery(event)).toMatchObject({ from_date: "2026-06-10", to_date: "2026-06-11" });
+      expect(getQuery(event)).toMatchObject({ from_date: "2026-06-10", to_date: "2026-07-11" });
       return {
         results: [
           plan({
@@ -135,6 +135,26 @@ describe("Tandoor meal planning", () => {
 
     expect(entries).toEqual([
       expect.objectContaining({ id: "12", date: "2026-06-10", title: "Overnight" }),
+    ]);
+  });
+
+  it("keeps multi-day plans that start in the range but end after it", async () => {
+    cleanups.push(registerEndpoint("/api/integrations/tandoor/meal-plan/", (event) => {
+      const query = getQuery(event);
+      const plans = [
+        plan({ id: 20, title: "Spring break", recipe: null, from_date: "2027-03-30T08:00:00-05:00", to_date: "2027-04-05T08:00:00-05:00" }),
+        plan({ id: 21, title: "Started before range", recipe: null, from_date: "2027-02-25T08:00:00-06:00", to_date: "2027-03-02T08:00:00-06:00" }),
+      ];
+      return {
+        results: plans.filter(p => p.to_date.slice(0, 10) >= String(query.from_date) && p.to_date.slice(0, 10) <= String(query.to_date)),
+        next: null,
+      };
+    }));
+
+    const entries = await service().getMealPlans("2027-03-01", "2027-03-31");
+
+    expect(entries).toEqual([
+      expect.objectContaining({ id: "20", date: "2027-03-30", title: "Spring break" }),
     ]);
   });
 

@@ -39,6 +39,29 @@ describe("integrationConfig", () => {
       expect(getFieldsForItem(null, "iCal", allFields)).toEqual(allFields);
     });
 
+    it("shows food fields for a mealie item linked to a food when isFood is null (Mealie v3)", () => {
+      const fields = [
+        { key: "notes" },
+        { key: "quantity" },
+        { key: "unit" },
+        { key: "food" },
+      ];
+      const item: ShoppingListItem = {
+        id: "x",
+        name: "milk",
+        checked: false,
+        order: 0,
+        notes: null,
+        quantity: 1,
+        unit: "gallon",
+        label: null,
+        food: "milk",
+        integrationData: { isFood: null, foodId: "food-1" },
+      };
+      const result = getFieldsForItem(item, "mealie", fields);
+      expect(result.map(f => f.key)).toEqual(["notes", "quantity", "unit", "food"]);
+    });
+
     it("returns filtered array for mealie when item is null", () => {
       const fields = [
         { key: "notes" },
@@ -80,11 +103,27 @@ describe("integrationConfig", () => {
       ]);
     });
 
-    it("returns filtered array for tandoor when item is null", () => {
-      const fields = [{ key: "notes" }, { key: "quantity" }, { key: "unit" }];
+    it("offers the unit field for tandoor when adding an item", () => {
+      const fields = [{ key: "name" }, { key: "quantity" }, { key: "unit" }];
       const result = getFieldsForItem(null, "tandoor", fields);
-      expect(Array.isArray(result)).toBe(true);
-      expect(result.map(f => f.key)).toEqual(["notes", "quantity"]);
+      expect(result.map(f => f.key)).toEqual(["name", "quantity", "unit"]);
+    });
+
+    it("offers the unit field for a tandoor item that has no unit yet", () => {
+      const fields = [{ key: "name" }, { key: "quantity" }, { key: "unit" }];
+      const item: ShoppingListItem = {
+        id: "x",
+        name: "Bananas",
+        checked: false,
+        order: 0,
+        notes: null,
+        quantity: 6,
+        unit: null,
+        label: null,
+        food: "Bananas",
+      };
+      const result = getFieldsForItem(item, "tandoor", fields);
+      expect(result.map(f => f.key)).toEqual(["name", "quantity", "unit"]);
     });
   });
 

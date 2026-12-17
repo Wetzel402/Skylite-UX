@@ -160,6 +160,30 @@ describe("dELETE /api/todos/[id]", () => {
     });
   });
 
+  it("deleting a completed recurring occurrence does not create another successor", async () => {
+    const mockTodo = createBaseTodo({
+      completed: true,
+      recurringGroupId: "group-1",
+      rrule: { freq: "DAILY", interval: 1 } as ICalEvent["rrule"],
+    });
+    prisma.todo.findUnique.mockResolvedValue(mockTodo);
+    prisma.todo.delete.mockResolvedValue(mockTodo);
+    vi.mocked(calculateNextDueDate).mockClear();
+
+    const event = createMockH3Event({
+      params: { id: "todo-1" },
+      query: { clientDate: "2025-11-25" },
+    });
+
+    const response = await handler(event);
+
+    expect(response).toEqual({ success: true });
+    expect(prisma.todo.delete).toHaveBeenCalledWith({ where: { id: "todo-1" } });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.todo.create).not.toHaveBeenCalled();
+    expect(calculateNextDueDate).not.toHaveBeenCalled();
+  });
+
   it("recurring todo with until - last occurrence does not create next", async () => {
     vi.mocked(calculateNextDueDate).mockReturnValueOnce(null);
 

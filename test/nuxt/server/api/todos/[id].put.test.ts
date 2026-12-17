@@ -28,6 +28,10 @@ describe("pUT /api/todos/[id]", () => {
   it("is registered as an event handler", () =>
     expect(defineEventHandler).toHaveBeenCalled());
 
+  beforeEach(() => {
+    prisma.todo.updateMany.mockResolvedValue({ count: 1 });
+  });
+
   const createBaseTodo = (overrides = {}) => ({
     id: "todo-1",
     title: "Test Todo",
@@ -357,6 +361,45 @@ describe("pUT /api/todos/[id]", () => {
         dueDate: { gt: mockCurrentTodo.dueDate },
       },
     });
+    expect(prisma.todo.create).not.toHaveBeenCalled();
+    expect(response).toEqual(mockResponse);
+  });
+
+  it("does not create a successor when a concurrent request already completed the todo", async () => {
+    const mockCurrentTodo = createBaseTodo({
+      completed: false,
+      recurringGroupId: "group-1",
+      rrule: { freq: "DAILY", interval: 1 } as ICalEvent["rrule"],
+      dueDate: new Date("2025-11-25"),
+    });
+    const mockResponse = createBaseTodoWithColumn({
+      ...mockCurrentTodo,
+      completed: true,
+      rrule: mockCurrentTodo.rrule,
+      recurringGroupId: mockCurrentTodo.recurringGroupId,
+    });
+
+    prisma.todo.findUnique.mockResolvedValue(mockCurrentTodo);
+    prisma.todo.updateMany.mockResolvedValue({ count: 0 });
+    prisma.todo.update.mockResolvedValue(mockResponse);
+    prisma.todo.findFirst.mockResolvedValue(null);
+
+    const event = createMockH3Event({
+      params: { id: "todo-1" },
+      body: {
+        ...createBaseUpdateBody(),
+        completed: true,
+        clientDate: "2025-11-25",
+      },
+    });
+
+    const response = await handler(event);
+
+    expect(prisma.todo.updateMany).toHaveBeenCalledWith({
+      where: { id: "todo-1", completed: false },
+      data: { completed: true },
+    });
+    expect(prisma.todo.findFirst).not.toHaveBeenCalled();
     expect(prisma.todo.create).not.toHaveBeenCalled();
     expect(response).toEqual(mockResponse);
   });

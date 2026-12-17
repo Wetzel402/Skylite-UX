@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    if (todo.recurringGroupId && todo.rrule && !stopRecurrence) {
+    if (todo.recurringGroupId && todo.rrule && !stopRecurrence && !todo.completed) {
       const todoRrule = todo.rrule as ICalEvent["rrule"];
 
       let seriesStart = todoRrule?.seriesDtstart

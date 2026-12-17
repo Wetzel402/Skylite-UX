@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import prisma from "~/lib/__mocks__/prisma";
 import handler from "~~/server/api/users/index.post";
+import { isValidUserColorInput, normalizeUserColor } from "~~/server/utils/normalizeUserColor";
 
 const { defineEventHandler } = useH3TestUtils();
 
@@ -46,6 +47,14 @@ describe("pOST /api/users", () => {
           color: "#fff",
         }),
         expectedColor: "#ffffff",
+      },
+      {
+        name: "user with six-digit color missing the leading #",
+        requestBody: (base: ReturnType<typeof createBaseRequestBody>) => ({
+          ...base,
+          color: "3B82F6",
+        }),
+        expectedColor: "#3B82F6",
       },
       {
         name: "user with trimmed email",
@@ -129,6 +138,15 @@ describe("pOST /api/users", () => {
   });
 
   describe("error handling", () => {
+    it("rejects a non-string color with 400", async () => {
+      const event = createMockH3Event({
+        body: { ...createBaseRequestBody(), color: 123 },
+      });
+
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
     it("handles database errors", async () => {
       prisma.todoColumn.aggregate.mockResolvedValue({ _max: { order: 0 } } as Awaited<ReturnType<typeof prisma.todoColumn.aggregate>>);
       prisma.$transaction.mockRejectedValue(new Error("Database error"));
@@ -139,5 +157,32 @@ describe("pOST /api/users", () => {
 
       await expect(handler(event)).rejects.toThrow();
     });
+  });
+});
+
+describe("normalizeUserColor", () => {
+  it.each([
+    ["#fff", "#ffffff"],
+    ["abc", "#aabbcc"],
+    ["#ABC", "#AABBCC"],
+    ["#3b82f6", "#3b82f6"],
+    ["3B82F6", "#3B82F6"],
+    ["  #3b82f6  ", "#3b82f6"],
+    ["red", "red"],
+  ])("normalizes %s to %s", (input, expected) => {
+    expect(normalizeUserColor(input)).toBe(expected);
+  });
+});
+
+describe("isValidUserColorInput", () => {
+  it.each([
+    [undefined, true],
+    [null, true],
+    ["#3b82f6", true],
+    [123, false],
+    [{ r: 255 }, false],
+    [["#fff"], false],
+  ])("treats %o as valid=%s", (input, expected) => {
+    expect(isValidUserColorInput(input)).toBe(expected);
   });
 });

@@ -159,6 +159,7 @@ export function useShoppingLists() {
     direction: "up" | "down",
   ) => {
     try {
+      const previousLists = shoppingLists.value;
       const sortedLists = [...currentShoppingLists.value].sort(
         (a, b) => (a.order || 0) - (b.order || 0),
       );
@@ -204,10 +205,18 @@ export function useShoppingLists() {
         .sort((a, b) => (a.order || 0) - (b.order || 0))
         .map(list => list.id);
 
-      await $fetch("/api/shopping-lists/reorder", {
-        method: "PUT",
-        body: { listIds: newOrder },
-      });
+      shoppingLists.value = updatedLists;
+
+      try {
+        await $fetch("/api/shopping-lists/reorder", {
+          method: "PUT",
+          body: { listIds: newOrder },
+        });
+      }
+      catch (err) {
+        shoppingLists.value = previousLists;
+        throw err;
+      }
 
       await refreshNuxtData("native-shopping-lists");
     }
@@ -231,9 +240,10 @@ export function useShoppingLists() {
       if (!list?.items)
         return;
 
-      const sortedItems = [...list.items].sort(
-        (a, b) => (a.order || 0) - (b.order || 0),
-      );
+      const movingItem = list.items.find(item => item.id === itemId);
+      const sortedItems = list.items
+        .filter(item => item.checked === movingItem?.checked)
+        .sort((a, b) => (a.order || 0) - (b.order || 0));
       const currentIndex = sortedItems.findIndex(item => item.id === itemId);
 
       if (currentIndex === -1)

@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { useStorage } from "@vueuse/core";
 import { consola } from "consola";
 
 import type { MealRecipe, MealShoppingListOption } from "~/types/integrations";
 
 import { useAlertToast } from "~/composables/useAlertToast";
-import { createRequestGeneration, useMealPlans } from "~/composables/useMealPlans";
+import { createRequestGeneration, pickDefaultShoppingListId, useMealPlans } from "~/composables/useMealPlans";
 
 const props = defineProps<{
   isOpen: boolean;
@@ -21,6 +22,7 @@ const { getShoppingListOptions, addRecipeToShoppingList } = useMealPlans();
 const { showError, showSuccess } = useAlertToast();
 
 const listRequests = createRequestGeneration();
+const lastUsedListIds = useStorage<Record<string, string>>("skylite-meal-ingredients-last-list", {});
 
 const shoppingLists = ref<MealShoppingListOption[]>([]);
 const selectedListId = ref<string | undefined>(undefined);
@@ -79,9 +81,10 @@ async function loadShoppingLists() {
     if (!listRequests.isCurrent(requestId) || props.integrationId !== integrationId || props.recipe.id !== recipeId || !props.isOpen)
       return;
     shoppingLists.value = lists;
-    selectedListId.value = lists.some(list => list.id === previousSelectedId)
-      ? previousSelectedId
-      : lists[0]?.id;
+    selectedListId.value = pickDefaultShoppingListId(lists, [
+      previousSelectedId,
+      lastUsedListIds.value[integrationId],
+    ]);
     if (!lists.length)
       listError.value = "No shopping lists found";
   }
@@ -112,6 +115,7 @@ async function handleAdd() {
   isAdding.value = true;
   try {
     await addRecipeToShoppingList(props.integrationId, listId, props.recipe.id, ingredients);
+    lastUsedListIds.value = { ...lastUsedListIds.value, [props.integrationId]: listId };
     if (!props.isOpen)
       return;
     showSuccess("Ingredients added", `Added ${count} ${count === 1 ? "ingredient" : "ingredients"} to ${listName}`);

@@ -42,6 +42,15 @@ export default defineEventHandler(async (event) => {
       ? currentTodo.recurringGroupId || crypto.randomUUID()
       : null;
 
+    let completedByThisRequest = false;
+    if (body.completed && !currentTodo.completed && rrule) {
+      const claim = await prisma.todo.updateMany({
+        where: { id, completed: false },
+        data: { completed: true },
+      });
+      completedByThisRequest = claim.count > 0;
+    }
+
     const todo = await prisma.todo.update({
       where: { id },
       data: {
@@ -80,8 +89,7 @@ export default defineEventHandler(async (event) => {
     });
 
     if (
-      body.completed
-      && !currentTodo.completed
+      completedByThisRequest
       && todo.recurringGroupId
       && todo.rrule
     ) {

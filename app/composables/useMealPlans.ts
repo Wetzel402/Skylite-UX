@@ -19,6 +19,7 @@ import { getErrorMessage } from "~/types/errors";
 import {
   getIntegrationCapabilities,
   getMealSyncWindow,
+  integrationNeedsReauth,
   MEAL_ENTRY_TYPES,
 } from "~/types/integrations";
 import { MEAL_ENTRY_TYPE_OPTIONS } from "~/types/ui";
@@ -105,6 +106,17 @@ export function getMealsByDate(entries: MealPlanEntry[]): Map<string, MealPlanEn
     byDate.set(entry.date, [...(byDate.get(entry.date) ?? []), entry]);
   });
   return byDate;
+}
+
+export function pickDefaultShoppingListId(
+  lists: MealShoppingListOption[],
+  preferredIds: (string | null | undefined)[] = [],
+): string | undefined {
+  for (const id of preferredIds) {
+    if (id && lists.some(list => list.id === id))
+      return id;
+  }
+  return (lists.find(list => /grocer/i.test(list.name)) ?? lists[0])?.id;
 }
 
 export function mealDayToCalendarEvent(date: string, entries: MealPlanEntry[]): CalendarEvent {
@@ -354,8 +366,13 @@ export function useMealPlans() {
 
   function trackMealRange(range: Ref<{ start: Date; end: Date }>, enabled: () => boolean = () => true) {
     const mealIntegrationIds = computed(() => mealIntegrations.value.map(integration => integration.id));
-    watch([range, enabled, mealIntegrationIds], ([value, isEnabled]) => {
-      if (import.meta.client && isEnabled && mealIntegrationIds.value.length)
+    const servicesReady = computed(() =>
+      mealIntegrations.value
+        .filter(integration => !integrationNeedsReauth(integration))
+        .every(integration => Boolean(getService(integration.id))),
+    );
+    watch([range, enabled, mealIntegrationIds, servicesReady], ([value, isEnabled, , ready]) => {
+      if (import.meta.client && isEnabled && ready && mealIntegrationIds.value.length)
         ensureRange(value.start, value.end);
     }, { immediate: true });
 

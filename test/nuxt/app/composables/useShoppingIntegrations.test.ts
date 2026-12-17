@@ -19,6 +19,7 @@ const {
   getCachedIntegrationDataFn,
   setCachedIntegrationDataFn,
   getServiceFn,
+  triggerImmediateSyncFn,
 } = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { ref } = require("vue");
@@ -26,6 +27,7 @@ const {
   const getCachedFn = vi.fn(() => null as unknown);
   const setCachedFn = vi.fn();
   const getService = vi.fn(() => null as unknown);
+  const triggerSync = vi.fn(() => Promise.resolve());
 
   const useIntegrationsMock = () => ({
     integrations: intRef,
@@ -40,6 +42,7 @@ const {
   const useSyncManagerMock = () => ({
     getCachedIntegrationData: getCachedFn,
     setCachedIntegrationData: setCachedFn,
+    triggerImmediateSync: triggerSync,
   });
 
   return {
@@ -49,6 +52,7 @@ const {
     getCachedIntegrationDataFn: getCachedFn,
     setCachedIntegrationDataFn: setCachedFn,
     getServiceFn: getService,
+    triggerImmediateSyncFn: triggerSync,
   };
 });
 
@@ -158,6 +162,46 @@ describe("useShoppingIntegrations", () => {
       name: "Milk",
     });
     expect(addItem).toHaveBeenCalledWith("list-1", expect.objectContaining({ name: "Milk" }));
+  });
+
+  it("asks the server to re-sync after successful item changes", async () => {
+    const item = {
+      id: "item-1",
+      name: "Milk",
+      quantity: 1,
+      unit: null,
+      notes: null,
+      checked: false,
+      order: 0,
+      label: null,
+      food: null,
+    };
+    getServiceFn.mockReturnValue({
+      addItemToList: vi.fn().mockResolvedValue(item),
+      updateShoppingListItem: vi.fn().mockResolvedValue({ ...item, quantity: 2 }),
+      toggleItem: vi.fn().mockResolvedValue({ ...item, checked: true }),
+      deleteShoppingListItems: vi.fn().mockResolvedValue(undefined),
+    });
+    const { addItemToList, updateShoppingListItem, toggleItem, clearCompletedItems } = useShoppingIntegrations();
+
+    await addItemToList("int-shop-1", "list-1", { ...item, notes: null });
+    await updateShoppingListItem("int-shop-1", "item-1", { quantity: 2 });
+    await toggleItem("int-shop-1", "item-1", true);
+    await clearCompletedItems("int-shop-1", "list-1", ["item-1"]);
+
+    expect(triggerImmediateSyncFn).toHaveBeenCalledTimes(4);
+    expect(triggerImmediateSyncFn).toHaveBeenCalledWith("int-shop-1");
+  });
+
+  it("does not re-sync when an item change fails", async () => {
+    getServiceFn.mockReturnValue({
+      toggleItem: vi.fn().mockRejectedValue(new Error("boom")),
+      getShoppingLists: vi.fn().mockResolvedValue([]),
+    });
+    const { toggleItem } = useShoppingIntegrations();
+
+    await expect(toggleItem("int-shop-1", "item-1", true)).rejects.toThrow("boom");
+    expect(triggerImmediateSyncFn).not.toHaveBeenCalled();
   });
 
   it("restores only the failed operation fields onto the current cached item", () => {

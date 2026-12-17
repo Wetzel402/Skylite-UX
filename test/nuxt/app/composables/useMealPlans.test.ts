@@ -23,10 +23,10 @@ vi.mock("consola", () => ({
 
 const { integrationsRef, services, triggerImmediateSyncFn } = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { ref } = require("vue");
+  const { ref, shallowReactive } = require("vue");
   return {
     integrationsRef: ref([]),
-    services: new Map<string, unknown>(),
+    services: shallowReactive(new Map<string, unknown>()) as Map<string, unknown>,
     triggerImmediateSyncFn: vi.fn(() => Promise.resolve()),
   };
 });
@@ -64,6 +64,7 @@ import {
   mealDayToCalendarEvent,
   mealEntryDisplayNote,
   mealEntryToCalendarEvent,
+  pickDefaultShoppingListId,
   sortMealEntries,
   useMealPlans,
 } from "../../../../app/composables/useMealPlans";
@@ -128,6 +129,19 @@ function setCache(integrationId: string, entries: MealPlanEntry[]) {
 }
 
 describe("useMealPlans helpers", () => {
+  it("picks the preferred list, then a grocery list, then the first list", () => {
+    const lists = [
+      { id: "hw", name: "Hardware store run" },
+      { id: "costco", name: "Costco" },
+      { id: "groc", name: "Groceries" },
+    ];
+    expect(pickDefaultShoppingListId(lists)).toBe("groc");
+    expect(pickDefaultShoppingListId(lists, [undefined, "costco"])).toBe("costco");
+    expect(pickDefaultShoppingListId(lists, ["gone", "hw"])).toBe("hw");
+    expect(pickDefaultShoppingListId(lists.slice(0, 2))).toBe("hw");
+    expect(pickDefaultShoppingListId([])).toBeUndefined();
+  });
+
   it("maps entries to all-day calendar events on the UTC date", () => {
     const event = mealEntryToCalendarEvent(createEntry({ date: "2026-03-08" }));
     expect(event.id).toBe("meal-1:1");
@@ -717,6 +731,23 @@ describe("useMealPlans", () => {
     await nextTick();
     await vi.waitFor(() => expect(service.getMealPlans).toHaveBeenCalledWith(farFuture, farFuture));
     expect(meals.value.map(entry => entry.id)).toContain("11");
+  });
+
+  it("waits for the integration service before fetching a tracked range", async () => {
+    const future = createEntry({ id: "12", date: farFuture });
+    const service = createService({ getMealPlans: vi.fn().mockResolvedValue([future]) });
+
+    const { trackMealRange, meals, getRangeLoadError } = useMealPlans();
+    const start = appDay(farFuture);
+    trackMealRange(ref({ start, end: start }));
+    await nextTick();
+    expect(getRangeLoadError(start, start)).toBeNull();
+
+    services.set("meal-1", service);
+    await nextTick();
+    await vi.waitFor(() => expect(service.getMealPlans).toHaveBeenCalledWith(farFuture, farFuture));
+    expect(meals.value.map(entry => entry.id)).toContain("12");
+    expect(getRangeLoadError(start, start)).toBeNull();
   });
 
   it("rejects range responses that predate a meal mutation", async () => {

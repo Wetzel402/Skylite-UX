@@ -47,6 +47,12 @@ const { users, fetchUsers } = useUsers();
 
 const { isShortScreen, isWideLandscape, dialogPanelClass, dialogBarClass } = useAppLayout();
 
+const panelRef = ref<HTMLElement | null>(null);
+watch(panelRef, (panel) => {
+  if (panel && !panel.contains(document.activeElement))
+    panel.focus();
+}, { flush: "post" });
+
 const {
   getEventStartTimeForInput,
   getEventEndTimeForInput,
@@ -1507,10 +1513,13 @@ function handleDelete() {
     v-if="isOpen"
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/50"
     @click="emit('close')"
+    @keydown.esc="emit('close')"
   >
     <div
-      class="flex flex-col bg-default"
+      ref="panelRef"
+      class="flex flex-col bg-default outline-none"
       :class="panelClass"
+      tabindex="-1"
       @click.stop
     >
       <div

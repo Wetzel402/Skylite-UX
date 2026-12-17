@@ -24,6 +24,7 @@ vi.mock("ical.js", async (importOriginal) => {
 });
 
 import {
+  calculateFirstDueDate,
   calculateNextDueDate,
   expandRecurringEvents,
   getCalendarSyncWindow,
@@ -58,6 +59,53 @@ describe("getCalendarSyncWindow", () => {
     const { start, end } = getCalendarSyncWindow(new Date(2026, 10, 9, 15, 30));
     expect(start).toEqual(new Date(2025, 10, 9));
     expect(end).toEqual(new Date(2028, 10, 9));
+  });
+});
+
+describe("calculateFirstDueDate", () => {
+  beforeEach(() => {
+    setTimezoneRegistered(true);
+    setBrowserTimezone("UTC");
+  });
+
+  afterEach(() => {
+    setTimezoneRegistered(false);
+    setBrowserTimezone("");
+  });
+
+  it.each([
+    { rrule: { freq: "WEEKLY", interval: 1, byday: ["WE"] }, expected: "2025-01-15", description: "weekly on today's weekday -> today" },
+    { rrule: { freq: "WEEKLY", interval: 1, byday: ["MO", "WE", "FR"] }, expected: "2025-01-15", description: "weekly including today -> today" },
+    { rrule: { freq: "WEEKLY", interval: 1, byday: ["MO"] }, expected: "2025-01-20", description: "weekly on another weekday -> next one" },
+    { rrule: { freq: "WEEKLY", interval: 1 }, expected: "2025-01-15", description: "weekly without byday -> today" },
+    { rrule: { freq: "DAILY", interval: 1 }, expected: "2025-01-15", description: "daily -> today" },
+    { rrule: { freq: "MONTHLY", interval: 1, bymonthday: [15] }, expected: "2025-01-15", description: "monthly on today's date -> today" },
+    { rrule: { freq: "MONTHLY", interval: 1, bymonthday: [20] }, expected: "2025-01-20", description: "monthly on a later date -> that date" },
+  ] as { rrule: ICalEvent["rrule"]; expected: string; description: string }[])("$description", ({ rrule, expected }) => {
+    expect(calculateFirstDueDate(rrule, appStart("2025-01-15"))).toEqual(appEnd(expected));
+  });
+
+  it("uses the app timezone's calendar day", () => {
+    setBrowserTimezone("America/Chicago");
+    const reference = new Date("2026-12-15T05:30:00Z");
+    expect(calculateFirstDueDate({ freq: "WEEKLY", interval: 1, byday: ["MO"] }, reference))
+      .toEqual(appEnd("2026-12-14"));
+  });
+
+  it("returns null when the series already ended", () => {
+    expect(calculateFirstDueDate({ freq: "DAILY", interval: 1, until: "2025-01-10" }, appStart("2025-01-15"))).toBeNull();
+  });
+
+  it("falls back to the next occurrence when expansion fails", () => {
+    icalThrowRecurExpansion.current = true;
+    try {
+      const rrule: ICalEvent["rrule"] = { freq: "DAILY", interval: 1 };
+      expect(calculateFirstDueDate(rrule, appStart("2025-01-15")))
+        .toEqual(calculateNextDueDate(rrule, appStart("2025-01-15"), null, appStart("2025-01-15")));
+    }
+    finally {
+      icalThrowRecurExpansion.current = false;
+    }
   });
 });
 
