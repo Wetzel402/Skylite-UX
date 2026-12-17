@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
+import { consola } from "consola";
 
 import type { Integration } from "~/types/database";
 
@@ -202,6 +203,68 @@ describe("useShoppingIntegrations", () => {
 
     await expect(toggleItem("int-shop-1", "item-1", true)).rejects.toThrow("boom");
     expect(triggerImmediateSyncFn).not.toHaveBeenCalled();
+  });
+
+  it("keeps the mutation result when background sync fails", async () => {
+    const item = {
+      id: "item-1",
+      name: "Milk",
+      quantity: 1,
+      unit: null,
+      notes: null,
+      checked: false,
+      order: 0,
+      label: null,
+      food: null,
+    };
+    getServiceFn.mockReturnValue({
+      addItemToList: vi.fn().mockResolvedValue(item),
+    });
+    triggerImmediateSyncFn.mockRejectedValueOnce(new Error("sync down"));
+    const { addItemToList } = useShoppingIntegrations();
+
+    await expect(addItemToList("int-shop-1", "list-1", { ...item, notes: null })).resolves.toMatchObject({
+      id: "item-1",
+      name: "Milk",
+    });
+    expect(triggerImmediateSyncFn).toHaveBeenCalledWith("int-shop-1");
+    await vi.waitFor(() => {
+      expect(consola.warn).toHaveBeenCalledWith(
+        expect.stringContaining("Background sync failed for integration int-shop-1"),
+        expect.any(Error),
+      );
+    });
+  });
+
+  it("does not wait for background sync to settle", async () => {
+    const item = {
+      id: "item-1",
+      name: "Milk",
+      quantity: 1,
+      unit: null,
+      notes: null,
+      checked: false,
+      order: 0,
+      label: null,
+      food: null,
+    };
+    getServiceFn.mockReturnValue({
+      addItemToList: vi.fn().mockResolvedValue(item),
+    });
+    let resolveSync: (() => void) | undefined;
+    const pendingSync = new Promise<void>((resolve) => {
+      resolveSync = resolve;
+    });
+    triggerImmediateSyncFn.mockReturnValueOnce(pendingSync);
+    const { addItemToList } = useShoppingIntegrations();
+
+    await expect(addItemToList("int-shop-1", "list-1", { ...item, notes: null })).resolves.toMatchObject({
+      id: "item-1",
+      name: "Milk",
+    });
+    expect(triggerImmediateSyncFn).toHaveBeenCalledWith("int-shop-1");
+    resolveSync?.();
+    await pendingSync;
   });
 
   it("restores only the failed operation fields onto the current cached item", () => {

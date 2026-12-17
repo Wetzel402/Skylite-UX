@@ -750,6 +750,30 @@ describe("useMealPlans", () => {
     expect(getRangeLoadError(start, start)).toBeNull();
   });
 
+  it("loads ready meal integrations without waiting for failed peers", async () => {
+    integrationsRef.value = [
+      createIntegration({ id: "meal-1" }),
+      createIntegration({ id: "meal-2", name: "Tandoor", service: "tandoor" }),
+    ];
+    const readyEntry = createEntry({ id: "21", date: farFuture, integrationId: "meal-1" });
+    const peerEntry = createEntry({ id: "22", date: farFuture, integrationId: "meal-2" });
+    const readyService = createService({ getMealPlans: vi.fn().mockResolvedValue([readyEntry]) });
+    const peerService = createService({ getMealPlans: vi.fn().mockResolvedValue([peerEntry]) });
+    services.set("meal-1", readyService);
+
+    const { trackMealRange, meals } = useMealPlans();
+    const start = appDay(farFuture);
+    trackMealRange(ref({ start, end: start }));
+    await vi.waitFor(() => expect(readyService.getMealPlans).toHaveBeenCalledWith(farFuture, farFuture));
+    expect(peerService.getMealPlans).not.toHaveBeenCalled();
+    expect(meals.value.map(entry => entry.id)).toEqual(["21"]);
+
+    services.set("meal-2", peerService);
+    await nextTick();
+    await vi.waitFor(() => expect(peerService.getMealPlans).toHaveBeenCalledWith(farFuture, farFuture));
+    expect(meals.value.map(entry => entry.id).sort()).toEqual(["21", "22"]);
+  });
+
   it("rejects range responses that predate a meal mutation", async () => {
     const stale = createEntry({ id: "9", date: farFuture, title: "Stale" });
     const kept = createEntry({ id: "10", date: farFuture, title: "Kept", entryType: "lunch" });

@@ -108,14 +108,15 @@ function handleOpenChange(open: boolean) {
 async function handleAdd() {
   const listId = selectedListId.value;
   const ingredients = selectedIngredients.value;
+  const integrationId = props.integrationId;
   if (!listId || !ingredients.length || isAdding.value)
     return;
   const listName = shoppingLists.value.find(list => list.id === listId)?.name ?? "shopping list";
   const count = ingredients.length;
   isAdding.value = true;
   try {
-    await addRecipeToShoppingList(props.integrationId, listId, props.recipe.id, ingredients);
-    lastUsedListIds.value = { ...lastUsedListIds.value, [props.integrationId]: listId };
+    await addRecipeToShoppingList(integrationId, listId, props.recipe.id, ingredients);
+    lastUsedListIds.value = { ...lastUsedListIds.value, [integrationId]: listId };
     if (!props.isOpen)
       return;
     showSuccess("Ingredients added", `Added ${count} ${count === 1 ? "ingredient" : "ingredients"} to ${listName}`);

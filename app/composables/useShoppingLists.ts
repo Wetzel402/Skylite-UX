@@ -159,7 +159,6 @@ export function useShoppingLists() {
     direction: "up" | "down",
   ) => {
     try {
-      const previousLists = shoppingLists.value;
       const sortedLists = [...currentShoppingLists.value].sort(
         (a, b) => (a.order || 0) - (b.order || 0),
       );
@@ -201,7 +200,7 @@ export function useShoppingLists() {
         return list;
       });
 
-      const newOrder = updatedLists
+      const newOrder = [...updatedLists]
         .sort((a, b) => (a.order || 0) - (b.order || 0))
         .map(list => list.id);
 
@@ -214,7 +213,13 @@ export function useShoppingLists() {
         });
       }
       catch (err) {
-        shoppingLists.value = previousLists;
+        shoppingLists.value = shoppingLists.value.map((list) => {
+          if (list.id === currentList.id)
+            return { ...list, order: currentOrder };
+          if (list.id === targetList.id)
+            return { ...list, order: targetOrder };
+          return list;
+        });
         throw err;
       }
 

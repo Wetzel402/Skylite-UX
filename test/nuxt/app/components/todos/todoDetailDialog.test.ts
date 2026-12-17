@@ -159,6 +159,39 @@ describe("TodoItemDialog", () => {
     expect(wrapper.emitted("close")).toBeTruthy();
   });
 
+  it("dismisses delete confirmation on Escape then closes on the next Escape", async () => {
+    const wrapper = await mountDialog({
+      isOpen: true,
+      todo: baseTodo({ recurringGroupId: "group-1" }),
+      todoColumns: [{ id: "column-1", name: "Inbox" }],
+    });
+
+    const deleteButton = wrapper.findAll("button").find(button => button.text() === "Delete");
+    expect(deleteButton).toBeTruthy();
+    await deleteButton!.trigger("click");
+    await nextTick();
+
+    expect(wrapper.text()).toContain("Delete Recurring Todo");
+    expect(wrapper.emitted("close")).toBeUndefined();
+
+    const confirmOverlay = wrapper.findAll(".fixed.inset-0")
+      .find(el => el.text().includes("Delete Recurring Todo"));
+    expect(confirmOverlay).toBeTruthy();
+    const confirmCancel = confirmOverlay!.findAll("button").find(button => button.text() === "Cancel");
+    expect(confirmCancel).toBeTruthy();
+    (confirmCancel!.element as HTMLElement).focus();
+
+    const overlay = wrapper.find(".fixed.inset-0");
+    await overlay.trigger("keydown", { key: "Escape" });
+    await nextTick();
+
+    expect(wrapper.text()).not.toContain("Delete Recurring Todo");
+    expect(wrapper.emitted("close")).toBeUndefined();
+
+    await overlay.trigger("keydown", { key: "Escape" });
+    expect(wrapper.emitted("close")).toHaveLength(1);
+  });
+
   it("moves focus into the dialog when it opens", async () => {
     const wrapper = await mountDialog({ isOpen: true, todo: null, todoColumns: [] });
     const panel = wrapper.find("[tabindex=\"-1\"]").element as HTMLElement;

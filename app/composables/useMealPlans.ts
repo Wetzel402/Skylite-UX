@@ -365,14 +365,13 @@ export function useMealPlans() {
   }
 
   function trackMealRange(range: Ref<{ start: Date; end: Date }>, enabled: () => boolean = () => true) {
-    const mealIntegrationIds = computed(() => mealIntegrations.value.map(integration => integration.id));
-    const servicesReady = computed(() =>
+    const readyMealIntegrationIds = computed(() =>
       mealIntegrations.value
-        .filter(integration => !integrationNeedsReauth(integration))
-        .every(integration => Boolean(getService(integration.id))),
+        .filter(integration => !integrationNeedsReauth(integration) && Boolean(getService(integration.id)))
+        .map(integration => integration.id),
     );
-    watch([range, enabled, mealIntegrationIds, servicesReady], ([value, isEnabled, , ready]) => {
-      if (import.meta.client && isEnabled && ready && mealIntegrationIds.value.length)
+    watch([range, enabled, readyMealIntegrationIds], ([value, isEnabled, readyIds]) => {
+      if (import.meta.client && isEnabled && readyIds.length)
         ensureRange(value.start, value.end);
     }, { immediate: true });
 
@@ -443,6 +442,8 @@ export function useMealPlans() {
     let hadFailure = false;
     const retryRanges: { start: string; end: string }[] = [];
     await Promise.all(mealIntegrations.value.map(async (integration) => {
+      if (!getService(integration.id))
+        return;
       const rangeKey = `${integration.id}:${startDate}:${endDate}`;
       const coveredDates = enumerateAppDateKeys(startDate, endDate);
       const existingRequestId = fetchedRanges.value[rangeKey];

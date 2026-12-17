@@ -209,8 +209,51 @@ describe("useShoppingLists", () => {
 
       await expect(reorderShoppingList("list-b", "up")).rejects.toThrow();
 
-      expect(shoppingLists.value.map(list => list.id)).toEqual(["list-a", "list-b", "list-c"]);
-      expect(shoppingLists.value.map(list => list.order)).toEqual([0, 1, 2]);
+      expect(
+        [...shoppingLists.value].sort((a, b) => a.order - b.order).map(list => list.id),
+      ).toEqual(["list-a", "list-b", "list-c"]);
+      expect(shoppingLists.value.find(list => list.id === "list-a")?.order).toBe(0);
+      expect(shoppingLists.value.find(list => list.id === "list-b")?.order).toBe(1);
+      expect(shoppingLists.value.find(list => list.id === "list-c")?.order).toBe(2);
+      expect(error.value).toBe("Failed to reorder shopping list");
+    });
+
+    it("preserves concurrent list updates when reorder rollback restores only order", async () => {
+      listsDataRef.value = threeLists();
+      const concurrentItem = {
+        id: "item-new",
+        name: "Milk",
+        checked: false,
+        order: 0,
+        notes: null,
+        quantity: 1,
+        unit: null,
+        label: null,
+        food: null,
+        shoppingListId: "list-a",
+        createdAt: testDate,
+        updatedAt: testDate,
+      };
+      cleanups.push(registerEndpoint("/api/shopping-lists/reorder", {
+        method: "PUT",
+        handler: async (event) => {
+          reorderBodies.push(await readBody(event));
+          listsDataRef.value = listsDataRef.value.map((list: ShoppingListWithOrder) =>
+            list.id === "list-a"
+              ? { ...list, items: [concurrentItem], _count: { items: 1 } }
+              : list,
+          );
+          setResponseStatus(event, 500);
+          return { message: "nope" };
+        },
+      }));
+      const { reorderShoppingList, shoppingLists, error } = useShoppingLists();
+
+      await expect(reorderShoppingList("list-b", "up")).rejects.toThrow();
+
+      expect(shoppingLists.value.find(list => list.id === "list-a")?.order).toBe(0);
+      expect(shoppingLists.value.find(list => list.id === "list-b")?.order).toBe(1);
+      expect(shoppingLists.value.find(list => list.id === "list-a")?.items).toEqual([concurrentItem]);
       expect(error.value).toBe("Failed to reorder shopping list");
     });
   });

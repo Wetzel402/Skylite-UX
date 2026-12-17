@@ -30,6 +30,9 @@ describe("pUT /api/todos/[id]", () => {
 
   beforeEach(() => {
     prisma.todo.updateMany.mockResolvedValue({ count: 1 });
+    prisma.$transaction.mockImplementation(async (callback) => {
+      return await callback(prisma as unknown as Parameters<Parameters<typeof prisma.$transaction>[0]>[0]);
+    });
   });
 
   const createBaseTodo = (overrides = {}) => ({

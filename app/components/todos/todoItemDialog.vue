@@ -171,10 +171,30 @@ const priorityOptions = [
 ];
 
 const showDeleteConfirm = ref(false);
+const deleteButtonRef = useTemplateRef("deleteButtonRef");
+
+function cancelDeleteConfirm() {
+  if (!showDeleteConfirm.value)
+    return;
+  showDeleteConfirm.value = false;
+  nextTick(() => {
+    if (!props.isOpen)
+      return;
+    const deleteEl = deleteButtonRef.value
+      && typeof deleteButtonRef.value === "object"
+      && "$el" in deleteButtonRef.value
+      ? deleteButtonRef.value.$el
+      : null;
+    if (deleteEl instanceof HTMLElement)
+      deleteEl.focus();
+    else
+      panelRef.value?.focus();
+  });
+}
 
 function handleEscape() {
   if (showDeleteConfirm.value) {
-    showDeleteConfirm.value = false;
+    cancelDeleteConfirm();
     return;
   }
   emit("close");
@@ -482,6 +502,7 @@ function confirmDeleteAndStop() {
       >
         <UButton
           v-if="todo?.id"
+          ref="deleteButtonRef"
           color="error"
           variant="ghost"
           icon="i-lucide-trash"
@@ -508,7 +529,7 @@ function confirmDeleteAndStop() {
     <div
       v-if="showDeleteConfirm"
       class="fixed inset-0 z-[110] flex items-center justify-center bg-black/50"
-      @click="showDeleteConfirm = false"
+      @click="cancelDeleteConfirm"
     >
       <div
         class="w-[min(400px,calc(100vw-2rem))] bg-default rounded-lg border border-default shadow-lg"
@@ -556,7 +577,7 @@ function confirmDeleteAndStop() {
           <UButton
             color="neutral"
             variant="ghost"
-            @click="showDeleteConfirm = false"
+            @click="cancelDeleteConfirm"
           >
             Cancel
           </UButton>
