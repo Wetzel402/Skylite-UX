@@ -144,7 +144,7 @@ const integrationListsWithSource = computed(() => {
 
 const allShoppingLists = computed(() => {
   return [
-    ...nativeListsWithSource.value,
+    ...[...nativeListsWithSource.value].sort((a, b) => (a.order || 0) - (b.order || 0)),
     ...integrationListsWithSource.value,
   ] as ShoppingList[];
 });
@@ -152,10 +152,10 @@ const allShoppingLists = computed(() => {
 const isLoading = computed(() => nativeLoading.value);
 
 const transformedShoppingLists = computed(() => {
-  return allShoppingLists.value.map(list => ({
+  return allShoppingLists.value.map((list, index) => ({
     id: list.id,
     name: list.name,
-    order: list.order || 0,
+    order: index,
     createdAt: parseStableDate(list.createdAt),
     updatedAt: parseStableDate(list.updatedAt),
     items: list.items,
@@ -657,22 +657,27 @@ async function handleReorderItem(itemId: string, direction: "up" | "down") {
 
           if (itemIndex !== -1) {
             const newItems = [...items];
-            if (direction === "up" && itemIndex > 0) {
-              [newItems[itemIndex], newItems[itemIndex - 1]] = [
-                newItems[itemIndex - 1],
-                newItems[itemIndex],
-              ];
-            }
-            else if (
-              direction === "down"
-              && itemIndex < newItems.length - 1
+            const checked = items[itemIndex].checked;
+            const step = direction === "up" ? -1 : 1;
+            let targetIndex = itemIndex + step;
+            while (
+              targetIndex >= 0
+              && targetIndex < newItems.length
+              && newItems[targetIndex].checked !== checked
             ) {
-              [newItems[itemIndex], newItems[itemIndex + 1]] = [
-                newItems[itemIndex + 1],
+              targetIndex += step;
+            }
+            if (targetIndex >= 0 && targetIndex < newItems.length) {
+              [newItems[itemIndex], newItems[targetIndex]] = [
+                newItems[targetIndex],
                 newItems[itemIndex],
               ];
+              cachedLists.value = cachedLists.value.map((cachedList, index) =>
+                index === listIndex
+                  ? { ...cachedList, items: newItems }
+                  : cachedList,
+              );
             }
-            list.items = newItems;
           }
         }
       }
@@ -720,50 +725,7 @@ async function handleReorderList(listId: string, direction: "up" | "down") {
       );
     }
     else {
-      const { data: cachedLists } = useNuxtData("native-shopping-lists");
-      const previousLists = cachedLists.value ? [...cachedLists.value] : [];
-
-      if (cachedLists.value && Array.isArray(cachedLists.value)) {
-        const lists = [...cachedLists.value].sort(
-          (a, b) => (a.order || 0) - (b.order || 0),
-        );
-        const listIndex = lists.findIndex((l: ShoppingList) => l.id === listId);
-
-        if (listIndex !== -1) {
-          if (direction === "up" && listIndex > 0) {
-            [lists[listIndex], lists[listIndex - 1]] = [
-              lists[listIndex - 1],
-              lists[listIndex],
-            ];
-            lists[listIndex].order = listIndex;
-            lists[listIndex - 1].order = listIndex - 1;
-          }
-          else if (direction === "down" && listIndex < lists.length - 1) {
-            [lists[listIndex], lists[listIndex + 1]] = [
-              lists[listIndex + 1],
-              lists[listIndex],
-            ];
-            lists[listIndex].order = listIndex;
-            lists[listIndex + 1].order = listIndex + 1;
-          }
-
-          cachedLists.value.splice(0, cachedLists.value.length, ...lists);
-        }
-      }
-
-      try {
-        await reorderShoppingList(listId, direction);
-      }
-      catch (error) {
-        if (cachedLists.value && previousLists.length > 0) {
-          cachedLists.value.splice(
-            0,
-            cachedLists.value.length,
-            ...previousLists,
-          );
-        }
-        throw error;
-      }
+      await reorderShoppingList(listId, direction);
     }
   }
   catch (error) {

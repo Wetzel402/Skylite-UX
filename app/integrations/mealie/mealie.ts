@@ -608,7 +608,7 @@ class MealieService implements IntegrationService {
         const originalData = await this.serverService.getShoppingListItem(effectiveId);
 
         const mealieUpdates: Record<string, unknown> = {};
-        const isFood = Boolean(originalData.isFood);
+        const isFood = isMealieFoodItem(originalData);
         const existingExtras = originalData.extras && typeof originalData.extras === "object"
           ? { ...originalData.extras }
           : {};
@@ -627,8 +627,15 @@ class MealieService implements IntegrationService {
           }
 
           if (updates.food !== undefined) {
-            mealieUpdates.foodId = await this.resolveFoodId(updates.food ?? "", originalData);
-            mealieUpdates.food = null;
+            const trimmedFood = (updates.food ?? "").trim();
+            if (trimmedFood) {
+              mealieUpdates.foodId = await this.resolveFoodId(trimmedFood, originalData);
+              mealieUpdates.food = null;
+            }
+            else if (!originalData.foodId && !originalData.food) {
+              mealieUpdates.foodId = null;
+              mealieUpdates.food = null;
+            }
           }
         }
         else {
@@ -762,29 +769,27 @@ export function createMealieService(
   return new MealieService(integrationId, apiKey, baseUrl, types);
 }
 
+export function isMealieFoodItem(
+  item: { isFood?: boolean | null; foodId?: string | null; food?: unknown } | null | undefined,
+): boolean {
+  if (!item)
+    return false;
+  if (item.isFood !== null && item.isFood !== undefined)
+    return Boolean(item.isFood);
+  return Boolean(item.foodId || item.food);
+}
+
 export function getMealieFieldsForItem(
-  item: { integrationData?: { isFood?: boolean } } | null | undefined,
+  item: { integrationData?: { isFood?: boolean | null; foodId?: string | null; food?: unknown } } | null | undefined,
   allFields: { key: string }[],
 ): { key: string }[] {
-  if (
-    !item
-    || !item.integrationData
-    || item.integrationData.isFood === null
-    || item.integrationData.isFood === undefined
-  ) {
-    return allFields.filter(field =>
-      ["notes", "quantity"].includes(field.key),
-    );
-  }
-
-  if (item.integrationData.isFood) {
+  if (isMealieFoodItem(item?.integrationData)) {
     return allFields.filter(field =>
       ["notes", "quantity", "unit", "food"].includes(field.key),
     );
   }
-  else {
-    return allFields.filter(field =>
-      ["notes", "quantity"].includes(field.key),
-    );
-  }
+
+  return allFields.filter(field =>
+    ["notes", "quantity"].includes(field.key),
+  );
 }

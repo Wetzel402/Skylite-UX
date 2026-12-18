@@ -19,6 +19,7 @@ import { getErrorMessage } from "~/types/errors";
 import {
   getIntegrationCapabilities,
   getMealSyncWindow,
+  integrationNeedsReauth,
   MEAL_ENTRY_TYPES,
 } from "~/types/integrations";
 import { MEAL_ENTRY_TYPE_OPTIONS } from "~/types/ui";
@@ -105,6 +106,17 @@ export function getMealsByDate(entries: MealPlanEntry[]): Map<string, MealPlanEn
     byDate.set(entry.date, [...(byDate.get(entry.date) ?? []), entry]);
   });
   return byDate;
+}
+
+export function pickDefaultShoppingListId(
+  lists: MealShoppingListOption[],
+  preferredIds: (string | null | undefined)[] = [],
+): string | undefined {
+  for (const id of preferredIds) {
+    if (id && lists.some(list => list.id === id))
+      return id;
+  }
+  return (lists.find(list => /grocer/i.test(list.name)) ?? lists[0])?.id;
 }
 
 export function mealDayToCalendarEvent(date: string, entries: MealPlanEntry[]): CalendarEvent {
@@ -353,9 +365,13 @@ export function useMealPlans() {
   }
 
   function trackMealRange(range: Ref<{ start: Date; end: Date }>, enabled: () => boolean = () => true) {
-    const mealIntegrationIds = computed(() => mealIntegrations.value.map(integration => integration.id));
-    watch([range, enabled, mealIntegrationIds], ([value, isEnabled]) => {
-      if (import.meta.client && isEnabled && mealIntegrationIds.value.length)
+    const readyMealIntegrationIds = computed(() =>
+      mealIntegrations.value
+        .filter(integration => !integrationNeedsReauth(integration) && Boolean(getService(integration.id)))
+        .map(integration => integration.id),
+    );
+    watch([range, enabled, readyMealIntegrationIds], ([value, isEnabled, readyIds]) => {
+      if (import.meta.client && isEnabled && readyIds.length)
         ensureRange(value.start, value.end);
     }, { immediate: true });
 
@@ -426,6 +442,8 @@ export function useMealPlans() {
     let hadFailure = false;
     const retryRanges: { start: string; end: string }[] = [];
     await Promise.all(mealIntegrations.value.map(async (integration) => {
+      if (!getService(integration.id))
+        return;
       const rangeKey = `${integration.id}:${startDate}:${endDate}`;
       const coveredDates = enumerateAppDateKeys(startDate, endDate);
       const existingRequestId = fetchedRanges.value[rangeKey];

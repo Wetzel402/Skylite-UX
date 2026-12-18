@@ -38,7 +38,7 @@ if (icalWithDesign.design) {
   icalWithDesign.design.strict = false;
 }
 
-export const integrationServices = new Map<string, IntegrationService>();
+export const integrationServices = shallowReactive(new Map<string, IntegrationService>());
 
 async function startClientIntegrationServices(integrations: Integration[]) {
   const enabledIntegrations = integrations.filter(integration => integration.enabled);

@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { useStorage } from "@vueuse/core";
 import { consola } from "consola";
 
 import type { MealRecipe, MealShoppingListOption } from "~/types/integrations";
 
 import { useAlertToast } from "~/composables/useAlertToast";
-import { createRequestGeneration, useMealPlans } from "~/composables/useMealPlans";
+import { createRequestGeneration, pickDefaultShoppingListId, useMealPlans } from "~/composables/useMealPlans";
 
 const props = defineProps<{
   isOpen: boolean;
@@ -21,13 +22,20 @@ const { getShoppingListOptions, addRecipeToShoppingList } = useMealPlans();
 const { showError, showSuccess } = useAlertToast();
 
 const listRequests = createRequestGeneration();
+const lastUsedListIds = useStorage<Record<string, string>>("skylite-meal-ingredients-last-list", {}, undefined, { flush: "sync" });
 
 const shoppingLists = ref<MealShoppingListOption[]>([]);
 const selectedListId = ref<string | undefined>(undefined);
+const selectedListIntegrationId = ref<string | undefined>(undefined);
 const selectedIngredientIds = ref<string[]>([]);
 const isLoadingLists = ref(false);
 const isAdding = ref(false);
 const listError = ref<string | null>(null);
+
+watch(selectedListId, (listId) => {
+  if (listId)
+    selectedListIntegrationId.value = props.integrationId;
+});
 
 const panelClass = computed(() => dialogPanelClass("w-[min(480px,calc(100vw-1rem))]"));
 const isFullscreen = computed(() => panelClass.value === fullscreenDialogClass);
@@ -70,6 +78,7 @@ async function loadShoppingLists() {
   const integrationId = props.integrationId;
   const recipeId = props.recipe.id;
   const previousSelectedId = selectedListId.value;
+  const previousSelectedIntegrationId = selectedListIntegrationId.value;
   isLoadingLists.value = true;
   listError.value = null;
   shoppingLists.value = [];
@@ -79,9 +88,11 @@ async function loadShoppingLists() {
     if (!listRequests.isCurrent(requestId) || props.integrationId !== integrationId || props.recipe.id !== recipeId || !props.isOpen)
       return;
     shoppingLists.value = lists;
-    selectedListId.value = lists.some(list => list.id === previousSelectedId)
-      ? previousSelectedId
-      : lists[0]?.id;
+    selectedListId.value = pickDefaultShoppingListId(lists, [
+      previousSelectedIntegrationId === integrationId ? previousSelectedId : undefined,
+      lastUsedListIds.value[integrationId],
+    ]);
+    selectedListIntegrationId.value = integrationId;
     if (!lists.length)
       listError.value = "No shopping lists found";
   }
@@ -105,13 +116,18 @@ function handleOpenChange(open: boolean) {
 async function handleAdd() {
   const listId = selectedListId.value;
   const ingredients = selectedIngredients.value;
+  const integrationId = props.integrationId;
   if (!listId || !ingredients.length || isAdding.value)
     return;
   const listName = shoppingLists.value.find(list => list.id === listId)?.name ?? "shopping list";
   const count = ingredients.length;
   isAdding.value = true;
   try {
-    await addRecipeToShoppingList(props.integrationId, listId, props.recipe.id, ingredients);
+    await addRecipeToShoppingList(integrationId, listId, props.recipe.id, ingredients);
+    const nextLastUsedListIds = { ...lastUsedListIds.value, [integrationId]: listId };
+    lastUsedListIds.value = nextLastUsedListIds;
+    if (import.meta.client)
+      localStorage.setItem("skylite-meal-ingredients-last-list", JSON.stringify(nextLastUsedListIds));
     if (!props.isOpen)
       return;
     showSuccess("Ingredients added", `Added ${count} ${count === 1 ? "ingredient" : "ingredients"} to ${listName}`);

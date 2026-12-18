@@ -6,6 +6,7 @@ import type { ShoppingListWithIntegration } from "~/types/ui";
 import type { ShoppingListItem } from "~/types/database";
 
 import GlobalList from "../../../../../app/components/global/globalList.vue";
+import GlobalListItem from "../../../../../app/components/global/globalListItem.vue";
 
 const layout = vi.hoisted(() => ({ portrait: false, phone: false, short: false }));
 
@@ -413,5 +414,48 @@ describe("GlobalList", () => {
       expect(wrapper.find("[aria-label=\"Add item to Groceries\"]").exists()).toBe(false);
       expect(wrapper.text()).toContain("Add Item");
     });
+  });
+});
+
+function shoppingItem(overrides: Partial<ShoppingListItem> = {}): ShoppingListItem {
+  return {
+    id: "i1",
+    name: "Flour",
+    checked: false,
+    order: 0,
+    notes: null,
+    quantity: 1,
+    unit: null,
+    label: null,
+    food: null,
+    ...overrides,
+  };
+}
+
+async function quantityText(overrides: Partial<ShoppingListItem>) {
+  const wrapper = await mountSuspended(GlobalListItem, {
+    props: { item: shoppingItem(overrides), index: 0, totalItems: 1, showQuantity: true },
+  });
+  return wrapper.find("span.text-xs.text-muted").exists()
+    ? wrapper.find("span.text-xs.text-muted").text().replace(/\s+/g, " ").trim()
+    : null;
+}
+
+describe("GlobalListItem quantity", () => {
+  it.each([
+    [{ quantity: 0.333, unit: "cup" }, "0.333 cup"],
+    [{ quantity: 0.25, unit: "ml" }, "0.25 ml"],
+    [{ quantity: 0.5, unit: null }, "0.5"],
+    [{ quantity: 1, unit: "gallon" }, "1 gallon"],
+    [{ quantity: 2.5, unit: "lb" }, "2.5 lb"],
+    [{ quantity: 3, unit: null }, "3"],
+    [{ quantity: 1 / 3, unit: "cup" }, "0.333 cup"],
+    [{ quantity: 1, unit: null }, ""],
+  ])("renders %o as %s", async (overrides, expected) => {
+    expect(await quantityText(overrides)).toBe(expected);
+  });
+
+  it("hides the quantity entirely when it is 0", async () => {
+    expect(await quantityText({ quantity: 0, unit: "cup" })).toBeNull();
   });
 });

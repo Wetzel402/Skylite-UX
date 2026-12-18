@@ -165,6 +165,16 @@ describe("pUT /api/users/[id]", () => {
   });
 
   describe("error handling", () => {
+    it("rejects a non-string color with 400", async () => {
+      const event = createMockH3Event({
+        params: { id: "user-1" },
+        body: { ...createBaseUpdateBody(), color: { r: 255 } },
+      });
+
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
     it("throws 400 when id is missing", async () => {
       const event = createMockH3Event({
         params: {},

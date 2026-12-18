@@ -8,6 +8,8 @@ import type {
   UpdateShoppingListItemInput,
 } from "~/types/database";
 
+let reorderGeneration = 0;
+
 export function useShoppingLists() {
   const loading = ref(false);
   const error = ref<string | null>(null);
@@ -158,6 +160,7 @@ export function useShoppingLists() {
     listId: string,
     direction: "up" | "down",
   ) => {
+    const generation = ++reorderGeneration;
     try {
       const sortedLists = [...currentShoppingLists.value].sort(
         (a, b) => (a.order || 0) - (b.order || 0),
@@ -190,24 +193,40 @@ export function useShoppingLists() {
       const currentOrder = currentList.order || 0;
       const targetOrder = targetList.order || 0;
 
+      const reorderedLists = [...sortedLists];
+      reorderedLists[currentIndex] = targetList;
+      reorderedLists[targetIndex] = currentList;
+
+      const orderById = new Map(reorderedLists.map((list, index) => [list.id, index]));
       const updatedLists = currentShoppingLists.value.map((list) => {
-        if (list.id === currentList.id) {
-          return { ...list, order: targetOrder };
-        }
-        if (list.id === targetList.id) {
-          return { ...list, order: currentOrder };
-        }
-        return list;
+        const nextOrder = orderById.get(list.id);
+        if (nextOrder === undefined)
+          return list;
+        return { ...list, order: nextOrder };
       });
 
-      const newOrder = updatedLists
-        .sort((a, b) => (a.order || 0) - (b.order || 0))
-        .map(list => list.id);
+      const newOrder = reorderedLists.map(list => list.id);
 
-      await $fetch("/api/shopping-lists/reorder", {
-        method: "PUT",
-        body: { listIds: newOrder },
-      });
+      shoppingLists.value = updatedLists;
+
+      try {
+        await $fetch("/api/shopping-lists/reorder", {
+          method: "PUT",
+          body: { listIds: newOrder },
+        });
+      }
+      catch (err) {
+        if (generation === reorderGeneration) {
+          shoppingLists.value = shoppingLists.value.map((list) => {
+            if (list.id === currentList.id)
+              return { ...list, order: currentOrder };
+            if (list.id === targetList.id)
+              return { ...list, order: targetOrder };
+            return list;
+          });
+        }
+        throw err;
+      }
 
       await refreshNuxtData("native-shopping-lists");
     }
@@ -231,9 +250,10 @@ export function useShoppingLists() {
       if (!list?.items)
         return;
 
-      const sortedItems = [...list.items].sort(
-        (a, b) => (a.order || 0) - (b.order || 0),
-      );
+      const movingItem = list.items.find(item => item.id === itemId);
+      const sortedItems = list.items
+        .filter(item => item.checked === movingItem?.checked)
+        .sort((a, b) => (a.order || 0) - (b.order || 0));
       const currentIndex = sortedItems.findIndex(item => item.id === itemId);
 
       if (currentIndex === -1)

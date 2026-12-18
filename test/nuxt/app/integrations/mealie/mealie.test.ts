@@ -44,7 +44,7 @@ vi.mock("../../../../../server/integrations/mealie", () => ({
   },
 }));
 
-import { createMealieService } from "~/integrations/mealie/mealie";
+import { createMealieService, isMealieFoodItem } from "~/integrations/mealie/mealie";
 
 function mealieItem(overrides: Partial<MealieShoppingListItem> = {}): MealieShoppingListItem {
   return {
@@ -277,6 +277,78 @@ describe("Mealie shopping item mutations", () => {
     expect(toggled.id).toBe("item-a");
     expect(getShoppingListItem.mock.calls.map(call => call[0])).toEqual(["item-a", "item-a"]);
     expect(updateShoppingListItemById.mock.calls.map(call => call[0])).toEqual(["item-a", "item-a"]);
+  });
+});
+
+describe("Mealie v3 food items (isFood: null)", () => {
+  beforeEach(() => {
+    getShoppingListItem.mockReset();
+    updateShoppingListItemById.mockReset();
+  });
+
+  it("treats an item linked to a food as a food item when isFood is null", () => {
+    expect(isMealieFoodItem(mealieItem({ isFood: null as unknown as boolean, foodId: "food-1" }))).toBe(true);
+    expect(isMealieFoodItem(mealieItem({ isFood: null as unknown as boolean }))).toBe(false);
+    expect(isMealieFoodItem(mealieItem({ isFood: false, foodId: "food-1" }))).toBe(false);
+    expect(isMealieFoodItem(null)).toBe(false);
+  });
+
+  it("keeps the food and writes the edited note instead of the item name", async () => {
+    const food = {
+      id: "food-1",
+      name: "milk",
+      pluralName: null,
+      description: "",
+      extras: {},
+      labelId: null,
+      aliases: [],
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    } as unknown as MealieShoppingListItem["food"];
+    const original = mealieItem({
+      note: "",
+      isFood: null as unknown as boolean,
+      disableAmount: null as unknown as boolean,
+      foodId: "food-1",
+      food,
+      quantity: 1,
+    });
+    getShoppingListItem.mockResolvedValueOnce(original);
+    updateShoppingListItemById.mockResolvedValueOnce({
+      createdItems: [],
+      updatedItems: [{ ...original, quantity: 2 }],
+      deletedItems: [],
+    });
+
+    const service = createMealieService("int-1", "key", "http://mealie", ["shopping"]);
+    await service.updateShoppingListItem("item-a", { name: "Unknown", notes: "", quantity: 2 });
+
+    const payload = updateShoppingListItemById.mock.calls[0]![1];
+    expect(payload).toMatchObject({ quantity: 2, note: "", foodId: "food-1" });
+    expect(payload.note).not.toBe("Unknown");
+  });
+
+  it("keeps foodId when quantity save sends empty food for a foodId-only item", async () => {
+    const original = mealieItem({
+      note: "",
+      isFood: true,
+      foodId: "food-1",
+      food: null,
+      quantity: 1,
+    });
+    getShoppingListItem.mockResolvedValueOnce(original);
+    updateShoppingListItemById.mockResolvedValueOnce({
+      createdItems: [],
+      updatedItems: [{ ...original, quantity: 2 }],
+      deletedItems: [],
+    });
+
+    const service = createMealieService("int-1", "key", "http://mealie", ["shopping"]);
+    await service.updateShoppingListItem("item-a", { quantity: 2, food: "" });
+
+    const payload = updateShoppingListItemById.mock.calls[0]![1];
+    expect(payload.foodId).toBe("food-1");
+    expect(payload.quantity).toBe(2);
   });
 });
 

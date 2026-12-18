@@ -1,8 +1,10 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
 
 import type { CalendarEvent } from "~/types/calendar";
 
+import CalendarEventDialog from "../../../../../app/components/calendar/calendarEventDialog.vue";
 import CalendarEventItem from "../../../../../app/components/calendar/calendarEventItem.vue";
 import {
   getBrowserTimezone,
@@ -101,5 +103,36 @@ describe("calendarEventItem labels use the app time zone", () => {
       });
       expect(activeViewText(wrapper, view)).toContain("All day");
     }
+  });
+});
+
+describe("CalendarEventDialog", () => {
+  const mounted: Awaited<ReturnType<typeof mountSuspended>>[] = [];
+
+  async function mountDialog(props: {
+    event: CalendarEvent | null;
+    isOpen: boolean;
+  }) {
+    const wrapper = await mountSuspended(CalendarEventDialog, { props, attachTo: document.body });
+    mounted.push(wrapper);
+    await nextTick();
+    await nextTick();
+    return wrapper;
+  }
+
+  afterEach(() => {
+    mounted.splice(0).forEach(wrapper => wrapper.unmount());
+  });
+
+  it("closes on Escape", async () => {
+    const wrapper = await mountDialog({ isOpen: true, event: null });
+    await wrapper.find(".fixed.inset-0").trigger("keydown", { key: "Escape" });
+    expect(wrapper.emitted("close")).toBeTruthy();
+  });
+
+  it("moves focus into the dialog when it opens", async () => {
+    const wrapper = await mountDialog({ isOpen: true, event: null });
+    const panel = wrapper.find("[tabindex=\"-1\"]").element as HTMLElement;
+    expect(panel.contains(document.activeElement)).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import prisma from "~/lib/prisma";
 
-import { normalizeUserColor } from "../../utils/normalizeUserColor";
+import { isValidUserColorInput, normalizeUserColor } from "../../utils/normalizeUserColor";
 
 export default defineEventHandler(async (event) => {
   const id = event.context.params?.id;
@@ -8,6 +8,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: "User ID is required" });
   }
   const body = await readBody(event);
+  if (!isValidUserColorInput(body.color)) {
+    throw createError({ statusCode: 400, message: "User color must be a string" });
+  }
 
   try {
     const [updatedUser] = await prisma.$transaction([

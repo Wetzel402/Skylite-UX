@@ -38,6 +38,8 @@ import { TandoorService as ServerTandoorService } from "../../../server/integrat
 
 const DEFAULT_SHOPPING_LIST: MealShoppingListOption = { id: "default", name: "Shopping List" };
 
+const MEAL_PLAN_MAX_SPAN_DAYS = 31;
+
 const MEAL_SLOT_TIMES: Record<MealEntryType, string> = {
   breakfast: "08:00",
   lunch: "12:00",
@@ -286,7 +288,10 @@ class TandoorService implements IntegrationService {
     const syncWindow = getMealSyncWindow();
     const rangeStart = startDate ?? syncWindow.start;
     const rangeEnd = endDate ?? syncWindow.end;
-    const providerEnd = format(addDays(parse(rangeEnd, "yyyy-MM-dd", new Date(0)), 1), "yyyy-MM-dd");
+    const providerEnd = format(
+      addDays(parse(rangeEnd, "yyyy-MM-dd", new Date(0)), MEAL_PLAN_MAX_SPAN_DAYS),
+      "yyyy-MM-dd",
+    );
     const entries: MealPlanEntry[] = [];
     let page = 1;
     let hasNext = false;
@@ -575,11 +580,8 @@ export function createTandoorService(
 }
 
 export function getTandoorFieldsForItem(
-  item: { unit?: unknown } | null | undefined,
+  _item: { unit?: unknown } | null | undefined,
   allFields: { key: string }[],
 ): { key: string }[] {
-  if (!item || item.unit === null || item.unit === undefined) {
-    return allFields.filter(field => field.key !== "unit");
-  }
   return allFields;
 }

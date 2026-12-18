@@ -569,6 +569,107 @@ function resolveFallbackDueDate(
   return endOfAppCalendarDay(candidate);
 }
 
+function createRecurExpansion(
+  rrule: NonNullable<ICalEvent["rrule"]>,
+  seriesStart: Date,
+  zone: string,
+) {
+  const vevent = new ical.Component(["vevent", [], []]);
+  vevent.addPropertyWithValue("uid", "temp");
+  vevent.addPropertyWithValue("summary", "temp");
+
+  const dtstart = toFloatingTime(seriesStart, zone);
+  vevent.addPropertyWithValue("dtstart", dtstart);
+
+  const { seriesDtstart: _seriesDtstart, ...icalRrule } = rrule;
+  const rruleProperty = new ical.Property("rrule", vevent);
+  rruleProperty.setValue({
+    ...icalRrule,
+    until: untilInZone(icalRrule.until, zone),
+  });
+  vevent.addProperty(rruleProperty);
+
+  return new ical.RecurExpansion({
+    component: vevent,
+    dtstart,
+  });
+}
+
+function occurrenceMatchesRuleFilters(
+  rrule: NonNullable<ICalEvent["rrule"]>,
+  occurrence: Date,
+) {
+  if (rrule.byday && rrule.byday.length > 0) {
+    const dayNames = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+    const weekday = dayNames[getDayOfWeek(toAppCalendarDate(occurrence), "en-US")];
+    const matches = rrule.byday.some((token) => {
+      const dayStr = token.replace(/^[+-]?\d+/, "");
+      return dayStr === weekday;
+    });
+    if (!matches)
+      return false;
+  }
+
+  if (rrule.bymonth && rrule.bymonth.length > 0) {
+    const month = toAppCalendarDate(occurrence).month;
+    if (!rrule.bymonth.includes(month))
+      return false;
+  }
+
+  if (rrule.bymonthday && rrule.bymonthday.length > 0) {
+    const calendar = toAppCalendarDate(occurrence);
+    const lastDay = new CalendarDate(calendar.year, calendar.month, 1)
+      .add({ months: 1 })
+      .subtract({ days: 1 })
+      .day;
+    const matches = rrule.bymonthday.some((day) => {
+      const resolved = day < 0 ? lastDay + day + 1 : day;
+      return resolved === calendar.day;
+    });
+    if (!matches)
+      return false;
+  }
+
+  return true;
+}
+
+export function calculateFirstDueDate(
+  rrule: ICalEvent["rrule"],
+  referenceDate: Date,
+): Date | null {
+  if (!rrule || !rrule.freq) {
+    throw new Error("Invalid rrule: freq is required");
+  }
+
+  const today = startOfAppCalendarDay(referenceDate);
+  const zone = getAppTimezone();
+
+  try {
+    const expansion = createRecurExpansion(rrule, today, zone);
+    let candidate = expansion.next();
+    let iterations = 0;
+    const maxIterations = 366;
+
+    while (candidate && iterations < maxIterations) {
+      const occurrence = startOfAppCalendarDay(fromFloatingTime(candidate, zone));
+      if (occurrenceMatchesRuleFilters(rrule, occurrence))
+        return endOfAppCalendarDay(occurrence);
+      candidate = expansion.next();
+      iterations++;
+    }
+
+    return null;
+  }
+  catch (error) {
+    consola.warn("calculateFirstDueDate: RecurExpansion failed, using next occurrence", {
+      error,
+      rrule,
+    });
+  }
+
+  return calculateNextDueDate(rrule, today, null, today);
+}
+
 export function calculateNextDueDate(
   rrule: ICalEvent["rrule"],
   originalDTSTART: Date,
@@ -600,25 +701,7 @@ export function calculateNextDueDate(
   const zone = getAppTimezone();
 
   try {
-    const vevent = new ical.Component(["vevent", [], []]);
-    vevent.addPropertyWithValue("uid", "temp");
-    vevent.addPropertyWithValue("summary", "temp");
-
-    const dtstart = toFloatingTime(seriesStart, zone);
-    vevent.addPropertyWithValue("dtstart", dtstart);
-
-    const { seriesDtstart: _seriesDtstart, ...icalRrule } = rrule;
-    const rruleProperty = new ical.Property("rrule", vevent);
-    rruleProperty.setValue({
-      ...icalRrule,
-      until: untilInZone(icalRrule.until, zone),
-    });
-    vevent.addProperty(rruleProperty);
-
-    const expansion = new ical.RecurExpansion({
-      component: vevent,
-      dtstart,
-    });
+    const expansion = createRecurExpansion(rrule, seriesStart, zone);
 
     let currentTime = expansion.next();
     let iterations = 0;

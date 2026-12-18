@@ -1,10 +1,14 @@
 import prisma from "~/lib/prisma";
 
-import { normalizeUserColor } from "../../utils/normalizeUserColor";
+import { isValidUserColorInput, normalizeUserColor } from "../../utils/normalizeUserColor";
 
 export default defineEventHandler(async (event) => {
   try {
     const body = await readBody(event);
+
+    if (!isValidUserColorInput(body.color)) {
+      throw createError({ statusCode: 400, message: "User color must be a string" });
+    }
 
     const maxOrder = await prisma.todoColumn.aggregate({
       _max: {
@@ -37,6 +41,9 @@ export default defineEventHandler(async (event) => {
     return result.user;
   }
   catch (error) {
+    if (error && typeof error === "object" && "statusCode" in error) {
+      throw error;
+    }
     throw createError({
       statusCode: 500,
       message: `Failed to create user: ${error}`,
