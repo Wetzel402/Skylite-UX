@@ -221,8 +221,14 @@ export class ICalServerService {
       let end: Date;
 
       if (isAllDay) {
-        start = new Date(Date.UTC(newStart.getUTCFullYear(), newStart.getUTCMonth(), newStart.getUTCDate(), 0, 0, 0, 0));
-        end = new Date(Date.UTC(newEnd.getUTCFullYear(), newEnd.getUTCMonth(), newEnd.getUTCDate(), 0, 0, 0, 0));
+        const dayMs = 24 * 60 * 60 * 1000;
+        const originalStartDay = Date.UTC(dtstart.year, dtstart.month - 1, dtstart.day);
+        const originalEndDay = dtend
+          ? Date.UTC(dtend.year, dtend.month - 1, dtend.day)
+          : originalStartDay;
+        const spanDays = Math.max(0, Math.round((originalEndDay - originalStartDay) / dayMs));
+        start = new Date(Date.UTC(occurrenceTime.year, occurrenceTime.month - 1, occurrenceTime.day));
+        end = new Date(start.getTime() + spanDays * dayMs);
       }
       else {
         start = newStart;

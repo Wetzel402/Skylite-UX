@@ -368,6 +368,40 @@ describe("ICalServerService", () => {
       }
     });
 
+    it("keeps recurring all-day occurrences on their calendar date as UTC midnight", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
+      try {
+        const ics = [
+          "BEGIN:VCALENDAR",
+          "VERSION:2.0",
+          "PRODID:-test-EN",
+          "BEGIN:VEVENT",
+          "UID:all-day-weekly",
+          "SUMMARY:All Day Weekly",
+          "DTSTART;VALUE=DATE:20260307",
+          "DTEND;VALUE=DATE:20260310",
+          "RRULE:FREQ=WEEKLY;COUNT=2",
+          "END:VEVENT",
+          "END:VCALENDAR",
+        ].join("\r\n");
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+          ok: true,
+          text: () => Promise.resolve(ics),
+        }));
+
+        const events = await service.fetchEventsFromUrl("all-day.ics");
+
+        expect(events.map(e => [e.dtstart, e.dtend])).toEqual([
+          ["2026-03-07T00:00:00Z", "2026-03-10T00:00:00Z"],
+          ["2026-03-14T00:00:00Z", "2026-03-17T00:00:00Z"],
+        ]);
+      }
+      finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("with ical strict mode, skips corrupted recurring VEVENT but still returns the good one", async () => {
       const prevStrict = ical.design.strict;
       ical.design.strict = true;
