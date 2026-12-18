@@ -22,7 +22,7 @@ const { getShoppingListOptions, addRecipeToShoppingList } = useMealPlans();
 const { showError, showSuccess } = useAlertToast();
 
 const listRequests = createRequestGeneration();
-const lastUsedListIds = useStorage<Record<string, string>>("skylite-meal-ingredients-last-list", {});
+const lastUsedListIds = useStorage<Record<string, string>>("skylite-meal-ingredients-last-list", {}, undefined, { flush: "sync" });
 
 const shoppingLists = ref<MealShoppingListOption[]>([]);
 const selectedListId = ref<string | undefined>(undefined);
