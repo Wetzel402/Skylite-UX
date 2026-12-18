@@ -218,6 +218,26 @@ describe("useShoppingLists", () => {
       expect(error.value).toBe("Failed to reorder shopping list");
     });
 
+    it("swaps adjacent list ids when stored order values are tied", async () => {
+      listsDataRef.value = [
+        { ...mockLists[0]!, id: "list-a", name: "A", order: 0 },
+        { ...mockLists[0]!, id: "list-b", name: "B", order: 0 },
+        { ...mockLists[0]!, id: "list-c", name: "C", order: 1 },
+      ];
+      mockRefreshNuxtData.mockResolvedValue(undefined);
+      reorderEndpoint();
+      const { reorderShoppingList, shoppingLists } = useShoppingLists();
+
+      await reorderShoppingList("list-b", "up");
+
+      expect(reorderBodies).toEqual([{ listIds: ["list-b", "list-a", "list-c"] }]);
+      expect([...shoppingLists.value].sort((a, b) => a.order - b.order).map(list => list.id)).toEqual([
+        "list-b",
+        "list-a",
+        "list-c",
+      ]);
+    });
+
     it("preserves concurrent list updates when reorder rollback restores only order", async () => {
       listsDataRef.value = threeLists();
       const concurrentItem = {
@@ -255,6 +275,42 @@ describe("useShoppingLists", () => {
       expect(shoppingLists.value.find(list => list.id === "list-b")?.order).toBe(1);
       expect(shoppingLists.value.find(list => list.id === "list-a")?.items).toEqual([concurrentItem]);
       expect(error.value).toBe("Failed to reorder shopping list");
+    });
+
+    it("ignores stale reorder failure rollback after a newer reorder succeeds", async () => {
+      listsDataRef.value = threeLists();
+      mockRefreshNuxtData.mockResolvedValue(undefined);
+      reorderBodies = [];
+      let releaseFirst: (() => void) | undefined;
+      const firstHeld = new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
+      let callCount = 0;
+      cleanups.push(registerEndpoint("/api/shopping-lists/reorder", {
+        method: "PUT",
+        handler: async (event) => {
+          reorderBodies.push(await readBody(event));
+          callCount += 1;
+          if (callCount === 1) {
+            await firstHeld;
+            setResponseStatus(event, 500);
+            return { message: "nope" };
+          }
+          return { success: true };
+        },
+      }));
+      const { reorderShoppingList, shoppingLists } = useShoppingLists();
+
+      const staleReorder = reorderShoppingList("list-c", "up");
+      await vi.waitFor(() => expect(reorderBodies).toHaveLength(1));
+
+      await reorderShoppingList("list-c", "up");
+      releaseFirst?.();
+      await expect(staleReorder).rejects.toThrow();
+
+      expect(
+        [...shoppingLists.value].sort((a, b) => a.order - b.order).map(list => list.id),
+      ).toEqual(["list-c", "list-a", "list-b"]);
     });
   });
 
@@ -392,6 +448,16 @@ describe("ShoppingListItemDialog", () => {
       },
     );
     expect(saved).toMatchObject({ name: "Dog food", notes: "the blue bag", quantity: 2 });
+  });
+
+  it("keeps the item name when notes are empty and there is no name field", async () => {
+    const saved = await saveWith(
+      { item: dialogItem({ notes: null }), fields: mealieNonFoodFields },
+      async (wrapper) => {
+        await wrapper.find("input[type=\"number\"]").setValue(3);
+      },
+    );
+    expect(saved).toMatchObject({ name: "Dog food", notes: "", quantity: 3 });
   });
 
   it("uses the notes field as the item text when the item has no separate note", async () => {

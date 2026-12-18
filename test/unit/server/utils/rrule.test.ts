@@ -79,6 +79,8 @@ describe("calculateFirstDueDate", () => {
     { rrule: { freq: "WEEKLY", interval: 1, byday: ["MO"] }, expected: "2025-01-20", description: "weekly on another weekday -> next one" },
     { rrule: { freq: "WEEKLY", interval: 1 }, expected: "2025-01-15", description: "weekly without byday -> today" },
     { rrule: { freq: "DAILY", interval: 1 }, expected: "2025-01-15", description: "daily -> today" },
+    { rrule: { freq: "DAILY", interval: 1, byday: ["WE"] }, expected: "2025-01-15", description: "daily on today's weekday -> today" },
+    { rrule: { freq: "DAILY", interval: 1, byday: ["MO"] }, expected: "2025-01-20", description: "daily filtered by weekday -> next Monday" },
     { rrule: { freq: "MONTHLY", interval: 1, bymonthday: [15] }, expected: "2025-01-15", description: "monthly on today's date -> today" },
     { rrule: { freq: "MONTHLY", interval: 1, bymonthday: [20] }, expected: "2025-01-20", description: "monthly on a later date -> that date" },
   ] as { rrule: ICalEvent["rrule"]; expected: string; description: string }[])("$description", ({ rrule, expected }) => {

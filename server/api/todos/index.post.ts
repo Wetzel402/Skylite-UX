@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 
-import { parseAppDateInput } from "~/lib/appTimezone";
+import { parseAppDateInput, startOfAppCalendarDay } from "~/lib/appTimezone";
 import prisma from "~/lib/prisma";
 
 import type { ICalEvent } from "../../../app/types/calendar";
@@ -21,12 +21,12 @@ export default defineEventHandler(async (event) => {
       },
     });
 
-    let rrule: ICalEvent["rrule"] | null = null;
+    let rrule: NonNullable<ICalEvent["rrule"]> | null = null;
     let dueDate: Date | null = null;
     let recurringGroupId: string | null = null;
 
     if (body.rrule) {
-      rrule = body.rrule as ICalEvent["rrule"];
+      rrule = body.rrule as NonNullable<ICalEvent["rrule"]>;
       recurringGroupId = crypto.randomUUID();
 
       if (body.dueDate) {
@@ -38,6 +38,19 @@ export default defineEventHandler(async (event) => {
           : parseAppDateInput(new Date());
 
         dueDate = calculateFirstDueDate(rrule, referenceDate);
+      }
+
+      const existingSeriesStart = rrule.seriesDtstart
+        ? new Date(rrule.seriesDtstart)
+        : null;
+      if (
+        dueDate
+        && (!existingSeriesStart || Number.isNaN(existingSeriesStart.getTime()))
+      ) {
+        rrule = {
+          ...rrule,
+          seriesDtstart: startOfAppCalendarDay(dueDate).toISOString(),
+        };
       }
     }
     else if (body.dueDate) {

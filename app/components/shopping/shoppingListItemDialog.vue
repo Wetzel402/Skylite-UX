@@ -27,9 +27,18 @@ const error = ref<string | null>(null);
 const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 
 const panelRef = ref<HTMLElement | null>(null);
+let previousFocus: HTMLElement | null = null;
 watch(panelRef, (panel) => {
-  if (panel && !panel.contains(document.activeElement))
-    panel.focus();
+  if (panel) {
+    if (!panel.contains(document.activeElement)) {
+      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      panel.focus();
+    }
+  }
+  else if (previousFocus?.isConnected) {
+    previousFocus.focus();
+    previousFocus = null;
+  }
 }, { flush: "post" });
 
 const fields = computed(() => {
@@ -106,7 +115,6 @@ function handleSave() {
   const hasNameField = props.fields.some((f: DialogField) => f.key === "name");
   const keepItemName = !hasNameField
     && !!props.item?.name
-    && !!props.item.notes
     && props.item.notes !== props.item.name;
 
   const saveData: CreateShoppingListItemInput = {

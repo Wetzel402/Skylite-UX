@@ -101,65 +101,81 @@ export default defineEventHandler(async (event) => {
               recurringGroupId: todo.recurringGroupId,
               completed: false,
               id: { not: todo.id },
-              ...(todo.dueDate ? { dueDate: { gt: todo.dueDate } } : {}),
             },
           });
 
           if (!pendingSuccessor) {
             const todoRrule = todo.rrule as ICalEvent["rrule"];
 
-            const firstTodo = await tx.todo.findFirst({
-              where: {
-                recurringGroupId: todo.recurringGroupId,
-              },
-              orderBy: {
-                createdAt: "asc",
-              },
-            });
-
-            if (!firstTodo || !firstTodo.dueDate) {
-              throw createError({
-                statusCode: 500,
-                message: "Failed to find original DTSTART for recurring todo",
-              });
-            }
-
-            const originalDTSTART = startOfAppCalendarDay(new Date(firstTodo.dueDate));
-            const referenceDate = body.clientDate
-              ? parseAppDateInput(body.clientDate)
+            let seriesStart = todoRrule?.seriesDtstart
+              ? new Date(todoRrule.seriesDtstart)
               : null;
 
-            const nextDueDate = calculateNextDueDate(
-              todoRrule,
-              originalDTSTART,
-              todo.dueDate,
-              referenceDate,
-            );
-
-            if (nextDueDate !== null) {
-              const maxOrder = await tx.todo.aggregate({
+            if (!seriesStart || Number.isNaN(seriesStart.getTime())) {
+              const firstTodo = await tx.todo.findFirst({
                 where: {
-                  todoColumnId: todo.todoColumnId || null,
-                  completed: false,
+                  recurringGroupId: todo.recurringGroupId,
                 },
-                _max: {
-                  order: true,
+                orderBy: {
+                  createdAt: "asc",
                 },
               });
 
-              await tx.todo.create({
-                data: {
-                  title: todo.title,
-                  description: todo.description,
-                  priority: todo.priority,
-                  dueDate: nextDueDate,
-                  todoColumnId: todo.todoColumnId,
-                  order: (maxOrder._max.order || 0) + 1,
-                  recurringGroupId: todo.recurringGroupId,
-                  rrule: todo.rrule,
-                  completed: false,
-                },
-              });
+              if (firstTodo?.dueDate)
+                seriesStart = new Date(firstTodo.dueDate);
+              else if (todo.dueDate)
+                seriesStart = new Date(todo.dueDate);
+            }
+
+            if (seriesStart && !Number.isNaN(seriesStart.getTime())) {
+              const originalDTSTART = startOfAppCalendarDay(seriesStart);
+              const referenceDate = body.clientDate
+                ? parseAppDateInput(body.clientDate)
+                : null;
+
+              const nextDueDate = calculateNextDueDate(
+                todoRrule,
+                originalDTSTART,
+                todo.dueDate,
+                referenceDate,
+              );
+
+              if (nextDueDate !== null) {
+                const maxOrder = await tx.todo.aggregate({
+                  where: {
+                    todoColumnId: todo.todoColumnId || null,
+                    completed: false,
+                  },
+                  _max: {
+                    order: true,
+                  },
+                });
+
+                const existingSeriesDtstart = todoRrule?.seriesDtstart
+                  ? new Date(todoRrule.seriesDtstart)
+                  : null;
+                const seriesDtstart
+                  = existingSeriesDtstart && !Number.isNaN(existingSeriesDtstart.getTime())
+                    ? todoRrule!.seriesDtstart!
+                    : originalDTSTART.toISOString();
+
+                await tx.todo.create({
+                  data: {
+                    title: todo.title,
+                    description: todo.description,
+                    priority: todo.priority,
+                    dueDate: nextDueDate,
+                    todoColumnId: todo.todoColumnId,
+                    order: (maxOrder._max.order || 0) + 1,
+                    recurringGroupId: todo.recurringGroupId,
+                    rrule: {
+                      ...(todoRrule || {}),
+                      seriesDtstart,
+                    },
+                    completed: false,
+                  },
+                });
+              }
             }
           }
         }

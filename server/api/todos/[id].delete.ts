@@ -102,6 +102,60 @@ export default defineEventHandler(async (event) => {
         }
       });
     }
+    else if (todo.recurringGroupId && todo.rrule && todo.completed) {
+      const todoRrule = todo.rrule as ICalEvent["rrule"];
+
+      await prisma.$transaction(async (tx) => {
+        let seriesStart = todoRrule?.seriesDtstart
+          ? new Date(todoRrule.seriesDtstart)
+          : null;
+
+        if (!seriesStart || Number.isNaN(seriesStart.getTime())) {
+          const firstTodo = await tx.todo.findFirst({
+            where: {
+              recurringGroupId: todo.recurringGroupId,
+              dueDate: { not: null },
+            },
+            orderBy: {
+              dueDate: "asc",
+            },
+          });
+
+          if (firstTodo?.dueDate)
+            seriesStart = new Date(firstTodo.dueDate);
+        }
+
+        if (seriesStart && !Number.isNaN(seriesStart.getTime())) {
+          const seriesDtstart = startOfAppCalendarDay(seriesStart).toISOString();
+          const siblings = await tx.todo.findMany({
+            where: {
+              recurringGroupId: todo.recurringGroupId,
+              id: { not: id },
+            },
+          });
+
+          for (const sibling of siblings) {
+            const siblingRrule = sibling.rrule as ICalEvent["rrule"];
+            const existing = siblingRrule?.seriesDtstart
+              ? new Date(siblingRrule.seriesDtstart)
+              : null;
+            if (!existing || Number.isNaN(existing.getTime())) {
+              await tx.todo.update({
+                where: { id: sibling.id },
+                data: {
+                  rrule: {
+                    ...(siblingRrule || {}),
+                    seriesDtstart,
+                  },
+                },
+              });
+            }
+          }
+        }
+
+        await tx.todo.delete({ where: { id } });
+      });
+    }
     else {
       await prisma.todo.delete({
         where: { id },

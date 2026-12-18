@@ -327,6 +327,29 @@ describe("Mealie v3 food items (isFood: null)", () => {
     expect(payload).toMatchObject({ quantity: 2, note: "", foodId: "food-1" });
     expect(payload.note).not.toBe("Unknown");
   });
+
+  it("keeps foodId when quantity save sends empty food for a foodId-only item", async () => {
+    const original = mealieItem({
+      note: "",
+      isFood: true,
+      foodId: "food-1",
+      food: null,
+      quantity: 1,
+    });
+    getShoppingListItem.mockResolvedValueOnce(original);
+    updateShoppingListItemById.mockResolvedValueOnce({
+      createdItems: [],
+      updatedItems: [{ ...original, quantity: 2 }],
+      deletedItems: [],
+    });
+
+    const service = createMealieService("int-1", "key", "http://mealie", ["shopping"]);
+    await service.updateShoppingListItem("item-a", { quantity: 2, food: "" });
+
+    const payload = updateShoppingListItemById.mock.calls[0]![1];
+    expect(payload.foodId).toBe("food-1");
+    expect(payload.quantity).toBe(2);
+  });
 });
 
 describe("Mealie meal plan notes", () => {

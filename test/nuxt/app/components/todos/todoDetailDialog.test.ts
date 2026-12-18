@@ -159,6 +159,26 @@ describe("TodoItemDialog", () => {
     expect(wrapper.emitted("close")).toBeTruthy();
   });
 
+  it("does not close on Escape while the priority select is open", async () => {
+    const wrapper = await mountDialog({ isOpen: true, todo: null, todoColumns: [] });
+    const setupState = (wrapper.vm as unknown as { $: { setupState: { priorityOpen: boolean } } }).$.setupState;
+    setupState.priorityOpen = true;
+    await nextTick();
+
+    await wrapper.find(".fixed.inset-0").trigger("keydown", { key: "Escape" });
+    expect(wrapper.emitted("close")).toBeUndefined();
+  });
+
+  it("does not close on Escape while the due date popover is open", async () => {
+    const wrapper = await mountDialog({ isOpen: true, todo: null, todoColumns: [] });
+    const setupState = (wrapper.vm as unknown as { $: { setupState: { dueDateOpen: boolean } } }).$.setupState;
+    setupState.dueDateOpen = true;
+    await nextTick();
+
+    await wrapper.find(".fixed.inset-0").trigger("keydown", { key: "Escape" });
+    expect(wrapper.emitted("close")).toBeUndefined();
+  });
+
   it("dismisses delete confirmation on Escape then closes on the next Escape", async () => {
     const wrapper = await mountDialog({
       isOpen: true,

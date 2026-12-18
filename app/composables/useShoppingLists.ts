@@ -8,6 +8,8 @@ import type {
   UpdateShoppingListItemInput,
 } from "~/types/database";
 
+let reorderGeneration = 0;
+
 export function useShoppingLists() {
   const loading = ref(false);
   const error = ref<string | null>(null);
@@ -158,6 +160,7 @@ export function useShoppingLists() {
     listId: string,
     direction: "up" | "down",
   ) => {
+    const generation = ++reorderGeneration;
     try {
       const sortedLists = [...currentShoppingLists.value].sort(
         (a, b) => (a.order || 0) - (b.order || 0),
@@ -190,19 +193,19 @@ export function useShoppingLists() {
       const currentOrder = currentList.order || 0;
       const targetOrder = targetList.order || 0;
 
+      const reorderedLists = [...sortedLists];
+      reorderedLists[currentIndex] = targetList;
+      reorderedLists[targetIndex] = currentList;
+
+      const orderById = new Map(reorderedLists.map((list, index) => [list.id, index]));
       const updatedLists = currentShoppingLists.value.map((list) => {
-        if (list.id === currentList.id) {
-          return { ...list, order: targetOrder };
-        }
-        if (list.id === targetList.id) {
-          return { ...list, order: currentOrder };
-        }
-        return list;
+        const nextOrder = orderById.get(list.id);
+        if (nextOrder === undefined)
+          return list;
+        return { ...list, order: nextOrder };
       });
 
-      const newOrder = [...updatedLists]
-        .sort((a, b) => (a.order || 0) - (b.order || 0))
-        .map(list => list.id);
+      const newOrder = reorderedLists.map(list => list.id);
 
       shoppingLists.value = updatedLists;
 
@@ -213,13 +216,15 @@ export function useShoppingLists() {
         });
       }
       catch (err) {
-        shoppingLists.value = shoppingLists.value.map((list) => {
-          if (list.id === currentList.id)
-            return { ...list, order: currentOrder };
-          if (list.id === targetList.id)
-            return { ...list, order: targetOrder };
-          return list;
-        });
+        if (generation === reorderGeneration) {
+          shoppingLists.value = shoppingLists.value.map((list) => {
+            if (list.id === currentList.id)
+              return { ...list, order: currentOrder };
+            if (list.id === targetList.id)
+              return { ...list, order: targetOrder };
+            return list;
+          });
+        }
         throw err;
       }
 

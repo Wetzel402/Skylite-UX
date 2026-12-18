@@ -672,8 +672,12 @@ async function handleReorderItem(itemId: string, direction: "up" | "down") {
                 newItems[targetIndex],
                 newItems[itemIndex],
               ];
+              cachedLists.value = cachedLists.value.map((cachedList, index) =>
+                index === listIndex
+                  ? { ...cachedList, items: newItems }
+                  : cachedList,
+              );
             }
-            list.items = newItems;
           }
         }
       }

@@ -165,9 +165,31 @@ describe("dELETE /api/todos/[id]", () => {
       completed: true,
       recurringGroupId: "group-1",
       rrule: { freq: "DAILY", interval: 1 } as ICalEvent["rrule"],
+      dueDate: new Date("2025-11-20"),
     });
+    const sibling = createBaseTodo({
+      id: "todo-2",
+      completed: false,
+      recurringGroupId: "group-1",
+      rrule: { freq: "DAILY", interval: 1 } as ICalEvent["rrule"],
+      dueDate: new Date("2025-11-26"),
+    });
+    const txMock: PrismaTransactionMock = {
+      todo: {
+        aggregate: vi.fn(),
+        delete: vi.fn().mockResolvedValue(mockTodo),
+        create: vi.fn(),
+        findFirst: vi.fn().mockResolvedValue(mockTodo),
+        findMany: vi.fn().mockResolvedValue([sibling]),
+        update: vi.fn().mockResolvedValue(sibling),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
     prisma.todo.findUnique.mockResolvedValue(mockTodo);
-    prisma.todo.delete.mockResolvedValue(mockTodo);
+    prisma.$transaction.mockImplementation(async (callback) => {
+      return await callback(txMock as unknown as Parameters<Parameters<typeof prisma.$transaction>[0]>[0]);
+    });
     vi.mocked(calculateNextDueDate).mockClear();
 
     const event = createMockH3Event({
@@ -178,8 +200,18 @@ describe("dELETE /api/todos/[id]", () => {
     const response = await handler(event);
 
     expect(response).toEqual({ success: true });
-    expect(prisma.todo.delete).toHaveBeenCalledWith({ where: { id: "todo-1" } });
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(txMock.todo.delete).toHaveBeenCalledWith({ where: { id: "todo-1" } });
+    expect(txMock.todo.update).toHaveBeenCalledWith({
+      where: { id: "todo-2" },
+      data: {
+        rrule: expect.objectContaining({
+          freq: "DAILY",
+          interval: 1,
+          seriesDtstart: expect.any(String),
+        }),
+      },
+    });
+    expect(txMock.todo.create).not.toHaveBeenCalled();
     expect(prisma.todo.create).not.toHaveBeenCalled();
     expect(calculateNextDueDate).not.toHaveBeenCalled();
   });

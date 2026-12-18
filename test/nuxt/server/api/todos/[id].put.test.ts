@@ -251,7 +251,15 @@ describe("pUT /api/todos/[id]", () => {
         });
 
         if (expectRecurrence) {
-          expect(prisma.todo.create).toHaveBeenCalled();
+          expect(prisma.todo.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({
+              rrule: expect.objectContaining({
+                freq: "DAILY",
+                interval: 1,
+                seriesDtstart: expect.any(String),
+              }),
+            }),
+          }));
           expect(prisma.todo.aggregate).toHaveBeenCalledWith({
             where: {
               todoColumnId: mockCurrentTodo.todoColumnId,
@@ -361,11 +369,209 @@ describe("pUT /api/todos/[id]", () => {
         recurringGroupId: "group-1",
         completed: false,
         id: { not: "todo-1" },
-        dueDate: { gt: mockCurrentTodo.dueDate },
       },
     });
     expect(prisma.todo.create).not.toHaveBeenCalled();
     expect(response).toEqual(mockResponse);
+  });
+
+  it("does not create another successor when pending sibling due date equals completed todo due date", async () => {
+    const sharedDue = new Date("2025-11-26");
+    const mockCurrentTodo = createBaseTodo({
+      completed: false,
+      recurringGroupId: "group-1",
+      rrule: { freq: "DAILY", interval: 1 } as ICalEvent["rrule"],
+      dueDate: new Date("2025-11-25"),
+    });
+
+    const mockResponse = createBaseTodoWithColumn({
+      ...mockCurrentTodo,
+      completed: true,
+      dueDate: sharedDue,
+      rrule: mockCurrentTodo.rrule,
+      recurringGroupId: mockCurrentTodo.recurringGroupId,
+    });
+
+    prisma.todo.findUnique.mockResolvedValue(mockCurrentTodo);
+    prisma.todo.update.mockResolvedValue(mockResponse);
+    prisma.todo.findFirst.mockResolvedValue(
+      createBaseTodo({
+        id: "todo-pending",
+        completed: false,
+        recurringGroupId: "group-1",
+        dueDate: sharedDue,
+      }),
+    );
+
+    const event = createMockH3Event({
+      params: { id: "todo-1" },
+      body: {
+        ...createBaseUpdateBody(),
+        completed: true,
+        dueDate: sharedDue.toISOString(),
+        clientDate: "2025-11-25",
+      },
+    });
+
+    const response = await handler(event);
+
+    expect(prisma.todo.findFirst).toHaveBeenCalledWith({
+      where: {
+        recurringGroupId: "group-1",
+        completed: false,
+        id: { not: "todo-1" },
+      },
+    });
+    expect(prisma.todo.create).not.toHaveBeenCalled();
+    expect(response).toEqual(mockResponse);
+  });
+
+  it("completes recurring todo using seriesDtstart when due dates are null", async () => {
+    const seriesDtstart = "2025-11-20T00:00:00.000Z";
+    const mockCurrentTodo = createBaseTodo({
+      completed: false,
+      dueDate: null,
+      recurringGroupId: "group-1",
+      rrule: {
+        freq: "DAILY",
+        interval: 1,
+        seriesDtstart,
+      } as ICalEvent["rrule"],
+    });
+    const mockResponse = createBaseTodoWithColumn({
+      ...mockCurrentTodo,
+      completed: true,
+      rrule: mockCurrentTodo.rrule,
+      recurringGroupId: mockCurrentTodo.recurringGroupId,
+    });
+    const nextDue = new Date("2025-11-26");
+
+    prisma.todo.findUnique.mockResolvedValue(mockCurrentTodo);
+    prisma.todo.update.mockResolvedValue(mockResponse);
+    prisma.todo.findFirst.mockResolvedValue(null);
+    prisma.todo.aggregate.mockResolvedValue({ _max: { order: 0 } } as Awaited<ReturnType<typeof prisma.todo.aggregate>>);
+    prisma.todo.create.mockResolvedValue(createBaseTodo({
+      id: "todo-2",
+      dueDate: nextDue,
+      recurringGroupId: "group-1",
+      rrule: mockCurrentTodo.rrule,
+    }));
+    vi.mocked(calculateNextDueDate).mockReturnValueOnce(nextDue);
+
+    const event = createMockH3Event({
+      params: { id: "todo-1" },
+      body: {
+        ...createBaseUpdateBody(),
+        completed: true,
+        dueDate: null,
+        clientDate: "2025-11-25",
+      },
+    });
+
+    const response = await handler(event);
+
+    expect(response).toEqual(mockResponse);
+    expect(calculateNextDueDate).toHaveBeenCalled();
+    expect(prisma.todo.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        rrule: expect.objectContaining({
+          seriesDtstart,
+        }),
+      }),
+    }));
+  });
+
+  it("completes recurring todo using todo.dueDate when earliest dueDate is null", async () => {
+    const mockCurrentTodo = createBaseTodo({
+      completed: false,
+      dueDate: new Date("2025-11-25"),
+      recurringGroupId: "group-1",
+      rrule: { freq: "DAILY", interval: 1 } as ICalEvent["rrule"],
+    });
+    const mockResponse = createBaseTodoWithColumn({
+      ...mockCurrentTodo,
+      completed: true,
+      rrule: mockCurrentTodo.rrule,
+      recurringGroupId: mockCurrentTodo.recurringGroupId,
+    });
+    const nextDue = new Date("2025-11-26");
+
+    prisma.todo.findUnique.mockResolvedValue(mockCurrentTodo);
+    prisma.todo.update.mockResolvedValue(mockResponse);
+    prisma.todo.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(createBaseTodo({
+        id: "todo-0",
+        dueDate: null,
+        recurringGroupId: "group-1",
+        rrule: mockCurrentTodo.rrule,
+      }));
+    prisma.todo.aggregate.mockResolvedValue({ _max: { order: 0 } } as Awaited<ReturnType<typeof prisma.todo.aggregate>>);
+    prisma.todo.create.mockResolvedValue(createBaseTodo({
+      id: "todo-2",
+      dueDate: nextDue,
+      recurringGroupId: "group-1",
+      rrule: mockCurrentTodo.rrule,
+    }));
+    vi.mocked(calculateNextDueDate).mockReturnValueOnce(nextDue);
+
+    const event = createMockH3Event({
+      params: { id: "todo-1" },
+      body: {
+        ...createBaseUpdateBody(),
+        completed: true,
+        dueDate: "2025-11-25",
+        clientDate: "2025-11-25",
+      },
+    });
+
+    const response = await handler(event);
+
+    expect(response).toEqual(mockResponse);
+    expect(calculateNextDueDate).toHaveBeenCalled();
+    expect(prisma.todo.create).toHaveBeenCalled();
+  });
+
+  it("completes recurring todo without successor when no series start can be resolved", async () => {
+    const mockCurrentTodo = createBaseTodo({
+      completed: false,
+      dueDate: null,
+      recurringGroupId: "group-1",
+      rrule: { freq: "DAILY", interval: 1 } as ICalEvent["rrule"],
+    });
+    const mockResponse = createBaseTodoWithColumn({
+      ...mockCurrentTodo,
+      completed: true,
+      rrule: mockCurrentTodo.rrule,
+      recurringGroupId: mockCurrentTodo.recurringGroupId,
+    });
+
+    prisma.todo.findUnique.mockResolvedValue(mockCurrentTodo);
+    prisma.todo.update.mockResolvedValue(mockResponse);
+    prisma.todo.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(createBaseTodo({
+        id: "todo-1",
+        dueDate: null,
+        recurringGroupId: "group-1",
+        rrule: mockCurrentTodo.rrule,
+      }));
+
+    const event = createMockH3Event({
+      params: { id: "todo-1" },
+      body: {
+        ...createBaseUpdateBody(),
+        completed: true,
+        dueDate: null,
+        clientDate: "2025-11-25",
+      },
+    });
+
+    const response = await handler(event);
+
+    expect(response).toEqual(mockResponse);
+    expect(prisma.todo.create).not.toHaveBeenCalled();
+    expect(prisma.todo.update).toHaveBeenCalled();
   });
 
   it("does not create a successor when a concurrent request already completed the todo", async () => {
@@ -460,7 +666,6 @@ describe("pUT /api/todos/[id]", () => {
         recurringGroupId: "group-1",
         completed: false,
         id: { not: "todo-dec-11" },
-        dueDate: { gt: mockCurrentTodo.dueDate },
       },
     });
     expect(prisma.todo.create).toHaveBeenCalled();

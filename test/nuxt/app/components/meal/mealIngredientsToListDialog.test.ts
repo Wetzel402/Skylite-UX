@@ -47,13 +47,14 @@ const Host = defineComponent({
   components: { MealIngredientsToListDialog },
   setup() {
     const open = ref(true);
-    return { open, recipe };
+    const integrationId = ref("meal-1");
+    return { open, recipe, integrationId };
   },
   template: `
     <MealIngredientsToListDialog
       v-if="open"
       :is-open="open"
-      integration-id="meal-1"
+      :integration-id="integrationId"
       :recipe="recipe"
       @close="open = false"
     />
@@ -117,5 +118,30 @@ describe("MealIngredientsToListDialog last used list", () => {
     const wrapper = await mountSuspended(Host, { attachTo: document.body });
     mounted.push(wrapper);
     await vi.waitFor(() => expect(wrapper.find("button[aria-label='Shopping list']").text()).toContain("Party supplies"));
+  });
+
+  it("prefers the new integration last-used list over a prior integration selection with the same id", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ "meal-2": "list-groceries" }));
+    getShoppingListOptionsFn.mockImplementation(async (integrationId: string) => {
+      if (integrationId === "meal-1") {
+        return [
+          { id: "list-shared", name: "Shared pantry" },
+          { id: "list-hardware", name: "Hardware store" },
+        ];
+      }
+      return [
+        { id: "list-shared", name: "Shared pantry" },
+        { id: "list-groceries", name: "Groceries" },
+      ];
+    });
+
+    const wrapper = await mountSuspended(Host, { attachTo: document.body });
+    mounted.push(wrapper);
+    await vi.waitFor(() => expect(wrapper.find("button[aria-label='Shopping list']").text()).toContain("Shared pantry"));
+    await chooseList(wrapper, "list-shared", "Shared pantry");
+
+    wrapper.vm.integrationId = "meal-2";
+    await settle();
+    await vi.waitFor(() => expect(wrapper.find("button[aria-label='Shopping list']").text()).toContain("Groceries"));
   });
 });

@@ -627,8 +627,15 @@ class MealieService implements IntegrationService {
           }
 
           if (updates.food !== undefined) {
-            mealieUpdates.foodId = await this.resolveFoodId(updates.food ?? "", originalData);
-            mealieUpdates.food = null;
+            const trimmedFood = (updates.food ?? "").trim();
+            if (trimmedFood) {
+              mealieUpdates.foodId = await this.resolveFoodId(trimmedFood, originalData);
+              mealieUpdates.food = null;
+            }
+            else if (!originalData.foodId && !originalData.food) {
+              mealieUpdates.foodId = null;
+              mealieUpdates.food = null;
+            }
           }
         }
         else {

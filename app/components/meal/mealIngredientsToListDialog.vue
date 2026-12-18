@@ -26,10 +26,16 @@ const lastUsedListIds = useStorage<Record<string, string>>("skylite-meal-ingredi
 
 const shoppingLists = ref<MealShoppingListOption[]>([]);
 const selectedListId = ref<string | undefined>(undefined);
+const selectedListIntegrationId = ref<string | undefined>(undefined);
 const selectedIngredientIds = ref<string[]>([]);
 const isLoadingLists = ref(false);
 const isAdding = ref(false);
 const listError = ref<string | null>(null);
+
+watch(selectedListId, (listId) => {
+  if (listId)
+    selectedListIntegrationId.value = props.integrationId;
+});
 
 const panelClass = computed(() => dialogPanelClass("w-[min(480px,calc(100vw-1rem))]"));
 const isFullscreen = computed(() => panelClass.value === fullscreenDialogClass);
@@ -72,6 +78,7 @@ async function loadShoppingLists() {
   const integrationId = props.integrationId;
   const recipeId = props.recipe.id;
   const previousSelectedId = selectedListId.value;
+  const previousSelectedIntegrationId = selectedListIntegrationId.value;
   isLoadingLists.value = true;
   listError.value = null;
   shoppingLists.value = [];
@@ -82,9 +89,10 @@ async function loadShoppingLists() {
       return;
     shoppingLists.value = lists;
     selectedListId.value = pickDefaultShoppingListId(lists, [
-      previousSelectedId,
+      previousSelectedIntegrationId === integrationId ? previousSelectedId : undefined,
       lastUsedListIds.value[integrationId],
     ]);
+    selectedListIntegrationId.value = integrationId;
     if (!lists.length)
       listError.value = "No shopping lists found";
   }
@@ -116,7 +124,10 @@ async function handleAdd() {
   isAdding.value = true;
   try {
     await addRecipeToShoppingList(integrationId, listId, props.recipe.id, ingredients);
-    lastUsedListIds.value = { ...lastUsedListIds.value, [integrationId]: listId };
+    const nextLastUsedListIds = { ...lastUsedListIds.value, [integrationId]: listId };
+    lastUsedListIds.value = nextLastUsedListIds;
+    if (import.meta.client)
+      localStorage.setItem("skylite-meal-ingredients-last-list", JSON.stringify(nextLastUsedListIds));
     if (!props.isOpen)
       return;
     showSuccess("Ingredients added", `Added ${count} ${count === 1 ? "ingredient" : "ingredients"} to ${listName}`);

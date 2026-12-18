@@ -77,7 +77,11 @@ describe("pOST /api/todos", () => {
           ...base,
           dueDate: expect.any(Date),
           recurringGroupId: expect.any(String),
-          rrule: { freq: "DAILY", interval: 1 } as ICalEvent["rrule"],
+          rrule: {
+            freq: "DAILY",
+            interval: 1,
+            seriesDtstart: expect.any(String),
+          } as ICalEvent["rrule"],
         }),
       },
       {
@@ -101,6 +105,7 @@ describe("pOST /api/todos", () => {
             freq: "WEEKLY",
             interval: 1,
             byday: ["MO", "WE", "FR"],
+            seriesDtstart: expect.any(String),
           } as ICalEvent["rrule"],
         }),
       },
@@ -115,7 +120,11 @@ describe("pOST /api/todos", () => {
           ...base,
           dueDate: expect.any(Date),
           recurringGroupId: expect.any(String),
-          rrule: { freq: "MONTHLY", interval: 1 } as ICalEvent["rrule"],
+          rrule: {
+            freq: "MONTHLY",
+            interval: 1,
+            seriesDtstart: expect.any(String),
+          } as ICalEvent["rrule"],
         }),
       },
       {
@@ -129,7 +138,11 @@ describe("pOST /api/todos", () => {
           ...base,
           dueDate: expect.any(Date),
           recurringGroupId: expect.any(String),
-          rrule: { freq: "YEARLY", interval: 1 } as ICalEvent["rrule"],
+          rrule: {
+            freq: "YEARLY",
+            interval: 1,
+            seriesDtstart: expect.any(String),
+          } as ICalEvent["rrule"],
         }),
       },
       {
@@ -204,6 +217,39 @@ describe("pOST /api/todos", () => {
       });
 
       expect(response).toEqual(mockTodoResponse);
+    });
+
+    it("preserves a client-provided seriesDtstart on recurring create", async () => {
+      const seriesDtstart = "2025-11-20T00:00:00.000Z";
+      prisma.todo.aggregate.mockResolvedValue({ _max: { order: 5 } } as Awaited<ReturnType<typeof prisma.todo.aggregate>>);
+      prisma.todo.create.mockResolvedValue({
+        id: "todo-123",
+        title: "Test Todo",
+        description: "Test Description",
+        priority: "MEDIUM",
+        dueDate: new Date("2025-11-25"),
+        todoColumnId: "column-1",
+        order: 6,
+        completed: false,
+        recurringGroupId: "group-1",
+        rrule: { freq: "DAILY", interval: 1, seriesDtstart },
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      await handler(createMockH3Event({
+        body: {
+          ...createBaseRequestBody(),
+          rrule: { freq: "DAILY", interval: 1, seriesDtstart } as ICalEvent["rrule"],
+          dueDate: "2025-11-25",
+        },
+      }));
+
+      expect(prisma.todo.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          rrule: expect.objectContaining({ seriesDtstart }),
+        }),
+      }));
     });
   });
 

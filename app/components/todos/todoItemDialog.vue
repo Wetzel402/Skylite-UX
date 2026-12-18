@@ -36,9 +36,18 @@ const { isWideLandscape, dialogPanelClass, dialogBarClass } = useAppLayout();
 const panelClass = computed(() => dialogPanelClass("w-[min(425px,calc(100vw-1rem))]"));
 
 const panelRef = ref<HTMLElement | null>(null);
+let previousFocus: HTMLElement | null = null;
 watch(panelRef, (panel) => {
-  if (panel && !panel.contains(document.activeElement))
-    panel.focus();
+  if (panel) {
+    if (!panel.contains(document.activeElement)) {
+      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      panel.focus();
+    }
+  }
+  else if (previousFocus?.isConnected) {
+    previousFocus.focus();
+    previousFocus = null;
+  }
 }, { flush: "post" });
 
 const { parseStableDate } = useStableDate();
@@ -171,6 +180,8 @@ const priorityOptions = [
 ];
 
 const showDeleteConfirm = ref(false);
+const priorityOpen = ref(false);
+const dueDateOpen = ref(false);
 const deleteButtonRef = useTemplateRef("deleteButtonRef");
 
 function cancelDeleteConfirm() {
@@ -197,51 +208,57 @@ function handleEscape() {
     cancelDeleteConfirm();
     return;
   }
+  if (priorityOpen.value || dueDateOpen.value)
+    return;
   emit("close");
 }
 
 watch(
   () => [props.isOpen, props.todo],
   ([isOpen, todo]) => {
-    if (isOpen) {
-      resetForm();
-      if (todo && typeof todo === "object") {
-        if ("name" in todo) {
-          todoTitle.value = todo.name || "";
-          todoDescription.value = todo.description || "";
-          todoPriority.value = todo.priority || "MEDIUM";
-          if (todo.dueDate) {
-            const date
-              = todo.dueDate instanceof Date
-                ? todo.dueDate
-                : parseStableDate(todo.dueDate);
-            todoDueDate.value = toAppCalendarDate(date);
-          }
+    if (!isOpen) {
+      priorityOpen.value = false;
+      dueDateOpen.value = false;
+      return;
+    }
+
+    resetForm();
+    if (todo && typeof todo === "object") {
+      if ("name" in todo) {
+        todoTitle.value = todo.name || "";
+        todoDescription.value = todo.description || "";
+        todoPriority.value = todo.priority || "MEDIUM";
+        if (todo.dueDate) {
+          const date
+            = todo.dueDate instanceof Date
+              ? todo.dueDate
+              : parseStableDate(todo.dueDate);
+          todoDueDate.value = toAppCalendarDate(date);
         }
-        if ("todoColumnId" in todo) {
-          todoColumnId.value = todo.todoColumnId || undefined;
-        }
-        if ("rrule" in todo && todo.rrule) {
-          const rrule = todo.rrule as ICalEvent["rrule"];
-          const dueAppDay = todoDueDate.value instanceof CalendarDate
-            ? todoDueDate.value
-            : toAppCalendarDate(new Date());
-          const dueIso = fromAppCalendarDate(dueAppDay)
-            .toISOString()
-            .replace(/\.\d{3}Z$/, "Z");
-          const icalEvent: ICalEvent = {
-            type: "VEVENT",
-            uid: todo.id || "",
-            summary: todo.name || "",
-            description: todo.description || undefined,
-            dtstart: dueIso,
-            dtend: dueIso,
-            rrule,
-          };
-          parseRecurrenceFromICal(icalEvent, recurrenceState);
-          prevTodoRecurrenceEndType.value = recurrenceEndType.value;
-          prevTodoRecurrenceType.value = recurrenceType.value;
-        }
+      }
+      if ("todoColumnId" in todo) {
+        todoColumnId.value = todo.todoColumnId || undefined;
+      }
+      if ("rrule" in todo && todo.rrule) {
+        const rrule = todo.rrule as ICalEvent["rrule"];
+        const dueAppDay = todoDueDate.value instanceof CalendarDate
+          ? todoDueDate.value
+          : toAppCalendarDate(new Date());
+        const dueIso = fromAppCalendarDate(dueAppDay)
+          .toISOString()
+          .replace(/\.\d{3}Z$/, "Z");
+        const icalEvent: ICalEvent = {
+          type: "VEVENT",
+          uid: todo.id || "",
+          summary: todo.name || "",
+          description: todo.description || undefined,
+          dtstart: dueIso,
+          dtend: dueIso,
+          rrule,
+        };
+        parseRecurrenceFromICal(icalEvent, recurrenceState);
+        prevTodoRecurrenceEndType.value = recurrenceEndType.value;
+        prevTodoRecurrenceType.value = recurrenceType.value;
       }
     }
   },
@@ -437,6 +454,7 @@ function confirmDeleteAndStop() {
               <label class="block text-sm font-medium text-highlighted">Priority</label>
               <USelect
                 v-model="todoPriority"
+                v-model:open="priorityOpen"
                 :items="priorityOptions"
                 option-attribute="label"
                 value-attribute="value"
@@ -447,7 +465,7 @@ function confirmDeleteAndStop() {
 
             <div class="w-1/2 space-y-2">
               <label class="block text-sm font-medium text-highlighted">Due Date</label>
-              <UPopover>
+              <UPopover v-model:open="dueDateOpen">
                 <UButton
                   color="neutral"
                   variant="subtle"
